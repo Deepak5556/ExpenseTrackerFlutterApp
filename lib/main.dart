@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'core/storage/cache_manager.dart';
+import 'features/settings/notification_settings_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,6 +35,7 @@ Future<void> main() async {
         cacheManagerProvider.overrideWithValue(
           SharedPreferencesCacheManager(prefs),
         ),
+        notificationSharedPreferencesProvider.overrideWithValue(prefs),
       ],
       child: const ExpenseJournalApp(),
     ),

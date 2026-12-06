@@ -146,7 +146,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Add expense'), findsOneWidget);
-      expect(find.text('AMOUNT'), findsOneWidget);
+      expect(find.text('Title'), findsOneWidget);
+      expect(find.text('Amount'), findsOneWidget);
       expect(find.text('CATEGORY'), findsOneWidget);
     });
 

@@ -1,5 +1,18 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Centralized inactivity duration after which an unattended session
+/// automatically logs the user out on app open or resume.
+const Duration inactivityTimeout = Duration(days: 7);
+
+/// Injectable clock provider so inactivity checks can be tested deterministically.
+final Provider<DateTime Function()> clockProvider =
+    Provider<DateTime Function()>((Ref ref) => DateTime.now);
+
 /// Centralized cache expiration & background refresh policies.
 abstract final class CachePolicyConfig {
+  /// Centralized 7-day session inactivity timeout.
+  static const Duration sessionInactivityTimeout = inactivityTimeout;
+
   /// Dashboard summary triggers background refresh after 2 minutes.
   static const Duration dashboardRefreshInterval = Duration(minutes: 2);
 

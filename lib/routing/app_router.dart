@@ -56,18 +56,25 @@ GoRouter createAppRouter({
               return auth is AuthSignedIn ? '/auth/connected' : '/login';
             }
             if (auth is AuthSignedIn) {
+              final CacheManager? cache = cacheManager?.call();
+              final AccountSpreadsheetConnection? accountConn =
+                  cache?.getAccountConnection(auth.user.id) ??
+                  cache?.getAccountConnection(auth.user.email);
+              if (path == '/home' &&
+                  accountConn != null &&
+                  accountConn.connectionStatus == 'missing') {
+                return '/select-spreadsheet';
+              }
               if (path == '/splash' ||
                   path == '/login' ||
                   path == '/reconnect' ||
                   path == '/auth/connected') {
-                final CacheManager? cache = cacheManager?.call();
-                final AccountSpreadsheetConnection? accountConn =
-                    cache?.getAccountConnection(auth.user.id) ??
-                    cache?.getAccountConnection(auth.user.email);
-                if (accountConn != null &&
-                    accountConn.spreadsheetId.isNotEmpty &&
-                    accountConn.connectionStatus == 'connected') {
-                  return '/home';
+                if (accountConn != null) {
+                  if (accountConn.spreadsheetId.isNotEmpty &&
+                      accountConn.connectionStatus == 'connected') {
+                    return '/home';
+                  }
+                  return '/select-spreadsheet';
                 }
                 final String? savedId = cache?.spreadsheetId;
                 final String? savedEmail = cache?.connectedAccountEmail;

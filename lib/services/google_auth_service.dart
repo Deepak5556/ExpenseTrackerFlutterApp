@@ -13,6 +13,45 @@ const List<String> googleDriveFileScopes = <String>[
   'https://www.googleapis.com/auth/drive.file',
 ];
 
+const String _defaultGoogleServerClientId =
+    '1009502761295-dfhpo72p2i4fupeocufk9l0ke57nc0pv.apps.googleusercontent.com';
+
+/// Lightweight non-sensitive account identity used only when the device starts
+/// offline inside the valid 7-day inactivity window before the platform SDK can
+/// contact Google Play Services to mint a fresh ID token.
+///
+/// SECURITY: Contains zero credentials, passwords, or OAuth tokens.
+class CachedGoogleAccount implements GoogleSignInAccount {
+  const CachedGoogleAccount({
+    required this.id,
+    required this.email,
+    this.displayName,
+    this.photoUrl,
+  });
+
+  @override
+  final String id;
+
+  @override
+  final String email;
+
+  @override
+  final String? displayName;
+
+  @override
+  final String? photoUrl;
+
+  @override
+  GoogleSignInAuthentication get authentication =>
+      const GoogleSignInAuthentication(idToken: null);
+
+  @override
+  GoogleSignInAuthorizationClient get authorizationClient =>
+      throw const AuthNetworkFailure(
+        'Offline cached session cannot issue authorization tokens without reconnecting.',
+      );
+}
+
 /// Keeps Google credentials in the platform sign-in SDK. No token is persisted
 /// by this app or included in logs, errors, or UI.
 class GoogleAuthService {
@@ -28,12 +67,28 @@ class GoogleAuthService {
   Stream<GoogleSignInAuthenticationEvent> get authenticationEvents =>
       _signIn.authenticationEvents;
 
-  Future<void> initialize() => _initialization ??= _initialize();
+  @visibleForTesting
+  static void resetForTesting() {
+    _initialization = null;
+    _account = null;
+    unawaited(_events?.cancel());
+    _events = null;
+  }
+
+  Future<void> initialize() {
+    return _initialization ??= _initialize().catchError((Object error) {
+      _initialization = null;
+      throw error;
+    });
+  }
 
   Future<void> _initialize() async {
-    const String serverClientId = String.fromEnvironment(
+    const String envServerClientId = String.fromEnvironment(
       'GOOGLE_SERVER_CLIENT_ID',
     );
+    final String serverClientId = envServerClientId.isNotEmpty
+        ? envServerClientId
+        : _defaultGoogleServerClientId;
     if (serverClientId.isNotEmpty &&
         serverClientId.endsWith('.apps.googleusercontent.com')) {
       await _signIn.initialize(serverClientId: serverClientId);
@@ -57,8 +112,17 @@ class GoogleAuthService {
   Future<GoogleSignInAccount?> restore() async {
     await initialize();
     try {
-      _account = await _signIn.attemptLightweightAuthentication();
-      return _account;
+      final Future<GoogleSignInAccount?>? attempt = _signIn
+          .attemptLightweightAuthentication();
+      if (attempt != null) {
+        final GoogleSignInAccount? restored = await attempt;
+        if (restored != null) {
+          _account = restored;
+        } else if (_account is! CachedGoogleAccount) {
+          _account = null;
+        }
+      }
+      return _account is CachedGoogleAccount ? null : _account;
     } on GoogleSignInException catch (error) {
       if (_isCancellation(error)) return null;
       throw _mapFailure(error);
@@ -107,7 +171,10 @@ class GoogleAuthService {
   /// silent and safe to call just before each Google API request.
   Future<GoogleSignInClientAuthorization?> authorizationForScopes() async {
     await initialize();
-    final GoogleSignInAccount? user = _account;
+    GoogleSignInAccount? user = _account;
+    if (user is CachedGoogleAccount) {
+      user = await restore();
+    }
     if (user == null) return null;
     try {
       return await user.authorizationClient.authorizationForScopes(
@@ -125,7 +192,10 @@ class GoogleAuthService {
   /// User-initiated OAuth consent. Call only from a tap handler.
   Future<GoogleSignInClientAuthorization> requestScopes() async {
     await initialize();
-    final GoogleSignInAccount? user = _account;
+    GoogleSignInAccount? user = _account;
+    if (user is CachedGoogleAccount) {
+      user = await restore();
+    }
     if (user == null) {
       throw const AuthUnknownFailure('Choose a Google account first.');
     }
@@ -211,9 +281,23 @@ class GoogleAuthService {
     await initialize();
     try {
       await _signIn.signOut();
-      _account = null;
     } catch (error) {
       throw _mapFailure(error);
+    } finally {
+      _account = null;
+    }
+  }
+
+  /// Checks whether Google OAuth endpoints are reachable so cold starts can
+  /// distinguish offline Credential Manager misses from revoked access.
+  Future<bool> hasNetworkConnectivity() async {
+    try {
+      final List<InternetAddress> result = await InternetAddress.lookup(
+        'oauth2.googleapis.com',
+      ).timeout(const Duration(seconds: 2));
+      return result.isNotEmpty && result.first.rawAddress.isNotEmpty;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -237,7 +321,9 @@ class GoogleAuthService {
 
   static AuthFailure _mapFailure(Object error) {
     if (error is AuthFailure) return error;
-    if (error is SocketException) return const AuthNetworkFailure();
+    if (error is SocketException || error is TimeoutException) {
+      return const AuthNetworkFailure();
+    }
     if (error is GoogleSignInException) {
       final String code = error.code.name.toLowerCase();
       if (code.contains('cancel')) return const AuthCancelled();
@@ -259,6 +345,13 @@ class GoogleAuthService {
       return const AuthPlayServicesFailure();
     }
     if (description.contains('socketexception') ||
+        description.contains('unable to resolve host') ||
+        description.contains('network_error') ||
+        description.contains('statuscode: 7') ||
+        description.contains('authorization failed: 7:') ||
+        description.contains('timed out') ||
+        description.contains('timeout') ||
+        description.contains('connection') ||
         description.contains('network')) {
       return const AuthNetworkFailure();
     }

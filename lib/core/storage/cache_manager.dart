@@ -256,6 +256,11 @@ abstract interface class CacheManager {
   String? get spreadsheetName;
   String? get connectedAccountEmail;
   String? get connectedAccountId;
+  String? get authenticatedAccountId;
+  int? get selectedFinancialYear;
+  DateTime? get lastActiveTimestamp;
+  bool get hasCorruptedLastActiveTimestamp;
+  String get sessionStatus;
   String get selectedCurrency;
   DateTime? get lastSyncTime;
   int get schemaVersion;
@@ -267,6 +272,16 @@ abstract interface class CacheManager {
   Future<void> setSpreadsheetName(String? name);
   Future<void> setConnectedAccountEmail(String? email);
   Future<void> setConnectedAccountId(String? id);
+  Future<void> setAuthenticatedAccountId(String? id);
+  Future<void> setSelectedFinancialYear(int? year);
+  Future<void> setLastActiveTimestamp(DateTime? timestamp);
+  Future<void> recordActivity(DateTime now);
+  Future<void> setSessionStatus(String status);
+  bool isInactivityExpired(DateTime now);
+  Future<void> clearSessionOnLogout({
+    bool clearAccountCache = true,
+    String status = 'signed_out',
+  });
   Future<void> setSelectedCurrency(String currency);
   Future<void> setLastSyncTime(DateTime time);
   Future<void> setSchemaVersion(int version);
@@ -274,6 +289,7 @@ abstract interface class CacheManager {
   Future<void> setOnboardingComplete(bool complete);
   Future<void> setNotificationsEnabled(bool enabled);
   Future<void> clearConnection();
+  Future<void> clearSpreadsheetConnectionOnly();
 
   AccountSpreadsheetConnection? getAccountConnection(String accountKey);
   Future<void> saveAccountConnection(AccountSpreadsheetConnection connection);
@@ -298,8 +314,14 @@ class SharedPreferencesCacheManager implements CacheManager {
 
   static const String _keySpreadsheetId = 'connected_spreadsheet_id';
   static const String _keySpreadsheetName = 'connected_spreadsheet_name';
+  static const String _keySelectedSpreadsheetId = 'selected_spreadsheet_id';
+  static const String _keySelectedSpreadsheetName = 'selected_spreadsheet_name';
+  static const String _keySelectedFinancialYear = 'selected_financial_year';
   static const String _keyAccountEmail = 'connected_account_email';
   static const String _keyAccountId = 'connected_account_id';
+  static const String _keyAuthenticatedAccountId = 'authenticated_account_id';
+  static const String _keyLastActiveTimestamp = 'last_active_timestamp';
+  static const String _keySessionStatus = 'session_status';
   static const String _keyCurrency = 'cached_selected_currency';
   static const String _keyLastSyncMillis = 'last_successful_sync_time_millis';
   static const String _keySchemaVersion = 'cached_schema_version';
@@ -314,16 +336,50 @@ class SharedPreferencesCacheManager implements CacheManager {
       'financial_cache_${_normalizeKeyPart(accountKey)}_${_normalizeKeyPart(spreadsheetId)}';
 
   @override
-  String? get spreadsheetId => _prefs.getString(_keySpreadsheetId);
+  String? get spreadsheetId =>
+      _prefs.getString(_keySelectedSpreadsheetId) ??
+      _prefs.getString(_keySpreadsheetId);
 
   @override
-  String? get spreadsheetName => _prefs.getString(_keySpreadsheetName);
+  String? get spreadsheetName =>
+      _prefs.getString(_keySelectedSpreadsheetName) ??
+      _prefs.getString(_keySpreadsheetName);
 
   @override
   String? get connectedAccountEmail => _prefs.getString(_keyAccountEmail);
 
   @override
-  String? get connectedAccountId => _prefs.getString(_keyAccountId);
+  String? get connectedAccountId =>
+      _prefs.getString(_keyAuthenticatedAccountId) ??
+      _prefs.getString(_keyAccountId);
+
+  @override
+  String? get authenticatedAccountId =>
+      _prefs.getString(_keyAuthenticatedAccountId) ??
+      _prefs.getString(_keyAccountId);
+
+  @override
+  int? get selectedFinancialYear => _prefs.getInt(_keySelectedFinancialYear);
+
+  @override
+  bool get hasCorruptedLastActiveTimestamp {
+    if (!_prefs.containsKey(_keyLastActiveTimestamp)) return false;
+    final Object? raw = _prefs.get(_keyLastActiveTimestamp);
+    if (raw is! String || raw.trim().isEmpty) return true;
+    return DateTime.tryParse(raw.trim()) == null;
+  }
+
+  @override
+  DateTime? get lastActiveTimestamp {
+    if (!_prefs.containsKey(_keyLastActiveTimestamp)) return null;
+    final Object? raw = _prefs.get(_keyLastActiveTimestamp);
+    if (raw is! String || raw.trim().isEmpty) return null;
+    return DateTime.tryParse(raw.trim())?.toUtc();
+  }
+
+  @override
+  String get sessionStatus =>
+      _prefs.getString(_keySessionStatus) ?? 'signed_out';
 
   @override
   String get selectedCurrency => _prefs.getString(_keyCurrency) ?? 'INR';
@@ -351,19 +407,23 @@ class SharedPreferencesCacheManager implements CacheManager {
 
   @override
   Future<void> setSpreadsheetId(String? id) async {
-    if (id == null) {
+    if (id == null || id.isEmpty) {
       await _prefs.remove(_keySpreadsheetId);
+      await _prefs.remove(_keySelectedSpreadsheetId);
     } else {
       await _prefs.setString(_keySpreadsheetId, id);
+      await _prefs.setString(_keySelectedSpreadsheetId, id);
     }
   }
 
   @override
   Future<void> setSpreadsheetName(String? name) async {
-    if (name == null) {
+    if (name == null || name.isEmpty) {
       await _prefs.remove(_keySpreadsheetName);
+      await _prefs.remove(_keySelectedSpreadsheetName);
     } else {
       await _prefs.setString(_keySpreadsheetName, name);
+      await _prefs.setString(_keySelectedSpreadsheetName, name);
     }
   }
 
@@ -378,11 +438,81 @@ class SharedPreferencesCacheManager implements CacheManager {
 
   @override
   Future<void> setConnectedAccountId(String? id) async {
-    if (id == null) {
+    if (id == null || id.isEmpty) {
       await _prefs.remove(_keyAccountId);
+      await _prefs.remove(_keyAuthenticatedAccountId);
     } else {
       await _prefs.setString(_keyAccountId, id);
+      await _prefs.setString(_keyAuthenticatedAccountId, id);
     }
+  }
+
+  @override
+  Future<void> setAuthenticatedAccountId(String? id) =>
+      setConnectedAccountId(id);
+
+  @override
+  Future<void> setSelectedFinancialYear(int? year) async {
+    if (year == null) {
+      await _prefs.remove(_keySelectedFinancialYear);
+    } else {
+      await _prefs.setInt(_keySelectedFinancialYear, year);
+    }
+  }
+
+  @override
+  Future<void> setLastActiveTimestamp(DateTime? timestamp) async {
+    if (timestamp == null) {
+      await _prefs.remove(_keyLastActiveTimestamp);
+    } else {
+      await _prefs.setString(
+        _keyLastActiveTimestamp,
+        timestamp.toUtc().toIso8601String(),
+      );
+    }
+  }
+
+  @override
+  Future<void> recordActivity(DateTime now) async {
+    await setLastActiveTimestamp(now);
+  }
+
+  @override
+  Future<void> setSessionStatus(String status) async {
+    await _prefs.setString(_keySessionStatus, status);
+  }
+
+  @override
+  bool isInactivityExpired(DateTime now) {
+    if (sessionStatus == 'expired') return true;
+    if (hasCorruptedLastActiveTimestamp) return true;
+    final DateTime? lastActive = lastActiveTimestamp;
+    if (lastActive == null) {
+      return sessionStatus == 'active';
+    }
+    final Duration elapsed = now.toUtc().difference(lastActive.toUtc());
+    return elapsed >= inactivityTimeout;
+  }
+
+  @override
+  Future<void> clearSessionOnLogout({
+    bool clearAccountCache = true,
+    String status = 'signed_out',
+  }) async {
+    final String? accountId = authenticatedAccountId;
+    final String? email = connectedAccountEmail;
+    if (clearAccountCache) {
+      if (accountId != null && accountId.isNotEmpty) {
+        await clearAccountData(accountId);
+      }
+      if (email != null && email.isNotEmpty) {
+        await clearAccountData(email);
+      }
+    }
+    await clearConnection();
+    await _prefs.remove(_keyLastActiveTimestamp);
+    await _prefs.remove(_keySelectedFinancialYear);
+    await _prefs.setString(_keySessionStatus, status);
   }
 
   @override
@@ -423,8 +553,33 @@ class SharedPreferencesCacheManager implements CacheManager {
   Future<void> clearConnection() async {
     await _prefs.remove(_keySpreadsheetId);
     await _prefs.remove(_keySpreadsheetName);
+    await _prefs.remove(_keySelectedSpreadsheetId);
+    await _prefs.remove(_keySelectedSpreadsheetName);
     await _prefs.remove(_keyAccountEmail);
     await _prefs.remove(_keyAccountId);
+    await _prefs.remove(_keyAuthenticatedAccountId);
+    await _prefs.remove(_keySelectedFinancialYear);
+    await _prefs.remove(_keyLastSyncMillis);
+  }
+
+  @override
+  Future<void> clearSpreadsheetConnectionOnly() async {
+    final String? sheetId = spreadsheetId;
+    final String? accountId = authenticatedAccountId;
+    final String? email = connectedAccountEmail;
+    if (sheetId != null && sheetId.isNotEmpty) {
+      if (accountId != null && accountId.isNotEmpty) {
+        await clearFinancialCache(accountId, sheetId);
+      }
+      if (email != null && email.isNotEmpty) {
+        await clearFinancialCache(email, sheetId);
+      }
+    }
+    await _prefs.remove(_keySpreadsheetId);
+    await _prefs.remove(_keySpreadsheetName);
+    await _prefs.remove(_keySelectedSpreadsheetId);
+    await _prefs.remove(_keySelectedSpreadsheetName);
+    await _prefs.remove(_keySelectedFinancialYear);
     await _prefs.remove(_keyLastSyncMillis);
   }
 
@@ -453,13 +608,18 @@ class SharedPreferencesCacheManager implements CacheManager {
     if (connection.accountEmail.isNotEmpty) {
       await _prefs.setString(_accountConnKey(connection.accountEmail), encoded);
     }
-    await _prefs.setString(_keySpreadsheetId, connection.spreadsheetId);
-    await _prefs.setString(_keySpreadsheetName, connection.spreadsheetName);
+    if (connection.connectionStatus == 'connected') {
+      await setSpreadsheetId(connection.spreadsheetId);
+      await setSpreadsheetName(connection.spreadsheetName);
+      await _prefs.setInt(_keySelectedFinancialYear, connection.financialYear);
+    } else {
+      await clearSpreadsheetConnectionOnly();
+    }
     if (connection.accountEmail.isNotEmpty) {
       await _prefs.setString(_keyAccountEmail, connection.accountEmail);
     }
     if (connection.accountId.isNotEmpty) {
-      await _prefs.setString(_keyAccountId, connection.accountId);
+      await setAuthenticatedAccountId(connection.accountId);
     }
     await _prefs.setInt(_keySchemaVersion, connection.schemaVersion);
   }
@@ -521,6 +681,10 @@ class InMemoryCacheManager implements CacheManager {
   String? _spreadsheetName;
   String? _accountEmail;
   String? _accountId;
+  int? _selectedFinancialYear;
+  DateTime? _lastActiveTimestamp;
+  bool _corruptedLastActive = false;
+  String _sessionStatus = 'signed_out';
   String _currency = 'INR';
   DateTime? _lastSyncTime;
   int _schemaVersion = 1;
@@ -544,6 +708,21 @@ class InMemoryCacheManager implements CacheManager {
 
   @override
   String? get connectedAccountId => _accountId;
+
+  @override
+  String? get authenticatedAccountId => _accountId;
+
+  @override
+  int? get selectedFinancialYear => _selectedFinancialYear;
+
+  @override
+  DateTime? get lastActiveTimestamp => _lastActiveTimestamp;
+
+  @override
+  bool get hasCorruptedLastActiveTimestamp => _corruptedLastActive;
+
+  @override
+  String get sessionStatus => _sessionStatus;
 
   @override
   String get selectedCurrency => _currency;
@@ -580,7 +759,71 @@ class InMemoryCacheManager implements CacheManager {
 
   @override
   Future<void> setConnectedAccountId(String? id) async {
-    _accountId = id;
+    _accountId = (id == null || id.isEmpty) ? null : id;
+  }
+
+  @override
+  Future<void> setAuthenticatedAccountId(String? id) =>
+      setConnectedAccountId(id);
+
+  @override
+  Future<void> setSelectedFinancialYear(int? year) async {
+    _selectedFinancialYear = year;
+  }
+
+  @override
+  Future<void> setLastActiveTimestamp(DateTime? timestamp) async {
+    _corruptedLastActive = false;
+    _lastActiveTimestamp = timestamp?.toUtc();
+  }
+
+  /// Test helper to simulate a corrupted timestamp stored on disk.
+  void simulateCorruptedLastActiveTimestamp() {
+    _corruptedLastActive = true;
+    _lastActiveTimestamp = null;
+  }
+
+  @override
+  Future<void> recordActivity(DateTime now) async {
+    await setLastActiveTimestamp(now);
+  }
+
+  @override
+  Future<void> setSessionStatus(String status) async {
+    _sessionStatus = status;
+  }
+
+  @override
+  bool isInactivityExpired(DateTime now) {
+    if (_sessionStatus == 'expired') return true;
+    if (_corruptedLastActive) return true;
+    final DateTime? lastActive = _lastActiveTimestamp;
+    if (lastActive == null) {
+      return _sessionStatus == 'active';
+    }
+    return now.toUtc().difference(lastActive.toUtc()) >= inactivityTimeout;
+  }
+
+  @override
+  Future<void> clearSessionOnLogout({
+    bool clearAccountCache = true,
+    String status = 'signed_out',
+  }) async {
+    final String? id = _accountId;
+    final String? email = _accountEmail;
+    if (clearAccountCache) {
+      if (id != null && id.isNotEmpty) {
+        await clearAccountData(id);
+      }
+      if (email != null && email.isNotEmpty) {
+        await clearAccountData(email);
+      }
+    }
+    await clearConnection();
+    _lastActiveTimestamp = null;
+    _corruptedLastActive = false;
+    _selectedFinancialYear = null;
+    _sessionStatus = status;
   }
 
   @override
@@ -619,6 +862,26 @@ class InMemoryCacheManager implements CacheManager {
     _spreadsheetName = null;
     _accountEmail = null;
     _accountId = null;
+    _selectedFinancialYear = null;
+    _lastSyncTime = null;
+  }
+
+  @override
+  Future<void> clearSpreadsheetConnectionOnly() async {
+    final String? sheetId = _spreadsheetId;
+    final String? accountId = _accountId;
+    final String? email = _accountEmail;
+    if (sheetId != null && sheetId.isNotEmpty) {
+      if (accountId != null && accountId.isNotEmpty) {
+        await clearFinancialCache(accountId, sheetId);
+      }
+      if (email != null && email.isNotEmpty) {
+        await clearFinancialCache(email, sheetId);
+      }
+    }
+    _spreadsheetId = null;
+    _spreadsheetName = null;
+    _selectedFinancialYear = null;
     _lastSyncTime = null;
   }
 
@@ -637,8 +900,15 @@ class InMemoryCacheManager implements CacheManager {
       _accountConnections[_normalizeKeyPart(connection.accountEmail)] =
           connection;
     }
-    _spreadsheetId = connection.spreadsheetId;
-    _spreadsheetName = connection.spreadsheetName;
+    if (connection.connectionStatus == 'connected') {
+      _spreadsheetId = connection.spreadsheetId;
+      _spreadsheetName = connection.spreadsheetName;
+      _selectedFinancialYear = connection.financialYear;
+    } else {
+      _spreadsheetId = null;
+      _spreadsheetName = null;
+      _selectedFinancialYear = null;
+    }
     if (connection.accountEmail.isNotEmpty) {
       _accountEmail = connection.accountEmail;
     }

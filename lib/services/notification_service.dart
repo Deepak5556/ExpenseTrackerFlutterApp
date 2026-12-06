@@ -1,0 +1,274 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
+
+import '../repositories/reminder_message_repository.dart';
+
+/// Abstraction over platform local notifications so [ReminderScheduler] and
+/// [NotificationSettingsController] can be tested deterministically.
+abstract interface class NotificationBackend {
+  Future<void> initialize();
+  Future<String> refreshLocalTimezone();
+  String get currentTimezoneName;
+  Future<bool> isPermissionGranted();
+  Future<bool> requestPermission();
+  Future<bool> openAppNotificationSettings();
+  Future<List<int>> getPendingNotificationIds();
+  Future<void> cancelNotification(int id);
+  Future<void> scheduleNotification({
+    required int id,
+    required ReminderSlot slot,
+    required tz.TZDateTime scheduledDate,
+    required String title,
+    required String body,
+    String? payload,
+  });
+}
+
+class NotificationService implements NotificationBackend {
+  NotificationService({
+    FlutterLocalNotificationsPlugin? plugin,
+    this._timezoneResolver,
+  }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+
+  final FlutterLocalNotificationsPlugin _plugin;
+  final Future<String> Function()? _timezoneResolver;
+
+  static const String appNotificationName = 'Expense Tracker';
+
+  bool _initialized = false;
+  bool _tzInitialized = false;
+  String _currentTimezoneName = 'UTC';
+
+  @override
+  String get currentTimezoneName => _currentTimezoneName;
+
+  @override
+  Future<void> initialize() async {
+    _ensureTimezonesInitialized();
+    await refreshLocalTimezone();
+    if (_initialized) return;
+
+    const AndroidInitializationSettings androidSettings =
+        AndroidInitializationSettings('ic_stat_expense');
+    const DarwinInitializationSettings darwinSettings =
+        DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        );
+    const LinuxInitializationSettings linuxSettings =
+        LinuxInitializationSettings(defaultActionName: 'Open notification');
+    const WindowsInitializationSettings windowsSettings =
+        WindowsInitializationSettings(
+          appName: appNotificationName,
+          appUserModelId: 'com.app.tracker.expense_journal_budget',
+          guid: '9e8c3386-573c-4f88-8b2d-84a62f8c9f41',
+        );
+
+    const InitializationSettings initSettings = InitializationSettings(
+      android: androidSettings,
+      iOS: darwinSettings,
+      macOS: darwinSettings,
+      linux: linuxSettings,
+      windows: windowsSettings,
+    );
+
+    try {
+      await _plugin.initialize(settings: initSettings);
+    } catch (_) {
+      // Safe fallback in environments without a registered platform plugin
+      // (e.g., headless unit tests).
+    }
+    _initialized = true;
+  }
+
+  void _ensureTimezonesInitialized() {
+    if (_tzInitialized) return;
+    tzdata.initializeTimeZones();
+    _tzInitialized = true;
+  }
+
+  @override
+  Future<String> refreshLocalTimezone() async {
+    _ensureTimezonesInitialized();
+    String? resolved;
+    try {
+      if (_timezoneResolver != null) {
+        resolved = await _timezoneResolver();
+      } else {
+        final TimezoneInfo tzInfo = await FlutterTimezone.getLocalTimezone();
+        resolved = tzInfo.identifier;
+      }
+    } catch (_) {
+      resolved = null;
+    }
+
+    if (resolved != null && resolved.trim().isNotEmpty) {
+      try {
+        final tz.Location location = tz.getLocation(resolved.trim());
+        tz.setLocalLocation(location);
+        _currentTimezoneName = location.name;
+        return _currentTimezoneName;
+      } catch (_) {
+        // Fall through to safe local fallback if platform identifier isn't IANA.
+      }
+    }
+
+    _currentTimezoneName = tz.local.name;
+    return _currentTimezoneName;
+  }
+
+  /// Resolves a [tz.Location] safely even if an override timezone name is passed.
+  tz.Location resolveLocation([String? timezoneName]) {
+    _ensureTimezonesInitialized();
+    if (timezoneName != null && timezoneName.trim().isNotEmpty) {
+      try {
+        return tz.getLocation(timezoneName.trim());
+      } catch (_) {
+        // Fallback cleanly to current tz.local.
+      }
+    }
+    return tz.local;
+  }
+
+  @override
+  Future<bool> isPermissionGranted() async {
+    await initialize();
+    if (kIsWeb) return false;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final AndroidFlutterLocalNotificationsPlugin? android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (android == null) return false;
+      try {
+        return await android.areNotificationsEnabled() ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> requestPermission() async {
+    await initialize();
+    if (kIsWeb) return false;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final AndroidFlutterLocalNotificationsPlugin? android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (android == null) return false;
+      try {
+        final bool? granted = await android.requestNotificationsPermission();
+        if (granted != null) return granted;
+        return await android.areNotificationsEnabled() ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final IOSFlutterLocalNotificationsPlugin? ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
+      return await ios?.requestPermissions(
+            alert: true,
+            badge: true,
+            sound: true,
+          ) ??
+          false;
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> openAppNotificationSettings() async {
+    await initialize();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final AndroidFlutterLocalNotificationsPlugin? android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      try {
+        return await android?.openAppNotificationSettings() ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  @override
+  Future<List<int>> getPendingNotificationIds() async {
+    await initialize();
+    try {
+      final List<PendingNotificationRequest> pending = await _plugin
+          .pendingNotificationRequests();
+      return pending.map((PendingNotificationRequest item) => item.id).toList();
+    } catch (_) {
+      return const <int>[];
+    }
+  }
+
+  @override
+  Future<void> cancelNotification(int id) async {
+    await initialize();
+    try {
+      await _plugin.cancel(id: id);
+    } catch (_) {
+      // No-op on unsupported/headless test hosts.
+    }
+  }
+
+  @override
+  Future<void> scheduleNotification({
+    required int id,
+    required ReminderSlot slot,
+    required tz.TZDateTime scheduledDate,
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    await initialize();
+    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      slot.channelId,
+      slot.channelName,
+      channelDescription: slot.channelDescription,
+      icon: slot.androidIconResource,
+      subText: appNotificationName,
+      importance: Importance.high,
+      priority: Priority.high,
+      autoCancel: true,
+      styleInformation: BigTextStyleInformation(body),
+      visibility: NotificationVisibility.public,
+    );
+
+    const DarwinNotificationDetails darwinDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+      subtitle: appNotificationName,
+    );
+
+    final NotificationDetails details = NotificationDetails(
+      android: androidDetails,
+      iOS: darwinDetails,
+      macOS: darwinDetails,
+    );
+
+    await _plugin.zonedSchedule(
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: scheduledDate,
+      notificationDetails: details,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      payload: payload,
+    );
+  }
+}

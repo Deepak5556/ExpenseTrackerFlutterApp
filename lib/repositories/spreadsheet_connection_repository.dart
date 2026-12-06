@@ -269,6 +269,11 @@ class SpreadsheetConnectionRepository {
   }
 
   Future<void> _markConnectionStatus(String status) async {
+    if (status == 'missing') {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_idKey);
+      await prefs.remove(_nameKey);
+    }
     final user = auth.account;
     final cache = _cache;
     if (cache == null || user == null) return;
@@ -282,6 +287,8 @@ class SpreadsheetConnectionRepository {
           lastValidatedAt: DateTime.now().toUtc(),
         ),
       );
+    } else if (status == 'missing') {
+      await cache.clearSpreadsheetConnectionOnly();
     }
   }
 

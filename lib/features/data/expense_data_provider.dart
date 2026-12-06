@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/errors/app_failure.dart';
+import '../../core/errors/auth_failure.dart';
+import '../../core/storage/cache_config.dart';
 import '../../core/storage/cache_manager.dart';
 import '../../models/category_model.dart';
 import '../../models/expense_category.dart';
@@ -186,8 +188,8 @@ class ExpenseDataState {
 }
 
 class ExpenseDataController extends Notifier<ExpenseDataState> {
-  late final ExpenseRepository _repository;
-  late final CacheManager _cacheManager;
+  late ExpenseRepository _repository;
+  late CacheManager _cacheManager;
   bool _initializationStarted = false;
   bool _isRefreshing = false;
 
@@ -493,7 +495,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       if (currencyFromSheet != null && currencyFromSheet.isNotEmpty) {
         await _cacheManager.setSelectedCurrency(currencyFromSheet);
       }
-      final DateTime now = DateTime.now();
+      final DateTime now = ref.read(clockProvider)();
       await _cacheManager.setLastSyncTime(now);
 
       state = state.copyWith(
@@ -512,8 +514,37 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
 
       await _persistFinancialCache(now: now);
     } catch (error) {
-      // Preserve cached / previously loaded financial data on network failure!
+      if (error is AuthPermissionRevoked || error is AuthTokenExpired) {
+        try {
+          await ref
+              .read(authControllerProvider.notifier)
+              .handleRevokedAuthorization(error as AuthFailure);
+        } catch (_) {}
+      }
       final AppFailure failure = mapGoogleFailure(error);
+      if (failure.kind == AppFailureKind.missing) {
+        final AccountSpreadsheetConnection? existing = _cacheManager
+            .getAccountConnection(accountKey);
+        if (existing != null) {
+          await _cacheManager.saveAccountConnection(
+            existing.copyWith(
+              connectionStatus: 'missing',
+              lastValidatedAt: ref.read(clockProvider)().toUtc(),
+            ),
+          );
+        } else {
+          await _cacheManager.clearSpreadsheetConnectionOnly();
+        }
+        _repository.setConnectionId(null);
+        state = state.copyWith(
+          loading: false,
+          clearSpreadsheetId: true,
+          syncStatus: SyncStatus.error,
+          error: _message(error),
+        );
+        return;
+      }
+      // Preserve cached / previously loaded financial data on network failure!
       state = state.copyWith(
         loading: false,
         syncStatus:
@@ -532,7 +563,12 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     final String? id = state.spreadsheetId;
     if (id == null || id.isEmpty) return;
     final String accountKey = _resolveAccountKey();
-    final DateTime stamp = now ?? DateTime.now();
+    final DateTime stamp = now ?? ref.read(clockProvider)();
+
+    if (_cacheManager.sessionStatus == 'active' ||
+        (_cacheManager.authenticatedAccountId?.isNotEmpty ?? false)) {
+      await _cacheManager.recordActivity(stamp);
+    }
 
     await _cacheManager.saveFinancialCache(
       CachedFinancialSnapshot(

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -92,13 +93,22 @@ void main() {
   }
 
   group('Add Transaction Form Widget Tests', () {
-    testWidgets('Empty submit displays inline validation errors', (
+    testWidgets('Empty submit displays inline validation errors in field order', (
       WidgetTester tester,
     ) async {
       final fakeRepo = FakeExpenseRepositoryV4();
       await tester.pumpWidget(buildTestScreen(fakeRepo: fakeRepo));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
+
+      // Verify vertical field ordering: Title -> Amount -> Category -> Date/Time -> Notes -> Payment method
+      final titleTop = tester.getTopLeft(find.text('Title')).dy;
+      final amountTop = tester.getTopLeft(find.text('Amount')).dy;
+      final categoryTop = tester.getTopLeft(find.text('CATEGORY')).dy;
+      final dateTop = tester.getTopLeft(find.text('DATE & TIME')).dy;
+      expect(titleTop, lessThan(amountTop));
+      expect(amountTop, lessThan(categoryTop));
+      expect(categoryTop, lessThan(dateTop));
 
       // Tap the save button without typing
       final saveButton = find.byType(FilledButton);
@@ -107,8 +117,8 @@ void main() {
       await tester.pump();
 
       // Check inline validation error messages
-      expect(find.text('Amount is required'), findsOneWidget);
       expect(find.text('Title is required'), findsOneWidget);
+      expect(find.text('Amount is required'), findsOneWidget);
       expect(find.text('Please choose a category'), findsOneWidget);
       expect(fakeRepo.saved, isEmpty);
     });
@@ -170,11 +180,26 @@ void main() {
       );
     });
 
-    testWidgets('Disables save button, displays progress while saving, and updates dashboard state', (
+    testWidgets('Disables save button, shows bottom toaster on save without popup, and updates dashboard state', (
       WidgetTester tester,
     ) async {
       final fakeRepo = FakeExpenseRepositoryV4()..shouldDelay = true;
       late ProviderContainer container;
+      final router = GoRouter(
+        initialLocation: '/add',
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (_, _) => const Scaffold(body: Text('Home Screen')),
+          ),
+          GoRoute(
+            path: '/add',
+            builder: (_, _) => const AddTransactionScreen(initialType: 'expense'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -187,10 +212,11 @@ void main() {
           child: Consumer(
             builder: (BuildContext context, WidgetRef ref, Widget? child) {
               container = ProviderScope.containerOf(context);
-              return const MaterialApp(
-                home: MediaQuery(
-                  data: MediaQueryData(disableAnimations: true),
-                  child: AddTransactionScreen(initialType: 'expense'),
+              return MaterialApp.router(
+                routerConfig: router,
+                builder: (context, child) => MediaQuery(
+                  data: const MediaQueryData(disableAnimations: true),
+                  child: child!,
                 ),
               );
             },
@@ -200,9 +226,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Fill in amount
+      // Fill in Title
       await tester.enterText(
-        find.widgetWithText(TextFormField, '0.00'),
+        find.widgetWithText(TextFormField, 'Title'),
+        'Lunch with team',
+      );
+      // Fill in Amount
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Amount'),
         '250.50',
       );
 
@@ -211,13 +242,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Food & Dining').last);
       await tester.pumpAndSettle();
-
-      // Fill in title
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Title'),
-        'Lunch with team',
-      );
-      await tester.pump();
 
       // Tap Save
       await tester.tap(find.byType(FilledButton));
@@ -230,15 +254,75 @@ void main() {
 
       // Let the delayed future finish
       await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+
       expect(fakeRepo.saved.length, 1);
       expect(fakeRepo.saved.first.title, 'Lunch with team');
       expect(fakeRepo.saved.first.amountMinor, 25050);
 
-      // Verify dashboard expenseDataProvider also updated immediately
+      // Verify NO centered Saved! popup dialog/overlay, and bottom toaster appears
+      expect(find.text('Saved!'), findsNothing);
+      expect(find.text('Expense added successfully'), findsOneWidget);
+      expect(find.text('Home Screen'), findsOneWidget);
+
+      // Verify dashboard expenseDataProvider updated immediately
       final dashTransactions = container.read(expenseDataProvider).transactions;
       expect(dashTransactions.length, 1);
       expect(dashTransactions.first.title, 'Lunch with team');
       expect(dashTransactions.first.amountMinor, 25050);
+    });
+
+    testWidgets('Discarding unsaved changes closes form and navigates to home', (
+      WidgetTester tester,
+    ) async {
+      final fakeRepo = FakeExpenseRepositoryV4();
+      final router = GoRouter(
+        initialLocation: '/add',
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (_, _) => const Scaffold(body: Text('Home Screen')),
+          ),
+          GoRoute(
+            path: '/add',
+            builder: (_, _) => const AddTransactionScreen(initialType: 'expense'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+            sheetsExpenseRepositoryProvider.overrideWithValue(fakeRepo),
+            categoryRepositoryProvider.overrideWithValue(
+              FakeCategoryRepository(),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Type something so form becomes dirty
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Title'),
+        'Temp entry',
+      );
+      await tester.pump();
+
+      // Tap close X icon
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      // Confirmation dialog opens
+      expect(find.text('Discard unsaved changes?'), findsOneWidget);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+
+      // Should navigate directly to Home
+      expect(find.text('Home Screen'), findsOneWidget);
     });
 
     testWidgets('Displays inline error banner on failure and preserves form values', (
@@ -251,18 +335,17 @@ void main() {
 
       // Enter form details
       await tester.enterText(
-        find.widgetWithText(TextFormField, '0.00'),
+        find.widgetWithText(TextFormField, 'Title'),
+        'Weekly milk',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Amount'),
         '500',
       );
       await tester.tap(find.byType(DropdownButtonFormField<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Food & Dining').last);
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Title'),
-        'Weekly milk',
-      );
-      await tester.pump();
 
       // Submit
       await tester.tap(find.byType(FilledButton));

@@ -7,6 +7,8 @@ import '../core/widgets/design_system_widgets.dart';
 import '../core/widgets/responsive_builder.dart';
 import '../core/utils/window_size_class.dart';
 import '../features/data/expense_data_provider.dart';
+import '../features/settings/notification_settings_controller.dart';
+import '../features/settings/presentation/notification_settings_section.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({required this.navigationShell, super.key});
@@ -18,12 +20,36 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
+  bool _promptShownThisLaunch = false;
+
   @override
   void initState() {
     super.initState();
-    Future<void>.microtask(
-      () => ref.read(expenseDataProvider.notifier).initialize(),
+    Future<void>.microtask(() {
+      ref.read(expenseDataProvider.notifier).initialize();
+      _maybePromptNotificationPermission();
+    });
+  }
+
+  Future<void> _maybePromptNotificationPermission() async {
+    if (_promptShownThisLaunch || !mounted) return;
+    if (!ref.read(autoPromptFirstTimeNotificationsProvider)) return;
+    final NotificationSettingsController notifier = ref.read(
+      notificationSettingsControllerProvider.notifier,
     );
+    NotificationSettingsState notifState = ref.read(
+      notificationSettingsControllerProvider,
+    );
+    if (!notifState.loaded) {
+      await notifier.initialize();
+      if (!mounted) return;
+      notifState = ref.read(notificationSettingsControllerProvider);
+    }
+    if (!notifState.shouldPromptFirstTime || _promptShownThisLaunch || !mounted) {
+      return;
+    }
+    _promptShownThisLaunch = true;
+    await showFirstTimeNotificationPermissionDialog(context, ref);
   }
 
   @override

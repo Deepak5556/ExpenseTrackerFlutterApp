@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +48,8 @@ class _TransactionDetailScreenState
   Widget build(BuildContext context) {
     final ExpenseDataState data = ref.watch(expenseDataProvider);
     final ExpenseTransaction? item = _find(data);
+    final bool income = item?.type == TransactionType.income;
+
     return Scaffold(
       backgroundColor: AppColors.pageBackground,
       appBar: AppBar(
@@ -89,108 +92,254 @@ class _TransactionDetailScreenState
             )
           : ResponsiveListView(
               children: <Widget>[
-                SurfaceCard(
+                // GPay-style centered hero receipt header
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.x3),
                   child: Column(
                     children: <Widget>[
-                      CircleAvatar(
-                        radius: 28,
-                        backgroundColor: item.type == TransactionType.income
-                            ? AppColors.incomeSurface
-                            : AppColors.orangePillSurface,
-                        child: Icon(
-                          item.type == TransactionType.income
-                              ? Icons.south_west_rounded
-                              : Icons.north_east_rounded,
-                          color: item.type == TransactionType.income
-                              ? AppColors.income
-                              : AppColors.brandStart,
-                          size: 28,
+                      Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          color: income
+                              ? AppColors.incomeSurface
+                              : AppColors.orangePillSurface,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: income
+                                ? AppColors.income.withValues(alpha: 0.25)
+                                : AppColors.brandStart.withValues(alpha: 0.2),
+                            width: 2,
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            item.title.trim().isNotEmpty
+                                ? item.title.trim().characters.first.toUpperCase()
+                                : '₹',
+                            style: TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w700,
+                              color: income
+                                  ? AppColors.income
+                                  : AppColors.brandStart,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(height: AppSpacing.x3),
                       Text(
-                        item.title,
+                        income ? 'From ${item.title}' : 'Paid to ${item.title}',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: AppSpacing.x1),
-                      Text(
-                        item.type == TransactionType.income
-                            ? 'Income'
-                            : 'Expense',
-                        style: Theme.of(context).textTheme.bodyMedium
-                            ?.copyWith(color: AppColors.textSecondary),
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.x2),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         child: AmountText(
-                          minorUnits: item.type == TransactionType.income
+                          minorUnits: income
                               ? item.amountMinor
                               : -item.amountMinor,
-                          style: Theme.of(context).textTheme.displaySmall
+                          style: Theme.of(context).textTheme.displayMedium
                               ?.copyWith(
-                                color: item.type == TransactionType.income
+                                color: income
                                     ? AppColors.income
-                                    : AppColors.brandStart,
+                                    : AppColors.textPrimary,
                                 fontWeight: FontWeight.w700,
+                                fontFeatures: const <FontFeature>[
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                         ),
                       ),
+                      const SizedBox(height: AppSpacing.x3),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.incomeSurface,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            const Icon(
+                              Icons.check_circle_rounded,
+                              size: 16,
+                              color: AppColors.income,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Completed · ${formatDate(item.occurredAt)}, ${formatTime24h(item.occurredAt)}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.income,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.x3),
-                SurfaceCard(
+                const SizedBox(height: AppSpacing.x2),
+                // GPay-style unified receipt card
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.card,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: AppColors.border),
+                    boxShadow: AppShadows.card,
+                  ),
                   child: Column(
                     children: <Widget>[
-                      _DetailRow(
-                        label: 'Category',
-                        value: item.categoryName,
-                        icon: Icons.category_outlined,
-                      ),
-                      const Divider(),
-                      _DetailRow(
-                        label: 'Date',
-                        value: formatDate(item.occurredAt),
-                        icon: Icons.calendar_month_outlined,
-                      ),
-                      const Divider(),
-                      _DetailRow(
-                        label: 'Time',
-                        value: formatTime24h(item.occurredAt),
-                        icon: Icons.schedule_rounded,
-                      ),
-                      if (item.paymentMethod.isNotEmpty) ...<Widget>[
-                        const Divider(),
-                        _DetailRow(
-                          label: 'Payment method',
-                          value: item.paymentMethod,
-                          icon: Icons.credit_card_rounded,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.x4,
+                          AppSpacing.x4,
+                          AppSpacing.x4,
+                          AppSpacing.x3,
                         ),
-                      ],
-                      if (item.notes.isNotEmpty) ...<Widget>[
-                        const Divider(),
-                        _DetailRow(
-                          label: 'Notes',
-                          value: item.notes,
-                          icon: Icons.notes_rounded,
+                        child: Row(
+                          children: <Widget>[
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppColors.mutedSurface,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Icon(
+                                item.paymentMethod.isNotEmpty
+                                    ? Icons.account_balance_wallet_outlined
+                                    : Icons.category_outlined,
+                                size: 20,
+                                color: AppColors.brandStart,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.x3),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    item.paymentMethod.isNotEmpty
+                                        ? item.paymentMethod
+                                        : 'Recorded in Sheet',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${income ? 'Income' : 'Expense'} · ${item.categoryName}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                      const Divider(),
-                      _DetailRow(
-                        label: 'Transaction ID',
-                        value: item.id,
-                        icon: Icons.fingerprint_rounded,
+                      ),
+                      const Divider(height: 1, color: AppColors.divider),
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpacing.x4),
+                        child: Column(
+                          children: <Widget>[
+                            _DetailRow(
+                              label: 'Title',
+                              value: item.title,
+                              icon: Icons.label_outline_rounded,
+                            ),
+                            const Divider(height: 1, color: AppColors.divider),
+                            _DetailRow(
+                              label: 'Category',
+                              value: item.categoryName,
+                              icon: Icons.category_outlined,
+                            ),
+                            const Divider(height: 1, color: AppColors.divider),
+                            _DetailRow(
+                              label: 'Date & time',
+                              value:
+                                  '${formatDate(item.occurredAt)} · ${formatTime24h(item.occurredAt)}',
+                              icon: Icons.schedule_rounded,
+                            ),
+                            if (item.notes.isNotEmpty) ...<Widget>[
+                              const Divider(height: 1, color: AppColors.divider),
+                              _DetailRow(
+                                label: 'Notes',
+                                value: item.notes,
+                                icon: Icons.notes_rounded,
+                              ),
+                            ],
+                            const Divider(height: 1, color: AppColors.divider),
+                            _DetailRow(
+                              label: 'Transaction ID',
+                              value: item.id,
+                              icon: Icons.fingerprint_rounded,
+                              trailing: IconButton(
+                                tooltip: 'Copy transaction ID',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () async {
+                                  await Clipboard.setData(
+                                    ClipboardData(text: item.id),
+                                  );
+                                  if (context.mounted) {
+                                    AppFeedback.showSuccess(
+                                      context,
+                                      'Transaction ID copied',
+                                    );
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.copy_rounded,
+                                  size: 16,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.x3),
-                FilledButton.icon(
-                  onPressed: () => context.push('/transaction/${item.id}/edit'),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Edit transaction'),
+                const SizedBox(height: AppSpacing.x4),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () =>
+                            context.push('/transaction/${item.id}/edit'),
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Edit transaction'),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.x3),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.brandStart,
+                        side: BorderSide(
+                          color: AppColors.brandStart.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      onPressed: () => _delete(context, item),
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Delete'),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -236,35 +385,47 @@ class _DetailRow extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    this.trailing,
   });
+
   final String label;
   final String value;
   final IconData icon;
+  final Widget? trailing;
+
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
+    padding: const EdgeInsets.symmetric(vertical: 12),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
-        Icon(icon, color: AppColors.labels, size: 20),
+        Icon(icon, color: AppColors.labels, size: 19),
         const SizedBox(width: AppSpacing.x3),
         ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: context.responsiveValue(compact: 92, medium: 140),
+            maxWidth: context.responsiveValue(compact: 96, medium: 140),
           ),
           child: Text(
             label,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: AppColors.textSecondary),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: AppColors.textSecondary,
+            ),
           ),
         ),
         Expanded(
           child: SelectableText(
             value,
             textAlign: TextAlign.end,
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary,
+            ),
           ),
         ),
+        if (trailing != null) ...<Widget>[
+          const SizedBox(width: 4),
+          trailing!,
+        ],
       ],
     ),
   );

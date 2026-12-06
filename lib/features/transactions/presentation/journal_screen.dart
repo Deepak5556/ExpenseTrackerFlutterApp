@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -27,6 +28,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
   String _query = '';
   String _type = 'all';
   String? _categoryId;
+  String? _paymentMethod;
   DateTime? _month = DateTime(DateTime.now().year, DateTime.now().month);
   String _sort = 'newest';
 
@@ -39,6 +41,13 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
   @override
   Widget build(BuildContext context) {
     final ExpenseDataState data = ref.watch(expenseDataProvider);
+    final List<String> paymentMethods = data.transactions
+        .map((ExpenseTransaction t) => t.paymentMethod.trim())
+        .where((String p) => p.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+
     final List<ExpenseTransaction> items =
         data.transactions.where((ExpenseTransaction item) {
           final String query = _query.toLowerCase().trim();
@@ -54,6 +63,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
           final bool matchesType = _type == 'all' || item.type.name == _type;
           final bool matchesCategory =
               _categoryId == null || item.categoryId == _categoryId;
+          final bool matchesMethod =
+              _paymentMethod == null ||
+              item.paymentMethod.trim().toLowerCase() ==
+                  _paymentMethod!.toLowerCase();
           final bool matchesMonth =
               _month == null ||
               (item.occurredAt.year == _month!.year &&
@@ -61,6 +74,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
           return matchesSearch &&
               matchesType &&
               matchesCategory &&
+              matchesMethod &&
               matchesMonth;
         }).toList()..sort((ExpenseTransaction a, ExpenseTransaction b) {
           switch (_sort) {
@@ -74,9 +88,21 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               return b.occurredAt.compareTo(a.occurredAt);
           }
         });
-    final int total = items.fold<int>(
-      0,
-      (int sum, ExpenseTransaction item) => sum + item.amountMinor,
+
+    int expenseTotal = 0;
+    int incomeTotal = 0;
+    for (final ExpenseTransaction item in items) {
+      if (item.type == TransactionType.income) {
+        incomeTotal += item.amountMinor;
+      } else {
+        expenseTotal += item.amountMinor;
+      }
+    }
+
+    final bool groupByDay = _sort == 'newest' || _sort == 'oldest';
+    final List<_DateGroup> groups = _groupTransactions(
+      items,
+      groupByDay: groupByDay,
     );
 
     return Scaffold(
@@ -89,7 +115,13 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
             onPressed: data.loading
                 ? null
                 : () => ref.read(expenseDataProvider.notifier).refresh(),
-            icon: const Icon(Icons.sync_rounded),
+            icon: data.loading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync_rounded),
           ),
           IconButton(
             tooltip: 'Add transaction',
@@ -110,12 +142,28 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
           key: const PageStorageKey<String>('journal-scroll'),
           physics: const AlwaysScrollableScrollPhysics(),
           children: <Widget>[
+            // GPay-style crisp pill search bar
             SearchBar(
               key: const ValueKey<String>('journal-search'),
               controller: _searchController,
               onChanged: (String value) => setState(() => _query = value),
-              hintText: 'Search title, category, notes or amount',
-              leading: const Icon(Icons.search_rounded),
+              hintText: 'Search transactions, categories, or notes',
+              elevation: const WidgetStatePropertyAll<double>(0),
+              backgroundColor: const WidgetStatePropertyAll<Color>(
+                AppColors.card,
+              ),
+              side: const WidgetStatePropertyAll<BorderSide>(
+                BorderSide(color: AppColors.border),
+              ),
+              shape: WidgetStatePropertyAll<OutlinedBorder>(
+                RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(28),
+                ),
+              ),
+              leading: const Icon(
+                Icons.search_rounded,
+                color: AppColors.textSecondary,
+              ),
               trailing: <Widget>[
                 if (_query.isNotEmpty)
                   IconButton(
@@ -149,88 +197,99 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                           child: Text('Amount: low to high'),
                         ),
                       ],
-                  icon: const Icon(Icons.sort_rounded),
+                  icon: const Icon(
+                    Icons.tune_rounded,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: AppSpacing.x3),
-            Wrap(
-              spacing: AppSpacing.x2,
-              runSpacing: AppSpacing.x2,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                ActionChip(
-                  avatar: const Icon(Icons.calendar_month_outlined, size: 18),
-                  label: Text(
-                    _month == null ? 'All dates' : formatMonthLabel(_month!),
+            // Single-row horizontal GPay-style filter pills
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  _GPayFilterPill(
+                    icon: Icons.calendar_month_outlined,
+                    label: _month == null
+                        ? 'All dates'
+                        : formatMonthLabel(_month!),
+                    selected: _month != null,
+                    hasDropdown: true,
+                    onTap: _chooseMonth,
+                    onLongPress: _month != null
+                        ? () => setState(() => _month = null)
+                        : null,
                   ),
-                  onPressed: _chooseMonth,
-                ),
-                FilterChip(
-                  label: const Text('All'),
-                  selected: _type == 'all',
-                  onSelected: (_) => setState(() => _type = 'all'),
-                ),
-                FilterChip(
-                  label: const Text('Expenses'),
-                  selected: _type == 'expense',
-                  onSelected: (_) => setState(
-                    () => _type = _type == 'expense' ? 'all' : 'expense',
+                  const SizedBox(width: AppSpacing.x2),
+                  _GPayFilterPill(
+                    label: 'All',
+                    selected: _type == 'all',
+                    onTap: () => setState(() => _type = 'all'),
                   ),
-                ),
-                FilterChip(
-                  label: const Text('Income'),
-                  selected: _type == 'income',
-                  onSelected: (_) => setState(
-                    () => _type = _type == 'income' ? 'all' : 'income',
-                  ),
-                ),
-                if (data.categories.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.x3,
-                      vertical: 2,
+                  const SizedBox(width: AppSpacing.x2),
+                  _GPayFilterPill(
+                    label: 'Expenses',
+                    selected: _type == 'expense',
+                    onTap: () => setState(
+                      () => _type = _type == 'expense' ? 'all' : 'expense',
                     ),
-                    decoration: BoxDecoration(
-                      color: AppColors.mutedSurface,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      border: Border.all(color: AppColors.border),
+                  ),
+                  const SizedBox(width: AppSpacing.x2),
+                  _GPayFilterPill(
+                    label: 'Income',
+                    selected: _type == 'income',
+                    onTap: () => setState(
+                      () => _type = _type == 'income' ? 'all' : 'income',
                     ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String?>(
-                        value: _categoryId,
-                        hint: const Text('Category'),
-                        isDense: true,
-                        icon: const Icon(
-                          Icons.arrow_drop_down_rounded,
-                          size: 20,
+                  ),
+                  if (data.categories.isNotEmpty) ...<Widget>[
+                    const SizedBox(width: AppSpacing.x2),
+                    _GPayDropdownPill<String?>(
+                      value: _categoryId,
+                      hint: 'Category',
+                      items: <DropdownMenuItem<String?>>[
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('All categories'),
                         ),
-                        items: <DropdownMenuItem<String?>>[
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('All categories'),
-                          ),
-                          for (final ExpenseCategory category in data.categories)
-                            DropdownMenuItem<String?>(
-                              value: category.id,
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 160,
-                                ),
-                                child: Text(
-                                  category.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
+                        for (final ExpenseCategory cat in data.categories)
+                          DropdownMenuItem<String?>(
+                            value: cat.id,
+                            child: Text(
+                              cat.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                        ],
-                        onChanged: (String? value) =>
-                            setState(() => _categoryId = value),
-                      ),
+                          ),
+                      ],
+                      onChanged: (String? value) =>
+                          setState(() => _categoryId = value),
                     ),
-                  ),
-              ],
+                  ],
+                  if (paymentMethods.isNotEmpty) ...<Widget>[
+                    const SizedBox(width: AppSpacing.x2),
+                    _GPayDropdownPill<String?>(
+                      value: _paymentMethod,
+                      hint: 'Method',
+                      items: <DropdownMenuItem<String?>>[
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('All methods'),
+                        ),
+                        for (final String method in paymentMethods)
+                          DropdownMenuItem<String?>(
+                            value: method,
+                            child: Text(method),
+                          ),
+                      ],
+                      onChanged: (String? value) =>
+                          setState(() => _paymentMethod = value),
+                    ),
+                  ],
+                ],
+              ),
             ),
             const SizedBox(height: AppSpacing.x3),
             if (data.error != null)
@@ -243,39 +302,16 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                 ),
               ),
             if (data.isConnected)
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: data.isInitialLoading
-                        ? const SkeletonBox(
-                            width: 130,
-                            height: 18,
-                            borderRadius: 6,
-                          )
-                        : Text(
-                            '${items.length} transactions',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                  ),
-                  if (data.isInitialLoading)
-                    const SkeletonBox(
-                      width: 100,
-                      height: 18,
-                      borderRadius: 6,
-                    )
-                  else
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'Showing ${formatMoney(total)}',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                ],
+              _GPaySummaryHeader(
+                periodLabel: _month == null
+                    ? 'All dates'
+                    : formatMonthLabel(_month!),
+                count: items.length,
+                expenseTotalMinor: expenseTotal,
+                incomeTotalMinor: incomeTotal,
+                loading: data.isInitialLoading,
               ),
-            const SizedBox(height: AppSpacing.x2),
+            const SizedBox(height: AppSpacing.x3),
             if (!data.isConnected)
               SurfaceCard(
                 child: EmptyState(
@@ -310,39 +346,114 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                           _query = '';
                           _type = 'all';
                           _categoryId = null;
+                          _paymentMethod = null;
                           _month = null;
                         }),
                 ),
               )
             else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: EdgeInsets.zero,
-                itemCount: items.length,
-                separatorBuilder: (BuildContext context, int index) =>
-                    const SizedBox(height: AppSpacing.x2),
-                itemBuilder: (BuildContext context, int index) {
-                  return RepaintBoundary(
-                    child: SurfaceCard(
-                      padding: EdgeInsets.zero,
-                      child: _JournalRow(item: items[index]),
+              for (int g = 0; g < groups.length; g++) ...<Widget>[
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: 4,
+                    right: 4,
+                    top: g == 0 ? 0 : AppSpacing.x3,
+                    bottom: AppSpacing.x2,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      Text(
+                        groups[g].label.toUpperCase(),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.7,
+                        ),
+                      ),
+                      Text(
+                        groups[g].netLabel,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                RepaintBoundary(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.border),
+                      boxShadow: AppShadows.card,
                     ),
-                  );
-                },
-              ),
-            if (data.error != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.x3),
-              Text(
-                data.error!,
-                style: const TextStyle(color: AppColors.brandStart),
-              ),
-            ],
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: <Widget>[
+                        for (int i = 0; i < groups[g].items.length; i++) ...<Widget>[
+                          if (i > 0)
+                            const Divider(
+                              height: 1,
+                              indent: 72,
+                              endIndent: AppSpacing.x4,
+                              color: AppColors.divider,
+                            ),
+                          _GPayTransactionTile(item: groups[g].items[i]),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             const SizedBox(height: AppSpacing.x8),
           ],
         ),
       ),
     );
+  }
+
+  List<_DateGroup> _groupTransactions(
+    List<ExpenseTransaction> items, {
+    required bool groupByDay,
+  }) {
+    if (items.isEmpty) return const <_DateGroup>[];
+    if (!groupByDay) {
+      return <_DateGroup>[
+        _DateGroup(
+          label: 'Sorted results',
+          items: items,
+        ),
+      ];
+    }
+
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final DateTime yesterday = today.subtract(const Duration(days: 1));
+    final Map<String, List<ExpenseTransaction>> map =
+        <String, List<ExpenseTransaction>>{};
+
+    for (final ExpenseTransaction item in items) {
+      final DateTime day = DateTime(
+        item.occurredAt.year,
+        item.occurredAt.month,
+        item.occurredAt.day,
+      );
+      final String label;
+      if (day == today) {
+        label = 'Today';
+      } else if (day == yesterday) {
+        label = 'Yesterday';
+      } else {
+        label = DateFormat('d MMM yyyy').format(day);
+      }
+      map.putIfAbsent(label, () => <ExpenseTransaction>[]).add(item);
+    }
+
+    return map.entries
+        .map((e) => _DateGroup(label: e.key, items: e.value))
+        .toList(growable: false);
   }
 
   Future<void> _chooseMonth() async {
@@ -352,7 +463,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
       initialDate: _month ?? now,
       firstDate: DateTime(2000),
       lastDate: DateTime(now.year + 2),
-      helpText: 'Choose a month',
+      helpText: 'Choose a month (long-press pill for all dates)',
     );
     if (selected != null && mounted) {
       setState(() => _month = DateTime(selected.year, selected.month));
@@ -360,34 +471,307 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
   }
 }
 
-class _JournalRow extends ConsumerWidget {
-  const _JournalRow({required this.item});
+class _DateGroup {
+  const _DateGroup({required this.label, required this.items});
+
+  final String label;
+  final List<ExpenseTransaction> items;
+
+  String get netLabel {
+    int net = 0;
+    for (final ExpenseTransaction item in items) {
+      net += item.type == TransactionType.income
+          ? item.amountMinor
+          : -item.amountMinor;
+    }
+    final String sign = net >= 0 ? '+' : '−';
+    return '$sign${formatMoney(net.abs())}';
+  }
+}
+
+class _GPaySummaryHeader extends StatelessWidget {
+  const _GPaySummaryHeader({
+    required this.periodLabel,
+    required this.count,
+    required this.expenseTotalMinor,
+    required this.incomeTotalMinor,
+    required this.loading,
+  });
+
+  final String periodLabel;
+  final int count;
+  final int expenseTotalMinor;
+  final int incomeTotalMinor;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return Container(
+        padding: const EdgeInsets.all(AppSpacing.x4),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            SkeletonBox(width: 130, height: 18, borderRadius: 6),
+            SkeletonBox(width: 90, height: 18, borderRadius: 6),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x4,
+        vertical: AppSpacing.x3,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  periodLabel,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$count transaction${count == 1 ? '' : 's'}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Text(
+                '−${formatMoney(expenseTotalMinor)}',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
+                  ],
+                ),
+              ),
+              if (incomeTotalMinor > 0) ...<Widget>[
+                const SizedBox(height: 2),
+                Text(
+                  '+${formatMoney(incomeTotalMinor)} in',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AppColors.income,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GPayFilterPill extends StatelessWidget {
+  const _GPayFilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+    this.hasDropdown = false,
+    this.onLongPress,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final bool hasDropdown;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color bg = selected ? AppColors.orangePillSurface : AppColors.card;
+    final Color fg =
+        selected ? AppColors.orangePillText : AppColors.textPrimary;
+    final Color borderColor =
+        selected ? AppColors.brandEnd.withValues(alpha: 0.4) : AppColors.border;
+
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (icon != null) ...<Widget>[
+                Icon(icon, size: 16, color: fg),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+              if (hasDropdown) ...<Widget>[
+                const SizedBox(width: 4),
+                Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: fg),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GPayDropdownPill<T> extends StatelessWidget {
+  const _GPayDropdownPill({
+    required this.value,
+    required this.hint,
+    required this.items,
+    required this.onChanged,
+  });
+
+  final T value;
+  final String hint;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool selected = value != null;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: selected ? AppColors.orangePillSurface : AppColors.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: selected
+              ? AppColors.brandEnd.withValues(alpha: 0.4)
+              : AppColors.border,
+        ),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          hint: Text(
+            hint,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          isDense: true,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? AppColors.orangePillText : AppColors.textPrimary,
+          ),
+          icon: Icon(
+            Icons.keyboard_arrow_down_rounded,
+            size: 16,
+            color: selected ? AppColors.orangePillText : AppColors.textPrimary,
+          ),
+          items: items,
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+class _GPayTransactionTile extends StatelessWidget {
+  const _GPayTransactionTile({required this.item});
+
   final ExpenseTransaction item;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final bool income = item.type == TransactionType.income;
+    final String initial = _merchantInitial(item.title, item.categoryName);
+    final (Color avatarBg, Color avatarFg) = _avatarPalette(item);
+    final String timeStr = formatTime24h(item.occurredAt);
+    final String subtitle = item.paymentMethod.trim().isNotEmpty
+        ? '$timeStr · ${item.categoryName} · ${item.paymentMethod}'
+        : '$timeStr · ${item.categoryName}';
+
     return InkWell(
       onTap: () => context.push('/transaction/${item.id}'),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.x4,
-          vertical: AppSpacing.x3,
+          vertical: 14,
         ),
         child: Row(
           children: <Widget>[
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: income
-                  ? AppColors.incomeSurface
-                  : AppColors.orangePillSurface,
-              child: Icon(
-                income ? Icons.south_west_rounded : Icons.north_east_rounded,
-                color: income ? AppColors.income : AppColors.brandStart,
-                size: 18,
-              ),
+            // GPay-style circular monogram avatar with subtle direction badge
+            Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: avatarBg,
+                  child: Text(
+                    initial,
+                    style: TextStyle(
+                      color: avatarFg,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: Container(
+                    width: 17,
+                    height: 17,
+                    decoration: BoxDecoration(
+                      color: income ? AppColors.income : AppColors.brandStart,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.card, width: 1.5),
+                    ),
+                    child: Icon(
+                      income
+                          ? Icons.south_west_rounded
+                          : Icons.north_east_rounded,
+                      size: 10,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: AppSpacing.x3),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -398,15 +782,18 @@ class _JournalRow extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Text(
-                    '${item.categoryName} · ${formatDate(item.occurredAt)}${item.paymentMethod.isEmpty ? '' : ' · ${item.paymentMethod}'}',
+                    subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppColors.textSecondary,
+                      fontSize: 12,
                     ),
                   ),
                 ],
@@ -415,23 +802,64 @@ class _JournalRow extends ConsumerWidget {
             const SizedBox(width: AppSpacing.x2),
             ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: context.responsiveValue(compact: 110, medium: 150),
+                maxWidth: context.responsiveValue(compact: 112, medium: 150),
               ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: Text(
-                  '${income ? '+' : '−'}${formatMoney(item.amountMinor)}',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: income ? AppColors.income : AppColors.brandStart,
-                    fontWeight: FontWeight.w700,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '${income ? '+' : '−'}${formatMoney(item.amountMinor)}',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: income ? AppColors.income : AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 3),
+                  Text(
+                    income ? 'Received' : 'Paid',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: income
+                          ? AppColors.income
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
       ),
     );
+  }
+
+  static String _merchantInitial(String title, String categoryName) {
+    final String source = title.trim().isNotEmpty ? title.trim() : categoryName.trim();
+    if (source.isEmpty) return '₹';
+    return source.characters.first.toUpperCase();
+  }
+
+  static (Color, Color) _avatarPalette(ExpenseTransaction item) {
+    if (item.type == TransactionType.income) {
+      return (AppColors.incomeSurface, AppColors.income);
+    }
+    const List<(Color, Color)> palettes = <(Color, Color)>[
+      (AppColors.orangePillSurface, AppColors.orangePillText),
+      (AppColors.timeChipSurface, AppColors.timeChipText),
+      (AppColors.amberPillSurface, AppColors.amberPillText),
+      (Color(0xFFF3E8FF), Color(0xFF7E22CE)),
+      (Color(0xFFE0F2FE), Color(0xFF0369A1)),
+    ];
+    final int idx = item.categoryName.hashCode.abs() % palettes.length;
+    return palettes[idx];
   }
 }

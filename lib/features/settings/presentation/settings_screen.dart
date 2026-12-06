@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/widgets/responsive_layout.dart';
+import 'notification_settings_section.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -65,6 +66,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ],
             ),
+            const NotificationSettingsSection(),
             const SizedBox(height: AppSpacing.x4),
             const Text(
               'Your transactions will be stored only in the Google Sheet you authorize.',
