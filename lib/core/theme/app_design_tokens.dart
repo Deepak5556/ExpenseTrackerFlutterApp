@@ -76,15 +76,38 @@ abstract final class AppRadius {
 
 abstract final class AppShadows {
   static const List<BoxShadow> card = <BoxShadow>[
-    BoxShadow(color: Color(0x0F1C1917), blurRadius: 24, offset: Offset(0, 8)),
+    BoxShadow(
+      color: Color(0x0B1C1917),
+      blurRadius: 16,
+      offset: Offset(0, 4),
+    ),
+    BoxShadow(
+      color: Color(0x051C1917),
+      blurRadius: 4,
+      offset: Offset(0, 1),
+    ),
   ];
 
   static const List<BoxShadow> floating = <BoxShadow>[
-    BoxShadow(color: Color(0x2E781E0A), blurRadius: 40, offset: Offset(0, 16)),
+    BoxShadow(
+      color: Color(0x181C1917),
+      blurRadius: 22,
+      spreadRadius: -2,
+      offset: Offset(0, 10),
+    ),
+    BoxShadow(
+      color: Color(0x0D781E0A),
+      blurRadius: 10,
+      offset: Offset(0, 3),
+    ),
   ];
 
   static const List<BoxShadow> hero = <BoxShadow>[
-    BoxShadow(color: Color(0x241C1917), blurRadius: 24, offset: Offset(0, 8)),
+    BoxShadow(
+      color: Color(0x181C1917),
+      blurRadius: 20,
+      offset: Offset(0, 6),
+    ),
   ];
 }
 

@@ -10,6 +10,8 @@ void main() {
     setUp(() async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         'connected_spreadsheet_id': 'test-sheet-id',
+        'connected_spreadsheet_name': 'Expense_Tracker_Data',
+        'connected_account_email': 'user@example.com',
         'cached_selected_currency': 'USD',
         'last_successful_sync_time_millis': 1700000000000,
         'cached_schema_version': 2,
@@ -23,6 +25,8 @@ void main() {
 
     test('Initial cached values are correctly read from SharedPreferences', () {
       expect(cacheManager.spreadsheetId, 'test-sheet-id');
+      expect(cacheManager.spreadsheetName, 'Expense_Tracker_Data');
+      expect(cacheManager.connectedAccountEmail, 'user@example.com');
       expect(cacheManager.selectedCurrency, 'USD');
       expect(
         cacheManager.lastSyncTime,
@@ -37,6 +41,12 @@ void main() {
     test('Updating cached values persists to SharedPreferences', () async {
       await cacheManager.setSpreadsheetId('new-sheet-id');
       expect(cacheManager.spreadsheetId, 'new-sheet-id');
+
+      await cacheManager.setSpreadsheetName('Expense_Tracker_Data_001');
+      expect(cacheManager.spreadsheetName, 'Expense_Tracker_Data_001');
+
+      await cacheManager.setConnectedAccountEmail('another@example.com');
+      expect(cacheManager.connectedAccountEmail, 'another@example.com');
 
       await cacheManager.setSelectedCurrency('EUR');
       expect(cacheManager.selectedCurrency, 'EUR');
@@ -61,9 +71,11 @@ void main() {
       expect(cacheManager.notificationsEnabled, isTrue);
     });
 
-    test('clearConnection clears spreadsheet ID and sync timestamp', () async {
+    test('clearConnection clears spreadsheet ID, name, email and sync timestamp', () async {
       await cacheManager.clearConnection();
       expect(cacheManager.spreadsheetId, isNull);
+      expect(cacheManager.spreadsheetName, isNull);
+      expect(cacheManager.connectedAccountEmail, isNull);
       expect(cacheManager.lastSyncTime, isNull);
       // Currency and UI prefs remain preserved
       expect(cacheManager.selectedCurrency, 'USD');

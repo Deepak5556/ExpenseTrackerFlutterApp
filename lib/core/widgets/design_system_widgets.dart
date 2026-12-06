@@ -127,25 +127,36 @@ class FloatingActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.card,
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.border),
         boxShadow: AppShadows.floating,
       ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.x2,
-        vertical: AppSpacing.x3,
-      ),
-      child: Row(
-        children: actions
-            .map(
-              (QuickAction action) => Expanded(
-                child: _QuickActionButton(action: action),
-              ),
-            )
-            .toList(growable: false),
+      child: Material(
+        elevation: 2,
+        shadowColor: const Color(0x101C1917),
+        color: AppColors.card,
+        surfaceTintColor: Colors.transparent,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x2,
+            vertical: AppSpacing.x3,
+          ),
+          child: Row(
+            children: actions
+                .map(
+                  (QuickAction action) => Expanded(
+                    child: _QuickActionButton(action: action),
+                  ),
+                )
+                .toList(growable: false),
+          ),
+        ),
       ),
     );
   }
@@ -706,9 +717,9 @@ class AppBottomNav extends StatelessWidget {
                               boxShadow: <BoxShadow>[
                                 BoxShadow(
                                   color: AppColors.brandStart.withValues(
-                                    alpha: 0.35,
+                                    alpha: 0.24,
                                   ),
-                                  blurRadius: 8,
+                                  blurRadius: 10,
                                   offset: const Offset(0, 3),
                                 ),
                               ],

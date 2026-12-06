@@ -17,6 +17,7 @@ import 'package:expense_journal_budget/features/settings/presentation/privacy_sc
 import 'package:expense_journal_budget/features/settings/presentation/profile_screen.dart';
 import 'package:expense_journal_budget/features/settings/presentation/salary_screen.dart';
 import 'package:expense_journal_budget/features/settings/presentation/settings_screen.dart';
+import 'package:expense_journal_budget/features/settings/presentation/spreadsheet_selection_screen.dart';
 import 'package:expense_journal_budget/features/transactions/presentation/edit_transaction_screen.dart';
 import 'package:expense_journal_budget/features/transactions/presentation/journal_screen.dart';
 import 'package:expense_journal_budget/features/transactions/presentation/transaction_detail_screen.dart';
@@ -164,12 +165,23 @@ void main() {
     });
 
     testWidgets('GoogleSheetsConnectionScreen renders connection actions', (tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(createTestApp(const GoogleSheetsConnectionScreen()));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Google Sheets connection'), findsOneWidget);
       expect(find.text('Create a new workbook'), findsOneWidget);
       expect(find.text('Use an existing workbook'), findsOneWidget);
+    });
+
+    testWidgets('SpreadsheetSelectionScreen renders title and loading or empty state', (tester) async {
+      await tester.pumpWidget(createTestApp(const SpreadsheetSelectionScreen()));
+      await tester.pump();
+      expect(find.text('Spreadsheet Selection'), findsOneWidget);
+      expect(find.text('Select Your Expense Spreadsheet'), findsOneWidget);
     });
   });
 }

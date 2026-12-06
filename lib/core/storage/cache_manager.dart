@@ -1,13 +1,261 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Manages lightweight, non-sensitive application settings and metadata in SharedPreferences.
+import '../../models/expense_category.dart';
+import '../../models/expense_transaction.dart';
+import 'cache_config.dart';
+
+/// Non-sensitive account-scoped Google Spreadsheet connection metadata.
+class AccountSpreadsheetConnection {
+  const AccountSpreadsheetConnection({
+    required this.accountId,
+    required this.accountEmail,
+    required this.spreadsheetId,
+    required this.spreadsheetName,
+    this.parentFolderId = '',
+    required this.financialYear,
+    this.connectionStatus = 'connected',
+    this.schemaVersion = 1,
+    this.lastValidatedAt,
+    this.lastSyncedAt,
+  });
+
+  final String accountId;
+  final String accountEmail;
+  final String spreadsheetId;
+  final String spreadsheetName;
+  final String parentFolderId;
+  final int financialYear;
+  final String connectionStatus;
+  final int schemaVersion;
+  final DateTime? lastValidatedAt;
+  final DateTime? lastSyncedAt;
+
+  AccountSpreadsheetConnection copyWith({
+    String? spreadsheetName,
+    String? parentFolderId,
+    int? financialYear,
+    String? connectionStatus,
+    int? schemaVersion,
+    DateTime? lastValidatedAt,
+    DateTime? lastSyncedAt,
+  }) => AccountSpreadsheetConnection(
+    accountId: accountId,
+    accountEmail: accountEmail,
+    spreadsheetId: spreadsheetId,
+    spreadsheetName: spreadsheetName ?? this.spreadsheetName,
+    parentFolderId: parentFolderId ?? this.parentFolderId,
+    financialYear: financialYear ?? this.financialYear,
+    connectionStatus: connectionStatus ?? this.connectionStatus,
+    schemaVersion: schemaVersion ?? this.schemaVersion,
+    lastValidatedAt: lastValidatedAt ?? this.lastValidatedAt,
+    lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+  );
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'accountId': accountId,
+    'accountEmail': accountEmail,
+    'spreadsheetId': spreadsheetId,
+    'spreadsheetName': spreadsheetName,
+    'parentFolderId': parentFolderId,
+    'financialYear': financialYear,
+    'connectionStatus': connectionStatus,
+    'schemaVersion': schemaVersion,
+    'lastValidatedAt': lastValidatedAt?.toUtc().toIso8601String(),
+    'lastSyncedAt': lastSyncedAt?.toUtc().toIso8601String(),
+  };
+
+  factory AccountSpreadsheetConnection.fromJson(Map<String, dynamic> json) {
+    DateTime? parseDt(Object? raw) =>
+        raw is String && raw.isNotEmpty ? DateTime.tryParse(raw) : null;
+    return AccountSpreadsheetConnection(
+      accountId: '${json['accountId'] ?? ''}',
+      accountEmail: '${json['accountEmail'] ?? ''}',
+      spreadsheetId: '${json['spreadsheetId'] ?? ''}',
+      spreadsheetName: '${json['spreadsheetName'] ?? ''}',
+      parentFolderId: '${json['parentFolderId'] ?? ''}',
+      financialYear:
+          (json['financialYear'] as num?)?.toInt() ?? DateTime.now().year,
+      connectionStatus: '${json['connectionStatus'] ?? 'connected'}',
+      schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,
+      lastValidatedAt: parseDt(json['lastValidatedAt']),
+      lastSyncedAt: parseDt(json['lastSyncedAt']),
+    );
+  }
+}
+
+/// Structured local cache of financial data synced from Google Sheets.
+/// Serves as a fast cache-first read layer; Google Sheets remains authoritative.
+class CachedFinancialSnapshot {
+  const CachedFinancialSnapshot({
+    required this.spreadsheetId,
+    required this.accountId,
+    required this.transactions,
+    required this.categories,
+    required this.settings,
+    required this.budgets,
+    required this.cachedAt,
+    this.transactionsSyncedAt,
+    this.categoriesSyncedAt,
+    this.summarySyncedAt,
+    this.cacheVersion = CachePolicyConfig.cacheFormatVersion,
+  });
+
+  final String spreadsheetId;
+  final String accountId;
+  final List<ExpenseTransaction> transactions;
+  final List<ExpenseCategory> categories;
+  final Map<String, String> settings;
+  final Map<String, int> budgets;
+  final DateTime cachedAt;
+  final DateTime? transactionsSyncedAt;
+  final DateTime? categoriesSyncedAt;
+  final DateTime? summarySyncedAt;
+  final int cacheVersion;
+
+  bool isDashboardStale([DateTime? now]) {
+    final DateTime reference = summarySyncedAt ?? cachedAt;
+    return (now ?? DateTime.now()).difference(reference) >
+        CachePolicyConfig.dashboardRefreshInterval;
+  }
+
+  bool isTransactionsStale([DateTime? now]) {
+    final DateTime reference = transactionsSyncedAt ?? cachedAt;
+    return (now ?? DateTime.now()).difference(reference) >
+        CachePolicyConfig.transactionsRefreshInterval;
+  }
+
+  bool isCategoriesStale([DateTime? now]) {
+    final DateTime reference = categoriesSyncedAt ?? cachedAt;
+    return (now ?? DateTime.now()).difference(reference) >
+        CachePolicyConfig.categoriesRefreshInterval;
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'cacheVersion': cacheVersion,
+    'spreadsheetId': spreadsheetId,
+    'accountId': accountId,
+    'cachedAt': cachedAt.toUtc().toIso8601String(),
+    'transactionsSyncedAt': transactionsSyncedAt?.toUtc().toIso8601String(),
+    'categoriesSyncedAt': categoriesSyncedAt?.toUtc().toIso8601String(),
+    'summarySyncedAt': summarySyncedAt?.toUtc().toIso8601String(),
+    'settings': settings,
+    'budgets': budgets,
+    'transactions': <Map<String, Object?>>[
+      for (final ExpenseTransaction tx in transactions)
+        <String, Object?>{
+          'id': tx.id,
+          'type': tx.type.name,
+          'title': tx.title,
+          'amountMinor': tx.amountMinor,
+          'categoryId': tx.categoryId,
+          'categoryName': tx.categoryName,
+          'occurredAt': tx.occurredAt.toIso8601String(),
+          'paymentMethod': tx.paymentMethod,
+          'notes': tx.notes,
+          'updatedAt': tx.updatedAt,
+        },
+    ],
+    'categories': <Map<String, Object?>>[
+      for (final ExpenseCategory cat in categories)
+        <String, Object?>{
+          'id': cat.id,
+          'name': cat.name,
+          'type': cat.type,
+          'isActive': cat.isActive,
+          'monthlyBudgetMinor': cat.monthlyBudgetMinor,
+        },
+    ],
+  };
+
+  static CachedFinancialSnapshot? tryFromJsonString(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      if ((decoded['cacheVersion'] as num?)?.toInt() !=
+          CachePolicyConfig.cacheFormatVersion) {
+        return null;
+      }
+      DateTime? parseDt(Object? v) =>
+          v is String && v.isNotEmpty ? DateTime.tryParse(v) : null;
+      final List<dynamic> txRaw =
+          decoded['transactions'] as List<dynamic>? ?? const <dynamic>[];
+      final List<dynamic> catRaw =
+          decoded['categories'] as List<dynamic>? ?? const <dynamic>[];
+      final Map<String, dynamic> settingsRaw =
+          decoded['settings'] as Map<String, dynamic>? ??
+          const <String, dynamic>{};
+      final Map<String, dynamic> budgetsRaw =
+          decoded['budgets'] as Map<String, dynamic>? ??
+          const <String, dynamic>{};
+
+      return CachedFinancialSnapshot(
+        spreadsheetId: '${decoded['spreadsheetId'] ?? ''}',
+        accountId: '${decoded['accountId'] ?? ''}',
+        cachedAt: parseDt(decoded['cachedAt']) ?? DateTime.now(),
+        transactionsSyncedAt: parseDt(decoded['transactionsSyncedAt']),
+        categoriesSyncedAt: parseDt(decoded['categoriesSyncedAt']),
+        summarySyncedAt: parseDt(decoded['summarySyncedAt']),
+        settings: <String, String>{
+          for (final MapEntry<String, dynamic> e in settingsRaw.entries)
+            e.key: '${e.value ?? ''}',
+        },
+        budgets: <String, int>{
+          for (final MapEntry<String, dynamic> e in budgetsRaw.entries)
+            e.key: (e.value as num?)?.toInt() ?? 0,
+        },
+        transactions: <ExpenseTransaction>[
+          for (final dynamic item in txRaw)
+            if (item is Map<String, dynamic>)
+              ExpenseTransaction(
+                id: '${item['id'] ?? ''}',
+                type: '${item['type']}' == 'income'
+                    ? TransactionType.income
+                    : TransactionType.expense,
+                title: '${item['title'] ?? ''}',
+                amountMinor: (item['amountMinor'] as num?)?.toInt() ?? 0,
+                categoryId: '${item['categoryId'] ?? ''}',
+                categoryName: '${item['categoryName'] ?? ''}',
+                occurredAt:
+                    DateTime.tryParse('${item['occurredAt'] ?? ''}') ??
+                    DateTime.fromMillisecondsSinceEpoch(0),
+                paymentMethod: '${item['paymentMethod'] ?? ''}',
+                notes: '${item['notes'] ?? ''}',
+                updatedAt: '${item['updatedAt'] ?? ''}',
+              ),
+        ],
+        categories: <ExpenseCategory>[
+          for (final dynamic item in catRaw)
+            if (item is Map<String, dynamic>)
+              ExpenseCategory(
+                id: '${item['id'] ?? ''}',
+                name: '${item['name'] ?? ''}',
+                type: '${item['type'] ?? 'expense'}',
+                isActive: item['isActive'] != false,
+                monthlyBudgetMinor:
+                    (item['monthlyBudgetMinor'] as num?)?.toInt() ?? 0,
+              ),
+        ],
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// Manages lightweight settings, account-scoped connection metadata,
+/// and structured financial cache in private application storage.
 ///
-/// CRITICAL: In accordance with the system architecture, no financial transactions,
-/// balances, or account secrets are ever written to local storage. Google Sheets
-/// remains the sole authoritative source of truth.
+/// SECURITY: No Google password, access token, refresh token, or OAuth
+/// client secret is ever persisted here. Google Sign-In SDK manages all tokens.
 abstract interface class CacheManager {
   String? get spreadsheetId;
+  String? get spreadsheetName;
+  String? get connectedAccountEmail;
+  String? get connectedAccountId;
   String get selectedCurrency;
   DateTime? get lastSyncTime;
   int get schemaVersion;
@@ -16,6 +264,9 @@ abstract interface class CacheManager {
   bool get notificationsEnabled;
 
   Future<void> setSpreadsheetId(String? id);
+  Future<void> setSpreadsheetName(String? name);
+  Future<void> setConnectedAccountEmail(String? email);
+  Future<void> setConnectedAccountId(String? id);
   Future<void> setSelectedCurrency(String currency);
   Future<void> setLastSyncTime(DateTime time);
   Future<void> setSchemaVersion(int version);
@@ -23,7 +274,22 @@ abstract interface class CacheManager {
   Future<void> setOnboardingComplete(bool complete);
   Future<void> setNotificationsEnabled(bool enabled);
   Future<void> clearConnection();
+
+  AccountSpreadsheetConnection? getAccountConnection(String accountKey);
+  Future<void> saveAccountConnection(AccountSpreadsheetConnection connection);
+  Future<void> removeAccountConnection(String accountKey);
+
+  CachedFinancialSnapshot? getFinancialCache(
+    String accountKey,
+    String spreadsheetId,
+  );
+  Future<void> saveFinancialCache(CachedFinancialSnapshot snapshot);
+  Future<void> clearFinancialCache(String accountKey, String spreadsheetId);
+  Future<void> clearAccountData(String accountKey);
 }
+
+String _normalizeKeyPart(String raw) =>
+    raw.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9._-]'), '_');
 
 class SharedPreferencesCacheManager implements CacheManager {
   SharedPreferencesCacheManager(this._prefs);
@@ -31,6 +297,9 @@ class SharedPreferencesCacheManager implements CacheManager {
   final SharedPreferences _prefs;
 
   static const String _keySpreadsheetId = 'connected_spreadsheet_id';
+  static const String _keySpreadsheetName = 'connected_spreadsheet_name';
+  static const String _keyAccountEmail = 'connected_account_email';
+  static const String _keyAccountId = 'connected_account_id';
   static const String _keyCurrency = 'cached_selected_currency';
   static const String _keyLastSyncMillis = 'last_successful_sync_time_millis';
   static const String _keySchemaVersion = 'cached_schema_version';
@@ -38,8 +307,23 @@ class SharedPreferencesCacheManager implements CacheManager {
   static const String _keyOnboardingComplete = 'onboarding_complete';
   static const String _keyNotificationsEnabled = 'notifications_enabled';
 
+  static String _accountConnKey(String accountKey) =>
+      'selected_spreadsheet_${_normalizeKeyPart(accountKey)}';
+
+  static String _financialCacheKey(String accountKey, String spreadsheetId) =>
+      'financial_cache_${_normalizeKeyPart(accountKey)}_${_normalizeKeyPart(spreadsheetId)}';
+
   @override
   String? get spreadsheetId => _prefs.getString(_keySpreadsheetId);
+
+  @override
+  String? get spreadsheetName => _prefs.getString(_keySpreadsheetName);
+
+  @override
+  String? get connectedAccountEmail => _prefs.getString(_keyAccountEmail);
+
+  @override
+  String? get connectedAccountId => _prefs.getString(_keyAccountId);
 
   @override
   String get selectedCurrency => _prefs.getString(_keyCurrency) ?? 'INR';
@@ -71,6 +355,33 @@ class SharedPreferencesCacheManager implements CacheManager {
       await _prefs.remove(_keySpreadsheetId);
     } else {
       await _prefs.setString(_keySpreadsheetId, id);
+    }
+  }
+
+  @override
+  Future<void> setSpreadsheetName(String? name) async {
+    if (name == null) {
+      await _prefs.remove(_keySpreadsheetName);
+    } else {
+      await _prefs.setString(_keySpreadsheetName, name);
+    }
+  }
+
+  @override
+  Future<void> setConnectedAccountEmail(String? email) async {
+    if (email == null) {
+      await _prefs.remove(_keyAccountEmail);
+    } else {
+      await _prefs.setString(_keyAccountEmail, email);
+    }
+  }
+
+  @override
+  Future<void> setConnectedAccountId(String? id) async {
+    if (id == null) {
+      await _prefs.remove(_keyAccountId);
+    } else {
+      await _prefs.setString(_keyAccountId, id);
     }
   }
 
@@ -111,12 +422,105 @@ class SharedPreferencesCacheManager implements CacheManager {
   @override
   Future<void> clearConnection() async {
     await _prefs.remove(_keySpreadsheetId);
+    await _prefs.remove(_keySpreadsheetName);
+    await _prefs.remove(_keyAccountEmail);
+    await _prefs.remove(_keyAccountId);
     await _prefs.remove(_keyLastSyncMillis);
+  }
+
+  @override
+  AccountSpreadsheetConnection? getAccountConnection(String accountKey) {
+    if (accountKey.trim().isEmpty) return null;
+    final String? raw = _prefs.getString(_accountConnKey(accountKey));
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      return AccountSpreadsheetConnection.fromJson(decoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> saveAccountConnection(
+    AccountSpreadsheetConnection connection,
+  ) async {
+    final String encoded = jsonEncode(connection.toJson());
+    if (connection.accountId.isNotEmpty) {
+      await _prefs.setString(_accountConnKey(connection.accountId), encoded);
+    }
+    if (connection.accountEmail.isNotEmpty) {
+      await _prefs.setString(_accountConnKey(connection.accountEmail), encoded);
+    }
+    await _prefs.setString(_keySpreadsheetId, connection.spreadsheetId);
+    await _prefs.setString(_keySpreadsheetName, connection.spreadsheetName);
+    if (connection.accountEmail.isNotEmpty) {
+      await _prefs.setString(_keyAccountEmail, connection.accountEmail);
+    }
+    if (connection.accountId.isNotEmpty) {
+      await _prefs.setString(_keyAccountId, connection.accountId);
+    }
+    await _prefs.setInt(_keySchemaVersion, connection.schemaVersion);
+  }
+
+  @override
+  Future<void> removeAccountConnection(String accountKey) async {
+    if (accountKey.trim().isEmpty) return;
+    await _prefs.remove(_accountConnKey(accountKey));
+  }
+
+  @override
+  CachedFinancialSnapshot? getFinancialCache(
+    String accountKey,
+    String spreadsheetId,
+  ) {
+    if (accountKey.trim().isEmpty || spreadsheetId.trim().isEmpty) return null;
+    final String? raw = _prefs.getString(
+      _financialCacheKey(accountKey, spreadsheetId),
+    );
+    return CachedFinancialSnapshot.tryFromJsonString(raw);
+  }
+
+  @override
+  Future<void> saveFinancialCache(CachedFinancialSnapshot snapshot) async {
+    if (snapshot.accountId.trim().isEmpty ||
+        snapshot.spreadsheetId.trim().isEmpty) {
+      return;
+    }
+    await _prefs.setString(
+      _financialCacheKey(snapshot.accountId, snapshot.spreadsheetId),
+      jsonEncode(snapshot.toJson()),
+    );
+  }
+
+  @override
+  Future<void> clearFinancialCache(
+    String accountKey,
+    String spreadsheetId,
+  ) async {
+    if (accountKey.trim().isEmpty || spreadsheetId.trim().isEmpty) return;
+    await _prefs.remove(_financialCacheKey(accountKey, spreadsheetId));
+  }
+
+  @override
+  Future<void> clearAccountData(String accountKey) async {
+    final String prefix = 'financial_cache_${_normalizeKeyPart(accountKey)}_';
+    final List<String> keys = _prefs.getKeys().toList(growable: false);
+    for (final String key in keys) {
+      if (key.startsWith(prefix)) {
+        await _prefs.remove(key);
+      }
+    }
+    await removeAccountConnection(accountKey);
   }
 }
 
 class InMemoryCacheManager implements CacheManager {
   String? _spreadsheetId;
+  String? _spreadsheetName;
+  String? _accountEmail;
+  String? _accountId;
   String _currency = 'INR';
   DateTime? _lastSyncTime;
   int _schemaVersion = 1;
@@ -124,8 +528,22 @@ class InMemoryCacheManager implements CacheManager {
   bool _onboardingComplete = false;
   bool _notificationsEnabled = true;
 
+  final Map<String, AccountSpreadsheetConnection> _accountConnections =
+      <String, AccountSpreadsheetConnection>{};
+  final Map<String, CachedFinancialSnapshot> _financialCaches =
+      <String, CachedFinancialSnapshot>{};
+
   @override
   String? get spreadsheetId => _spreadsheetId;
+
+  @override
+  String? get spreadsheetName => _spreadsheetName;
+
+  @override
+  String? get connectedAccountEmail => _accountEmail;
+
+  @override
+  String? get connectedAccountId => _accountId;
 
   @override
   String get selectedCurrency => _currency;
@@ -148,6 +566,21 @@ class InMemoryCacheManager implements CacheManager {
   @override
   Future<void> setSpreadsheetId(String? id) async {
     _spreadsheetId = id;
+  }
+
+  @override
+  Future<void> setSpreadsheetName(String? name) async {
+    _spreadsheetName = name;
+  }
+
+  @override
+  Future<void> setConnectedAccountEmail(String? email) async {
+    _accountEmail = email;
+  }
+
+  @override
+  Future<void> setConnectedAccountId(String? id) async {
+    _accountId = id;
   }
 
   @override
@@ -183,7 +616,75 @@ class InMemoryCacheManager implements CacheManager {
   @override
   Future<void> clearConnection() async {
     _spreadsheetId = null;
+    _spreadsheetName = null;
+    _accountEmail = null;
+    _accountId = null;
     _lastSyncTime = null;
+  }
+
+  @override
+  AccountSpreadsheetConnection? getAccountConnection(String accountKey) =>
+      _accountConnections[_normalizeKeyPart(accountKey)];
+
+  @override
+  Future<void> saveAccountConnection(
+    AccountSpreadsheetConnection connection,
+  ) async {
+    if (connection.accountId.isNotEmpty) {
+      _accountConnections[_normalizeKeyPart(connection.accountId)] = connection;
+    }
+    if (connection.accountEmail.isNotEmpty) {
+      _accountConnections[_normalizeKeyPart(connection.accountEmail)] =
+          connection;
+    }
+    _spreadsheetId = connection.spreadsheetId;
+    _spreadsheetName = connection.spreadsheetName;
+    if (connection.accountEmail.isNotEmpty) {
+      _accountEmail = connection.accountEmail;
+    }
+    if (connection.accountId.isNotEmpty) {
+      _accountId = connection.accountId;
+    }
+    _schemaVersion = connection.schemaVersion;
+  }
+
+  @override
+  Future<void> removeAccountConnection(String accountKey) async {
+    _accountConnections.remove(_normalizeKeyPart(accountKey));
+  }
+
+  @override
+  CachedFinancialSnapshot? getFinancialCache(
+    String accountKey,
+    String spreadsheetId,
+  ) =>
+      _financialCaches['${_normalizeKeyPart(accountKey)}_${_normalizeKeyPart(spreadsheetId)}'];
+
+  @override
+  Future<void> saveFinancialCache(CachedFinancialSnapshot snapshot) async {
+    if (snapshot.accountId.trim().isEmpty ||
+        snapshot.spreadsheetId.trim().isEmpty) {
+      return;
+    }
+    _financialCaches['${_normalizeKeyPart(snapshot.accountId)}_${_normalizeKeyPart(snapshot.spreadsheetId)}'] =
+        snapshot;
+  }
+
+  @override
+  Future<void> clearFinancialCache(
+    String accountKey,
+    String spreadsheetId,
+  ) async {
+    _financialCaches.remove(
+      '${_normalizeKeyPart(accountKey)}_${_normalizeKeyPart(spreadsheetId)}',
+    );
+  }
+
+  @override
+  Future<void> clearAccountData(String accountKey) async {
+    final String prefix = '${_normalizeKeyPart(accountKey)}_';
+    _financialCaches.removeWhere((String key, _) => key.startsWith(prefix));
+    _accountConnections.remove(_normalizeKeyPart(accountKey));
   }
 }
 

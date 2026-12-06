@@ -49,6 +49,11 @@ class SettingsScreen extends StatelessWidget {
               title: 'Data and privacy',
               items: <_SettingsItem>[
                 _SettingsItem(
+                  'Change spreadsheet',
+                  Icons.folder_shared_outlined,
+                  '/select-spreadsheet',
+                ),
+                _SettingsItem(
                   'Google Sheets',
                   Icons.table_chart_outlined,
                   '/connect-spreadsheet',

@@ -95,6 +95,11 @@ class _GoogleSheetsConnectionScreenState
                         icon: const Icon(Icons.open_in_new_rounded),
                         label: const Text('Open in Google Sheets'),
                       ),
+                      OutlinedButton.icon(
+                        onPressed: () => context.push('/select-spreadsheet'),
+                        icon: const Icon(Icons.folder_shared_outlined),
+                        label: const Text('Change spreadsheet'),
+                      ),
                       TextButton.icon(
                         onPressed: data.saving
                             ? null

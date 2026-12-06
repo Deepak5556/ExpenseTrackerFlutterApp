@@ -34,13 +34,12 @@ class GoogleAuthService {
     const String serverClientId = String.fromEnvironment(
       'GOOGLE_SERVER_CLIENT_ID',
     );
-    if (!serverClientId.endsWith('.apps.googleusercontent.com')) {
-      throw const AuthUnknownFailure(
-        'Google OAuth is not configured. Start the app with '
-        '--dart-define=GOOGLE_SERVER_CLIENT_ID=YOUR_WEB_CLIENT_ID.apps.googleusercontent.com.',
-      );
+    if (serverClientId.isNotEmpty &&
+        serverClientId.endsWith('.apps.googleusercontent.com')) {
+      await _signIn.initialize(serverClientId: serverClientId);
+    } else {
+      await _signIn.initialize();
     }
-    await _signIn.initialize(serverClientId: serverClientId);
     _events ??= _signIn.authenticationEvents.listen(
       (GoogleSignInAuthenticationEvent event) {
         _account = switch (event) {
@@ -172,7 +171,8 @@ class GoogleAuthService {
       );
       try {
         final drive.About about = await drive.DriveApi(client).about
-            .get($fields: 'user');
+            .get($fields: 'user')
+            .timeout(const Duration(seconds: 15));
         final drive.User? user = about.user;
         return user?.emailAddress ??
             user?.displayName ??
@@ -186,7 +186,15 @@ class GoogleAuthService {
           if (attempt == 0) continue; // Re-request a fresh token silently once.
           throw const AuthTokenExpired();
         }
-        if (error is SocketException || message.contains('socketexception')) {
+        if (error is SocketException ||
+            error is TimeoutException ||
+            error is HandshakeException ||
+            message.contains('socketexception') ||
+            message.contains('clientexception') ||
+            message.contains('handshakeexception') ||
+            message.contains('failed host lookup') ||
+            message.contains('network') ||
+            message.contains('timed out')) {
           throw const AuthNetworkFailure();
         }
         throw const AuthUnknownFailure(

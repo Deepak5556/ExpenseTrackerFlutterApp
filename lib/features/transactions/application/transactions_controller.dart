@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/app_failure.dart';
 import '../../../core/errors/conflict_failure.dart';
 import '../../../models/category_model.dart';
 import '../../../models/transaction_model.dart';
@@ -48,11 +49,23 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
   @override
   Future<List<TransactionModel>> build() async {
     _repository = ref.watch(sheetsExpenseRepositoryProvider);
+    final bool isConnected = ref.watch(expenseDataProvider).isConnected;
+    if (!isConnected &&
+        ref.read(expenseRepositoryProvider).spreadsheetId == null) {
+      try {
+        final sheetResult = await _repository.readAll();
+        return sheetResult.transactions;
+      } catch (_) {
+        return const <TransactionModel>[];
+      }
+    }
     try {
+      if (ref.read(expenseRepositoryProvider).spreadsheetId == null) {
+        await ref.read(expenseRepositoryProvider).loadConnectionId();
+      }
       final sheetResult = await _repository.readAll();
       return sheetResult.transactions;
     } catch (_) {
-      // In preview or disconnected states, provide empty transaction list
       return const <TransactionModel>[];
     }
   }
@@ -66,9 +79,11 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
         item,
         ...currentList,
       ]);
+      ref.read(expenseDataProvider.notifier).syncExternalTransaction(item);
       return MutationSuccess(item);
     } catch (error) {
-      return MutationFailure(error, message: error.toString());
+      final AppFailure mapped = mapGoogleFailure(error);
+      return MutationFailure(error, message: mapped.message);
     }
   }
 
@@ -92,6 +107,9 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
         return tx.transactionId == toUpdate.transactionId ? toUpdate : tx;
       }).toList();
       state = AsyncData<List<TransactionModel>>(updatedList);
+      ref
+          .read(expenseDataProvider.notifier)
+          .syncExternalTransaction(toUpdate, isEdit: true);
       return MutationSuccess(toUpdate);
     } on ConflictFailure catch (conflict) {
       return MutationConflict(
@@ -99,7 +117,8 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
         current: conflict.current,
       );
     } catch (error) {
-      return MutationFailure(error, message: error.toString());
+      final AppFailure mapped = mapGoogleFailure(error);
+      return MutationFailure(error, message: mapped.message);
     }
   }
 
@@ -112,6 +131,9 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
           .where((TransactionModel tx) => tx.transactionId != item.transactionId)
           .toList();
       state = AsyncData<List<TransactionModel>>(updatedList);
+      ref
+          .read(expenseDataProvider.notifier)
+          .syncExternalTransactionDeleted(item.transactionId);
       return MutationSuccess(item);
     } on ConflictFailure catch (conflict) {
       return MutationConflict(
@@ -119,7 +141,8 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
         current: conflict.current,
       );
     } catch (error) {
-      return MutationFailure(error, message: error.toString());
+      final AppFailure mapped = mapGoogleFailure(error);
+      return MutationFailure(error, message: mapped.message);
     }
   }
 
@@ -171,24 +194,38 @@ class CategoriesController extends AsyncNotifier<List<CategoryModel>> {
 
   @override
   Future<List<CategoryModel>> build() async {
+    _repo = ref.watch(categoryRepositoryProvider);
+    final bool isConnected = ref.watch(expenseDataProvider).isConnected;
+    if (isConnected &&
+        ref.read(expenseRepositoryProvider).spreadsheetId == null) {
+      await ref.read(expenseRepositoryProvider).loadConnectionId();
+    }
     try {
-      _repo = ref.watch(categoryRepositoryProvider);
       final List<CategoryModel> list = await _repo.readCategories();
-      if (list.isNotEmpty) {
-        return list;
+      return list;
+    } catch (error) {
+      if (!isConnected) {
+        return defaultCategories;
       }
-    } catch (_) {}
-    return defaultCategories;
+      rethrow;
+    }
   }
 
   Future<void> addCategory(CategoryModel category) async {
     final List<CategoryModel> current =
-        state.value ?? defaultCategories;
+        state.value ?? const <CategoryModel>[];
+    final bool duplicate = current.any(
+      (CategoryModel c) =>
+          c.type == category.type &&
+          c.name.trim().toLowerCase() == category.name.trim().toLowerCase(),
+    );
+    if (duplicate) {
+      throw StateError('A ${category.type} category named "${category.name}" already exists.');
+    }
     final List<CategoryModel> updated = <CategoryModel>[...current, category];
-    try {
-      await _repo.saveCategories(updated);
-    } catch (_) {}
+    await _repo.saveCategories(updated);
     state = AsyncData<List<CategoryModel>>(updated);
+    ref.read(expenseDataProvider.notifier).syncExternalCategoryAdded(category);
   }
 
   static const List<CategoryModel> defaultCategories = <CategoryModel>[

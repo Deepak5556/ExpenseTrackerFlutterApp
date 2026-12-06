@@ -1,13 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:googleapis/drive/v3.dart' as drive;
 
-import '../authentication/auth_controller.dart';
+import '../../core/storage/cache_manager.dart';
 import '../../repositories/spreadsheet_connection_repository.dart';
+import '../authentication/auth_controller.dart';
 
 final Provider<SpreadsheetConnectionRepository>
 spreadsheetConnectionRepositoryProvider = Provider(
-  (Ref ref) =>
-      SpreadsheetConnectionRepository(ref.read(googleAuthServiceProvider)),
+  (Ref ref) => SpreadsheetConnectionRepository(
+    ref.read(googleAuthServiceProvider),
+    cacheManager: ref.read(cacheManagerProvider),
+  ),
 );
+
 final NotifierProvider<
   SpreadsheetConnectionController,
   SpreadsheetConnectionSnapshot
@@ -19,12 +24,73 @@ spreadsheetConnectionProvider = NotifierProvider(
 class SpreadsheetConnectionController
     extends Notifier<SpreadsheetConnectionSnapshot> {
   late final SpreadsheetConnectionRepository _repository;
+
   @override
   SpreadsheetConnectionSnapshot build() {
     _repository = ref.read(spreadsheetConnectionRepositoryProvider);
     return const SpreadsheetConnectionSnapshot(
       SpreadsheetConnectionStatus.noSpreadsheet,
     );
+  }
+
+  Future<SpreadsheetConnectionSnapshot> validateSavedConnection() async {
+    final result = await _repository.validateSavedConnection();
+    state = result;
+    return result;
+  }
+
+  Future<List<drive.File>> listCurrentYearSpreadsheets({int? year}) async {
+    return await _repository.listCurrentYearSpreadsheets(year: year);
+  }
+
+  Future<drive.File> getOrCreateYearFolder({int? year}) async {
+    return await _repository.getOrCreateYearFolder(year: year);
+  }
+
+  Future<void> selectSpreadsheet(
+    drive.File file, {
+    String? parentFolderId,
+    int? year,
+  }) async {
+    state = SpreadsheetConnectionSnapshot(
+      SpreadsheetConnectionStatus.validating,
+      id: file.id,
+      name: file.name,
+    );
+    final result = await _repository.selectExistingSpreadsheet(
+      file.id!,
+      name: file.name,
+      parentFolderId: parentFolderId ?? file.parents?.firstOrNull,
+      year: year,
+      onStatus: (status) {
+        state = SpreadsheetConnectionSnapshot(
+          status,
+          id: file.id,
+          name: file.name,
+        );
+      },
+    );
+    state = result;
+  }
+
+  Future<void> createSpreadsheetInFolder({
+    required String folderId,
+    required String name,
+    int? year,
+  }) async {
+    state = SpreadsheetConnectionSnapshot(
+      SpreadsheetConnectionStatus.creating,
+      name: name,
+    );
+    final result = await _repository.createNewInYearFolder(
+      folderId: folderId,
+      name: name,
+      year: year,
+      onStatus: (status) {
+        state = SpreadsheetConnectionSnapshot(status, name: name);
+      },
+    );
+    state = result;
   }
 
   Future<void> connectOrCreate() async {
@@ -54,6 +120,7 @@ class SpreadsheetConnectionController
     state = SpreadsheetConnectionSnapshot(
       SpreadsheetConnectionStatus.ready,
       id: state.id,
+      name: state.name,
       setupCompleted: true,
     );
   }

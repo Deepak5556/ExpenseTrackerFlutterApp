@@ -19,6 +19,7 @@ class AuthController extends Notifier<AuthState> {
   late final CacheManager _cacheManager;
   StreamSubscription<GoogleSignInAuthenticationEvent>? _subscription;
   bool _onboarding = false;
+  bool _isRestoring = false;
 
   @override
   AuthState build() {
@@ -30,14 +31,17 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> _restore() async {
+    _isRestoring = true;
     try {
       _onboarding = !_cacheManager.onboardingComplete;
       await _service.initialize();
-      _subscription = _service.authenticationEvents.listen(
+      _subscription ??= _service.authenticationEvents.listen(
         (GoogleSignInAuthenticationEvent event) {
           switch (event) {
             case GoogleSignInAuthenticationEventSignIn(:final user):
-              unawaited(_handleAccountChanged(user));
+              if (!_isRestoring) {
+                unawaited(_handleAccountChanged(user));
+              }
             case GoogleSignInAuthenticationEventSignOut():
               state = AuthSignedOut(onboarding: _onboarding);
           }
@@ -56,12 +60,34 @@ class AuthController extends Notifier<AuthState> {
         state = AuthNeedsAuthorization(user, onboarding: _onboarding);
         return;
       }
-      final String result = await _service.verifyDriveAccess();
-      state = AuthSignedIn(
-        user: user,
-        grantedScopes: googleDriveFileScopes,
-        tokenTestResult: result,
-      );
+      try {
+        final String result = await _service.verifyDriveAccess();
+        await _persistSignedInAccount(user);
+        state = AuthSignedIn(
+          user: user,
+          grantedScopes: googleDriveFileScopes,
+          tokenTestResult: result,
+        );
+      } on AuthNetworkFailure {
+        // Local account and Drive authorization are both valid; stay signed in
+        // so the Dashboard can display cached data + offline retry banner
+        // instead of forcing an unnecessary reconnect/login prompt offline.
+        final accountConn =
+            _cacheManager.getAccountConnection(user.id) ??
+            _cacheManager.getAccountConnection(user.email);
+        final String? savedSheetId =
+            accountConn?.spreadsheetId ?? _cacheManager.spreadsheetId;
+        if (savedSheetId != null && savedSheetId.isNotEmpty) {
+          await _persistSignedInAccount(user);
+          state = AuthSignedIn(
+            user: user,
+            grantedScopes: googleDriveFileScopes,
+            tokenTestResult: 'Offline mode',
+          );
+        } else {
+          rethrow;
+        }
+      }
     } on AuthFailure catch (failure) {
       final GoogleSignInAccount? user = _service.account;
       state = user == null
@@ -72,6 +98,8 @@ class AuthController extends Notifier<AuthState> {
         failure: const AuthUnknownFailure(),
         onboarding: _onboarding,
       );
+    } finally {
+      _isRestoring = false;
     }
   }
 
@@ -86,12 +114,34 @@ class AuthController extends Notifier<AuthState> {
         state = AuthNeedsAuthorization(user, onboarding: _onboarding);
         return;
       }
-      final String result = await _service.verifyDriveAccess();
-      state = AuthSignedIn(
-        user: user,
-        grantedScopes: googleDriveFileScopes,
-        tokenTestResult: result,
-      );
+      try {
+        final String result = await _service.verifyDriveAccess();
+        await _persistSignedInAccount(user);
+        state = AuthSignedIn(
+          user: user,
+          grantedScopes: googleDriveFileScopes,
+          tokenTestResult: result,
+        );
+      } on AuthNetworkFailure {
+        // Local account and Drive authorization are both valid; stay signed in
+        // so the Dashboard can display cached data + offline retry banner
+        // instead of forcing an unnecessary reconnect/login prompt offline.
+        final accountConn =
+            _cacheManager.getAccountConnection(user.id) ??
+            _cacheManager.getAccountConnection(user.email);
+        final String? savedSheetId =
+            accountConn?.spreadsheetId ?? _cacheManager.spreadsheetId;
+        if (savedSheetId != null && savedSheetId.isNotEmpty) {
+          await _persistSignedInAccount(user);
+          state = AuthSignedIn(
+            user: user,
+            grantedScopes: googleDriveFileScopes,
+            tokenTestResult: 'Offline mode',
+          );
+        } else {
+          rethrow;
+        }
+      }
     } catch (error) {
       state = AuthReconnectRequired(
         user,
@@ -124,6 +174,7 @@ class AuthController extends Notifier<AuthState> {
         final GoogleSignInAccount? user = _service.account;
         if (user != null) {
           final String result = await _service.verifyDriveAccess();
+          await _cacheManager.setConnectedAccountEmail(user.email);
           state = AuthSignedIn(
             user: user,
             grantedScopes: googleDriveFileScopes,
@@ -162,6 +213,7 @@ class AuthController extends Notifier<AuthState> {
         step: 'Checking the connection…',
       );
       final String result = await _service.verifyDriveAccess();
+      await _persistSignedInAccount(user);
       state = AuthSignedIn(
         user: user,
         grantedScopes: googleDriveFileScopes,
@@ -200,6 +252,7 @@ class AuthController extends Notifier<AuthState> {
     try {
       await _service.requestScopes();
       final String result = await _service.verifyDriveAccess();
+      await _persistSignedInAccount(user);
       state = AuthSignedIn(
         user: user,
         grantedScopes: googleDriveFileScopes,
@@ -228,6 +281,7 @@ class AuthController extends Notifier<AuthState> {
       final GoogleSignInAccount user = await _service.reconnect();
       await _service.requestScopes();
       final String result = await _service.verifyDriveAccess();
+      await _persistSignedInAccount(user);
       state = AuthSignedIn(
         user: user,
         grantedScopes: googleDriveFileScopes,
@@ -246,13 +300,35 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
+  Future<void> _persistSignedInAccount(GoogleSignInAccount user) async {
+    await _cacheManager.setConnectedAccountId(user.id);
+    await _cacheManager.setConnectedAccountEmail(user.email);
+  }
+
   Future<void> signOut() async {
+    final String? email = state.account?.email ?? _cacheManager.connectedAccountEmail;
+    final String? id = state.account?.id ?? _cacheManager.connectedAccountId;
     await _service.signOut();
+    if (id != null && id.isNotEmpty) {
+      await _cacheManager.clearAccountData(id);
+    }
+    if (email != null && email.isNotEmpty) {
+      await _cacheManager.clearAccountData(email);
+    }
+    await _cacheManager.clearConnection();
     state = const AuthSignedOut();
   }
 
   Future<void> disconnect() async {
+    final String? email = state.account?.email ?? _cacheManager.connectedAccountEmail;
+    final String? id = state.account?.id ?? _cacheManager.connectedAccountId;
     await _service.disconnect();
+    if (id != null && id.isNotEmpty) {
+      await _cacheManager.clearAccountData(id);
+    }
+    if (email != null && email.isNotEmpty) {
+      await _cacheManager.clearAccountData(email);
+    }
     await _cacheManager.clearConnection();
     state = const AuthSignedOut();
   }

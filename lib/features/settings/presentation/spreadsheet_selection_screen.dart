@@ -1,0 +1,603 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:googleapis/drive/v3.dart' as drive;
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/widgets/design_system_widgets.dart';
+import '../../../core/widgets/responsive_layout.dart';
+import '../../../services/google_drive_service.dart';
+import '../../data/expense_data_provider.dart';
+import '../../data/spreadsheet_connection_provider.dart';
+import '../../authentication/auth_controller.dart';
+import '../../../repositories/spreadsheet_connection_repository.dart';
+
+class SpreadsheetSelectionScreen extends ConsumerStatefulWidget {
+  const SpreadsheetSelectionScreen({super.key});
+
+  @override
+  ConsumerState<SpreadsheetSelectionScreen> createState() =>
+      _SpreadsheetSelectionScreenState();
+}
+
+class _SpreadsheetSelectionScreenState
+    extends ConsumerState<SpreadsheetSelectionScreen> {
+  final int _year = DateTime.now().year;
+  String? _yearFolderId;
+  List<drive.File> _spreadsheets = const <drive.File>[];
+  bool _loading = true;
+  String? _connectingId;
+  bool _isCreating = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_loadSpreadsheets);
+  }
+
+  Future<void> _loadSpreadsheets() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final drive.File yearFolder = await ref
+          .read(spreadsheetConnectionProvider.notifier)
+          .getOrCreateYearFolder(year: _year);
+      _yearFolderId = yearFolder.id;
+
+      final List<drive.File> files = await ref
+          .read(spreadsheetConnectionProvider.notifier)
+          .listCurrentYearSpreadsheets(year: _year);
+
+      if (mounted) {
+        setState(() {
+          _spreadsheets = files;
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Could not load spreadsheets: $e';
+        });
+      }
+    }
+  }
+
+  Future<void> _selectSpreadsheet(drive.File file) async {
+    if (_connectingId != null || _isCreating) return;
+    setState(() {
+      _connectingId = file.id;
+      _error = null;
+    });
+
+    try {
+      await ref
+          .read(spreadsheetConnectionProvider.notifier)
+          .selectSpreadsheet(
+            file,
+            parentFolderId: _yearFolderId,
+            year: _year,
+          );
+      final SpreadsheetConnectionSnapshot state =
+          ref.read(spreadsheetConnectionProvider);
+
+      if (state.status == SpreadsheetConnectionStatus.ready) {
+        if (state.id != null) {
+          await ref
+              .read(expenseDataProvider.notifier)
+              .onSpreadsheetSelected(
+                state.id!,
+                spreadsheetName: state.name,
+              );
+        }
+        if (!mounted) return;
+        if (state.setupCompleted) {
+          context.go('/home');
+        } else {
+          await _showSalary();
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _connectingId = null;
+            _error = state.failure?.message ??
+                'The selected spreadsheet could not be verified.';
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _connectingId = null;
+          _error = 'Failed to connect spreadsheet: $e';
+        });
+      }
+    }
+  }
+
+  Future<void> _confirmCreateNew() async {
+    if (_connectingId != null || _isCreating) return;
+
+    final String nextName = GoogleDriveService.generateNextSpreadsheetName(
+      _spreadsheets.map((drive.File e) => e.name ?? ''),
+    );
+
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('Create New Spreadsheet?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              'A new expense tracking spreadsheet will be created in your Google Drive:',
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.mutedSurface,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.description_outlined,
+                        size: 20,
+                        color: AppColors.brandStart,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          nextName,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.folder_outlined,
+                        size: 18,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'ExpenseTracker/$_year/',
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isCreating = true;
+      _error = null;
+    });
+
+    try {
+      String? folderId = _yearFolderId;
+      if (folderId == null) {
+        final drive.File yearFolder = await ref
+            .read(spreadsheetConnectionProvider.notifier)
+            .getOrCreateYearFolder(year: _year);
+        folderId = yearFolder.id;
+        _yearFolderId = folderId;
+      }
+
+      await ref
+          .read(spreadsheetConnectionProvider.notifier)
+          .createSpreadsheetInFolder(
+            folderId: folderId!,
+            name: nextName,
+            year: _year,
+          );
+
+      final SpreadsheetConnectionSnapshot state =
+          ref.read(spreadsheetConnectionProvider);
+
+      if (state.status == SpreadsheetConnectionStatus.ready) {
+        if (state.id != null) {
+          await ref
+              .read(expenseDataProvider.notifier)
+              .onSpreadsheetSelected(
+                state.id!,
+                spreadsheetName: state.name,
+              );
+        }
+        if (!mounted) return;
+        if (state.setupCompleted) {
+          context.go('/home');
+        } else {
+          await _showSalary();
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _isCreating = false;
+            _error = state.failure?.message ?? 'Failed to create spreadsheet.';
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isCreating = false;
+          _error = 'Error creating spreadsheet: $e';
+        });
+      }
+    }
+  }
+
+  Future<void> _showSalary() async {
+    final TextEditingController controller = TextEditingController();
+    final int? value = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          28,
+          24,
+          24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'What’s your monthly salary?',
+              style: Theme.of(sheetContext).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'This is used as the default base income for your monthly calculations.',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                prefixText: '₹ ',
+                labelText: 'Monthly salary (INR)',
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  final double amount =
+                      double.tryParse(controller.text.trim()) ?? -1;
+                  if (amount < 0) return;
+                  Navigator.pop(sheetContext, amount.round());
+                },
+                child: const Text('Save and continue'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (value == null || !mounted) {
+      if (mounted) context.go('/home');
+      return;
+    }
+    await ref.read(spreadsheetConnectionProvider.notifier).completeSetup(value);
+    if (mounted) context.go('/home');
+  }
+
+  String _formatDate(DateTime? dateTime) {
+    if (dateTime == null) return 'Unknown date';
+    try {
+      return DateFormat('d MMM yyyy, h:mm a').format(dateTime.toLocal());
+    } catch (_) {
+      return dateTime.toIso8601String();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
+    final String userEmail = authState.account?.email ?? '';
+
+    return Scaffold(
+      backgroundColor: AppColors.pageBackground,
+      appBar: AppBar(
+        title: const Text('Spreadsheet Selection'),
+        actions: <Widget>[
+          if (!_loading && !_isCreating)
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: 'Refresh spreadsheets',
+              onPressed: _loadSpreadsheets,
+            ),
+        ],
+      ),
+      body: ResponsiveListView(
+        children: <Widget>[
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                const SizedBox(height: AppSpacing.x2),
+                Text(
+                  'Select Your Expense Spreadsheet',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Choose an existing spreadsheet to continue or create a new one.',
+                  style: TextStyle(color: AppColors.textSecondary),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.x3),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    if (userEmail.isNotEmpty)
+                      PillBadge(
+                        label: userEmail,
+                        icon: Icons.account_circle_outlined,
+                      ),
+                    PillBadge(
+                      label: 'ExpenseTracker/$_year',
+                      icon: Icons.folder_outlined,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.x4),
+
+                if (_error != null) ...<Widget>[
+                  Card(
+                    color: AppColors.brandStart.withAlpha(25),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.x3),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              const Icon(
+                                Icons.error_outline_rounded,
+                                color: AppColors.brandStart,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _error!,
+                                  style: const TextStyle(
+                                    color: AppColors.brandStart,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: _loadSpreadsheets,
+                              child: const Text('Try Again'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x3),
+                ],
+
+                if (_loading) ...<Widget>[
+                  const SizedBox(height: 48),
+                  const Center(
+                    child: Column(
+                      children: <Widget>[
+                        CircularProgressIndicator(),
+                        SizedBox(height: 16),
+                        Text(
+                          'Searching Google Drive for spreadsheets…',
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else if (_isCreating) ...<Widget>[
+                  const SizedBox(height: 48),
+                  const Center(
+                    child: Column(
+                      children: <Widget>[
+                        CircularProgressIndicator(),
+                        SizedBox(height: 16),
+                        Text(
+                          'Creating and initializing spreadsheet…',
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else if (_spreadsheets.isEmpty) ...<Widget>[
+                  // Empty state when no spreadsheets found in the current year's folder
+                  SurfaceCard(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 24,
+                        horizontal: 16,
+                      ),
+                      child: Column(
+                        children: <Widget>[
+                          const Icon(
+                            Icons.table_chart_outlined,
+                            size: 56,
+                            color: AppColors.brandStart,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'No spreadsheets available',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleLarge
+                                ?.copyWith(fontWeight: FontWeight.bold),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            "You haven't created an Expense Tracker spreadsheet for $_year yet.",
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 24),
+                          FilledButton.icon(
+                            onPressed: _confirmCreateNew,
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('+ Create New Spreadsheet'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ] else ...<Widget>[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      Text(
+                        'SPREADSHEETS IN $_year',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              letterSpacing: 1.1,
+                            ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _confirmCreateNew,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('New'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (final drive.File file in _spreadsheets) ...<Widget>[
+                    Card(
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: _connectingId == file.id
+                              ? AppColors.brandStart
+                              : AppColors.border,
+                        ),
+                      ),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        leading: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.brandStart.withAlpha(20),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.table_chart_rounded,
+                            color: AppColors.brandStart,
+                            size: 24,
+                          ),
+                        ),
+                        title: Text(
+                          file.name ?? 'Untitled Spreadsheet',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Modified: ${_formatDate(file.modifiedTime)}',
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        trailing: _connectingId == file.id
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.textSecondary,
+                              ),
+                        onTap: () => _selectSpreadsheet(file),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: _confirmCreateNew,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('+ Create New Spreadsheet'),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.x4),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

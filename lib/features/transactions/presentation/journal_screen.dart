@@ -246,20 +246,33 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               Row(
                 children: <Widget>[
                   Expanded(
-                    child: Text(
-                      '${items.length} transactions',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
+                    child: data.isInitialLoading
+                        ? const SkeletonBox(
+                            width: 130,
+                            height: 18,
+                            borderRadius: 6,
+                          )
+                        : Text(
+                            '${items.length} transactions',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
                   ),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      'Showing ${formatMoney(total)}',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                  if (data.isInitialLoading)
+                    const SkeletonBox(
+                      width: 100,
+                      height: 18,
+                      borderRadius: 6,
+                    )
+                  else
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Showing ${formatMoney(total)}',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             const SizedBox(height: AppSpacing.x2),
@@ -274,7 +287,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                   onAction: () => context.push('/connect-spreadsheet'),
                 ),
               )
-            else if (data.loading && data.transactions.isEmpty)
+            else if (data.isInitialLoading ||
+                (data.loading && data.transactions.isEmpty))
               const TransactionListSkeleton()
             else if (items.isEmpty)
               SurfaceCard(
@@ -301,25 +315,21 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                 ),
               )
             else
-              SurfaceCard(
+              ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
                 padding: EdgeInsets.zero,
-                child: Column(
-                  children: <Widget>[
-                    for (
-                      int index = 0;
-                      index < items.length;
-                      index++
-                    ) ...<Widget>[
-                      if (index > 0)
-                        const Divider(
-                          height: 1,
-                          indent: AppSpacing.x4,
-                          endIndent: AppSpacing.x4,
-                        ),
-                      _JournalRow(item: items[index]),
-                    ],
-                  ],
-                ),
+                itemCount: items.length,
+                separatorBuilder: (BuildContext context, int index) =>
+                    const SizedBox(height: AppSpacing.x2),
+                itemBuilder: (BuildContext context, int index) {
+                  return RepaintBoundary(
+                    child: SurfaceCard(
+                      padding: EdgeInsets.zero,
+                      child: _JournalRow(item: items[index]),
+                    ),
+                  );
+                },
               ),
             if (data.error != null) ...<Widget>[
               const SizedBox(height: AppSpacing.x3),

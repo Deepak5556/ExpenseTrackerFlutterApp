@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import 'features/authentication/auth_controller.dart';
 import 'features/authentication/auth_state.dart';
+import 'features/data/expense_data_provider.dart';
+import 'core/storage/cache_manager.dart';
 import 'core/theme/app_theme.dart';
 import 'routing/app_router.dart';
 
@@ -18,6 +20,7 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
     initialLocation: '/splash',
     refreshListenable: authRefresh,
     authState: () => authRefresh.value,
+    cacheManager: () => ref.read(cacheManagerProvider),
   );
   ref.onDispose(() {
     router.dispose();
@@ -51,6 +54,10 @@ class _ExpenseJournalAppState extends ConsumerState<ExpenseJournalApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.read(authControllerProvider.notifier).handleAppResumed();
+      final data = ref.read(expenseDataProvider);
+      if (data.isConnected) {
+        ref.read(expenseDataProvider.notifier).refresh(force: false);
+      }
     }
   }
 

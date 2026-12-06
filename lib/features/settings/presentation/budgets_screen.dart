@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
+import '../../../core/utils/validators.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../features/data/expense_data_provider.dart';
@@ -150,9 +150,8 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
-                    ],
+                    inputFormatters: FormValidators.amountInputFormatters(),
+                    textInputAction: TextInputAction.done,
                     decoration: const InputDecoration(
                       labelText: 'Budget limit',
                       prefixText: '₹ ',
@@ -216,17 +215,17 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
   }
 
   Future<void> _saveBudget() async {
-    final String value = _amountController.text.replaceAll(',', '').trim();
-    if (!RegExp(r'^\d+(\.\d{0,2})?$').hasMatch(value)) {
+    final int? amountMinor = FormValidators.parseAmountMinor(
+      _amountController.text,
+    );
+    if (amountMinor == null ||
+        amountMinor < 0 ||
+        amountMinor > FormValidators.maxAmountMinor) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter a valid budget amount.')),
       );
       return;
     }
-    final List<String> parts = value.split('.');
-    final int amountMinor =
-        (int.tryParse(parts[0]) ?? 0) * 100 +
-        (parts.length == 1 ? 0 : int.parse(parts[1].padRight(2, '0')));
     try {
       await ref
           .read(expenseDataProvider.notifier)

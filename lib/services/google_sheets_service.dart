@@ -84,6 +84,7 @@ class GoogleSheetsService {
       }
       const int settingsId = 873421;
       const int categoriesId = 873422;
+      const int budgetsId = 873423;
       await api.spreadsheets
           .batchUpdate(
             sheets.BatchUpdateSpreadsheetRequest(
@@ -116,13 +117,24 @@ class GoogleSheetsService {
                     ),
                   ),
                 ),
+                sheets.Request(
+                  addSheet: sheets.AddSheetRequest(
+                    properties: sheets.SheetProperties(
+                      sheetId: budgetsId,
+                      title: 'Budgets',
+                      gridProperties: sheets.GridProperties(frozenRowCount: 1),
+                    ),
+                  ),
+                ),
                 _headerCells(firstId, transactionHeaders),
                 _headerCells(settingsId, settingsHeaders),
                 _headerCells(categoriesId, categoryHeaders),
+                _headerCells(budgetsId, budgetHeaders),
                 _formatColumn(firstId, 3, 'NUMBER'),
                 _formatColumn(firstId, 6, 'TEXT'),
                 _formatColumn(firstId, 9, 'TEXT'),
                 _formatColumn(categoriesId, 4, 'NUMBER'),
+                _formatColumn(budgetsId, 2, 'NUMBER'),
               ],
             ),
             spreadsheetId,
@@ -543,6 +555,29 @@ class GoogleSheetsService {
     return (result.values ?? <List<Object?>>[])
         .map((List<Object?> row) => List<Object?>.of(row))
         .toList(growable: false);
+  }
+
+  /// Reads multiple worksheet ranges in a single batchGet HTTP call.
+  Future<List<List<List<Object?>>>> readMultipleRanges(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+    List<String> ranges,
+  ) async {
+    final sheets.BatchGetValuesResponse result = await retryGoogleRequest(
+      () => sheets.SheetsApi(client).spreadsheets.values.batchGet(
+        spreadsheetId,
+        ranges: ranges,
+        valueRenderOption: 'UNFORMATTED_VALUE',
+      ),
+    );
+    final List<sheets.ValueRange> valueRanges =
+        result.valueRanges ?? <sheets.ValueRange>[];
+    return List<List<List<Object?>>>.generate(ranges.length, (int i) {
+      if (i >= valueRanges.length) return const <List<Object?>>[];
+      return (valueRanges[i].values ?? <List<Object?>>[])
+          .map((List<Object?> row) => List<Object?>.of(row))
+          .toList(growable: false);
+    });
   }
 
   Future<void> appendRow(

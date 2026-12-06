@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/storage/cache_manager.dart';
 import '../core/theme/app_design_tokens.dart';
 import '../dev/design_preview_screen.dart';
 import '../dev/sheet_debug_screen.dart';
@@ -15,7 +16,7 @@ import '../features/settings/presentation/google_sheets_connection_screen.dart';
 import '../features/settings/presentation/notifications_screen.dart';
 import '../features/settings/presentation/profile_screen.dart';
 import '../features/settings/presentation/privacy_screen.dart';
-import '../features/settings/presentation/spreadsheet_setup_screen.dart';
+import '../features/settings/presentation/spreadsheet_selection_screen.dart';
 import '../features/settings/presentation/salary_screen.dart';
 import '../features/transactions/presentation/transaction_detail_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -28,6 +29,7 @@ GoRouter createAppRouter({
   String initialLocation = '/home',
   Listenable? refreshListenable,
   AuthState Function()? authState,
+  CacheManager Function()? cacheManager,
 }) {
   return GoRouter(
     initialLocation: initialLocation,
@@ -58,7 +60,25 @@ GoRouter createAppRouter({
                   path == '/login' ||
                   path == '/reconnect' ||
                   path == '/auth/connected') {
-                return '/setup-sheet';
+                final CacheManager? cache = cacheManager?.call();
+                final AccountSpreadsheetConnection? accountConn =
+                    cache?.getAccountConnection(auth.user.id) ??
+                    cache?.getAccountConnection(auth.user.email);
+                if (accountConn != null &&
+                    accountConn.spreadsheetId.isNotEmpty &&
+                    accountConn.connectionStatus == 'connected') {
+                  return '/home';
+                }
+                final String? savedId = cache?.spreadsheetId;
+                final String? savedEmail = cache?.connectedAccountEmail;
+                final String currentEmail = auth.user.email;
+                final bool accountMatches = savedEmail == null ||
+                    savedEmail.isEmpty ||
+                    savedEmail.toLowerCase() == currentEmail.toLowerCase();
+                if (savedId != null && savedId.isNotEmpty && accountMatches) {
+                  return '/home';
+                }
+                return '/select-spreadsheet';
               }
               return null;
             }
@@ -167,7 +187,12 @@ GoRouter createAppRouter({
       GoRoute(
         path: '/setup-sheet',
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const SpreadsheetSetupScreen()),
+            _fadePage(state, const SpreadsheetSelectionScreen()),
+      ),
+      GoRoute(
+        path: '/select-spreadsheet',
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            _fadePage(state, const SpreadsheetSelectionScreen()),
       ),
       GoRoute(
         path: '/auth/connected',

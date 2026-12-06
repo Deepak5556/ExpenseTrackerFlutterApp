@@ -41,3 +41,4 @@ flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=your-web-client-id.apps.google
 ```
 
 Use a physical Android device with USB debugging or an Android Studio emulator with a Google Play image. Notification toggles are currently saved as device preferences; this version does not schedule background notifications.
+`````````````````````````````````````````````````````

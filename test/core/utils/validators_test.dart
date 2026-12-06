@@ -56,5 +56,56 @@ void main() {
         'Date is too far in the future',
       );
     });
+
+    test('validateAmount rejects values over FinancialLimits.maxAmountMinor', () {
+      expect(
+        FormValidators.validateAmount('100000000.01'),
+        contains('exceeds maximum limit'),
+      );
+      expect(FormValidators.validateAmount('100000000'), isNull);
+    });
+
+    test('validateSalary enforces non-negative and maximum salary bounds', () {
+      expect(FormValidators.validateSalary(''), 'Monthly salary is required');
+      expect(FormValidators.validateSalary('0'), isNull);
+      expect(FormValidators.validateSalary('75000.50'), isNull);
+      expect(
+        FormValidators.validateSalary('100000000.01'),
+        contains('exceeds maximum limit'),
+      );
+    });
+
+    test('DecimalAmountInputFormatter prevents multiple dots and >2 decimals', () {
+      final formatter = DecimalAmountInputFormatter();
+      const oldVal = TextEditingValue(text: '12.34');
+
+      // Reject second dot
+      final doubleDot = formatter.formatEditUpdate(
+        oldVal,
+        const TextEditingValue(text: '12.34.'),
+      );
+      expect(doubleDot.text, '12.34');
+
+      // Reject 3rd decimal digit
+      final thirdDec = formatter.formatEditUpdate(
+        oldVal,
+        const TextEditingValue(text: '12.345'),
+      );
+      expect(thirdDec.text, '12.34');
+
+      // Reject negative / alpha
+      final alpha = formatter.formatEditUpdate(
+        oldVal,
+        const TextEditingValue(text: '-12.34'),
+      );
+      expect(alpha.text, '12.34');
+
+      // Allow valid 2 decimals
+      final valid = formatter.formatEditUpdate(
+        const TextEditingValue(text: '12.3'),
+        const TextEditingValue(text: '12.34'),
+      );
+      expect(valid.text, '12.34');
+    });
   });
 }

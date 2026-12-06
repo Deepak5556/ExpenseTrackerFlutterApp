@@ -18,9 +18,10 @@ abstract class _SheetsRepositoryBase {
   Future<T> withClient<T>(
     Future<T> Function(auth.AuthClient client, String id) action,
   ) async {
+    final String id = spreadsheetId();
     final client = await authService.authorizedClient();
     try {
-      return await action(client, spreadsheetId());
+      return await action(client, id);
     } finally {
       client.close();
     }

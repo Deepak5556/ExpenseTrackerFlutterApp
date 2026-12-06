@@ -45,6 +45,7 @@ class ExpenseRepository {
   String? _spreadsheetId;
 
   String? get spreadsheetId => _spreadsheetId;
+  void setConnectionId(String? id) => _spreadsheetId = id;
   GoogleSignInAccount? get account => _auth.account;
 
   Future<String?> loadConnectionId() async {
@@ -100,30 +101,32 @@ class ExpenseRepository {
     final String id = _requireSpreadsheet();
     final google_auth.AuthClient client = await _auth.authorizedClient();
     try {
-      final List<List<Object?>> transactionRows = await _sheets.readRows(
+      final List<List<List<Object?>>> ranges =
+          await _sheets.readMultipleRanges(
         client,
         id,
-        'Transactions',
-        'A:K',
+        const <String>[
+          'Transactions!A:K',
+          'Categories!A:E',
+          'Settings!A:B',
+        ],
       );
-      final List<List<Object?>> categoryRows = await _sheets.readRows(
-        client,
-        id,
-        'Categories',
-        'A:E',
-      );
-      final List<List<Object?>> settingRows = await _sheets.readRows(
-        client,
-        id,
-        'Settings',
-        'A:B',
-      );
-      final List<List<Object?>> budgetRows = await _sheets.readRows(
-        client,
-        id,
-        'Budgets',
-        'A:C',
-      );
+      final List<List<Object?>> transactionRows = ranges[0];
+      final List<List<Object?>> categoryRows = ranges[1];
+      final List<List<Object?>> settingRows = ranges[2];
+
+      List<List<Object?>> budgetRows = const <List<Object?>>[];
+      try {
+        budgetRows = await _sheets.readRows(
+          client,
+          id,
+          'Budgets',
+          'A:C',
+        );
+      } catch (_) {
+        // Older spreadsheets created without a Budgets tab remain compatible.
+      }
+
       final Map<String, String> settings = <String, String>{};
       for (final List<Object?> row in settingRows.skip(1)) {
         if (row.length >= 2 && row[0] != null) {

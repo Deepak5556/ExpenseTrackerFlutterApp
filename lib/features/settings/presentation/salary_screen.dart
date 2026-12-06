@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/money_formatter.dart';
+import '../../../core/utils/validators.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../features/data/expense_data_provider.dart';
@@ -72,9 +72,8 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
-                    ],
+                    inputFormatters: FormValidators.amountInputFormatters(),
+                    textInputAction: TextInputAction.done,
                     decoration: InputDecoration(
                       labelText: 'Monthly salary',
                       prefixText: data.currency == 'INR'
@@ -119,10 +118,15 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
   }
 
   Future<void> _save() async {
-    final int? amount = _parseMinor(_salaryController.text);
-    if (amount == null || amount < 0) {
+    final String? validationError = FormValidators.validateSalary(
+      _salaryController.text,
+    );
+    final int? amount = FormValidators.parseAmountMinor(_salaryController.text);
+    if (validationError != null || amount == null || amount < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a valid salary amount.')),
+        SnackBar(
+          content: Text(validationError ?? 'Enter a valid salary amount.'),
+        ),
       );
       return;
     }
@@ -138,13 +142,5 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
     } catch (_) {
       // The form remains editable so the user can correct access and retry.
     }
-  }
-
-  int? _parseMinor(String value) {
-    final String normalized = value.replaceAll(',', '').trim();
-    if (!RegExp(r'^\d+(\.\d{0,2})?$').hasMatch(normalized)) return null;
-    final List<String> parts = normalized.split('.');
-    return (int.tryParse(parts[0]) ?? -1) * 100 +
-        (parts.length == 1 ? 0 : int.parse(parts[1].padRight(2, '0')));
   }
 }

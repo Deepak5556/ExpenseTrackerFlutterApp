@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/date_formatters.dart';
+import '../../../core/utils/validators.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../features/data/expense_data_provider.dart';
@@ -125,29 +125,27 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
                   TextFormField(
                     controller: _titleController,
                     textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(labelText: 'Title'),
-                    validator: (String? value) =>
-                        value == null || value.trim().isEmpty
-                        ? 'Enter a title.'
-                        : null,
+                    textInputAction: TextInputAction.next,
+                    maxLength: FormValidators.maxTitleLength,
+                    decoration: const InputDecoration(
+                      labelText: 'Title',
+                      counterText: '',
+                    ),
+                    validator: FormValidators.validateTitle,
                   ),
                   const SizedBox(height: AppSpacing.x3),
                   TextFormField(
                     controller: _amountController,
+                    textInputAction: TextInputAction.next,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
-                    ],
+                    inputFormatters: FormValidators.amountInputFormatters(),
                     decoration: const InputDecoration(
                       labelText: 'Amount',
                       prefixText: '₹ ',
                     ),
-                    validator: (String? value) =>
-                        _parseMinor(value ?? '') == null
-                        ? 'Enter a valid amount.'
-                        : null,
+                    validator: FormValidators.validateAmount,
                   ),
                   const SizedBox(height: AppSpacing.x3),
                   DropdownButtonFormField<String>(
@@ -194,6 +192,8 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
                     controller: _notesController,
                     minLines: 2,
                     maxLines: 4,
+                    maxLength: FormValidators.maxNotesLength,
+                    validator: FormValidators.validateNotes,
                     decoration: const InputDecoration(labelText: 'Notes'),
                   ),
                   const SizedBox(height: AppSpacing.x4),
@@ -259,6 +259,12 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
 
   Future<void> _save(ExpenseTransaction old) async {
     if (!_formKey.currentState!.validate()) return;
+    final int? amountMinor = FormValidators.parseAmountMinor(
+      _amountController.text,
+    );
+    if (amountMinor == null || amountMinor < FormValidators.minAmountMinor) {
+      return;
+    }
     final ExpenseDataState data = ref.read(expenseDataProvider);
     final ExpenseCategory category = data.categories.firstWhere(
       (ExpenseCategory item) => item.id == _categoryId,
@@ -269,7 +275,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
           .updateTransaction(
             old.copyWith(
               title: _titleController.text.trim(),
-              amountMinor: _parseMinor(_amountController.text)!,
+              amountMinor: amountMinor,
               categoryId: category.id,
               categoryName: category.name,
               occurredAt: _occurredAt,
@@ -289,13 +295,5 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
         );
       }
     }
-  }
-
-  int? _parseMinor(String value) {
-    final String normalized = value.replaceAll(',', '').trim();
-    if (!RegExp(r'^\d+(\.\d{0,2})?$').hasMatch(normalized)) return null;
-    final List<String> parts = normalized.split('.');
-    return (int.tryParse(parts.first) ?? 0) * 100 +
-        (parts.length == 1 ? 0 : int.parse(parts[1].padRight(2, '0')));
   }
 }

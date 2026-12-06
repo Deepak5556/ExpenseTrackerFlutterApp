@@ -126,8 +126,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 onAction: () => context.push('/connect-spreadsheet'),
               ),
             )
-          else if (data.loading && data.transactions.isEmpty)
-            const DashboardSkeleton()
+          else if (data.isInitialLoading ||
+              (data.loading && data.transactions.isEmpty))
+            const AnalyticsSkeleton()
           else ...<Widget>[
             SurfaceCard(
               child: Column(
