@@ -3,12 +3,14 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme/app_colors.dart';
+import '../core/widgets/ad_slot.dart';
 import '../core/widgets/design_system_widgets.dart';
 import '../core/widgets/responsive_builder.dart';
 import '../core/utils/window_size_class.dart';
 import '../features/data/expense_data_provider.dart';
 import '../features/settings/notification_settings_controller.dart';
 import '../features/settings/presentation/notification_settings_section.dart';
+import '../services/ads_service.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({required this.navigationShell, super.key});
@@ -27,6 +29,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     super.initState();
     Future<void>.microtask(() {
       ref.read(expenseDataProvider.notifier).initialize();
+      ref.read(adsServiceProvider.notifier).initialize();
       _maybePromptNotificationPermission();
     });
   }
@@ -116,7 +119,21 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                     ),
                     const VerticalDivider(width: 1),
-                    Expanded(child: navigationShell),
+                    Expanded(
+                      child: Column(
+                        children: <Widget>[
+                          Expanded(child: navigationShell),
+                          const SafeArea(
+                            top: false,
+                            left: false,
+                            right: false,
+                            child: AdSlot(
+                              key: ValueKey<String>('app-shell-bottom-ad-slot'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               );
@@ -125,10 +142,27 @@ class _AppShellState extends ConsumerState<AppShell> {
             return Scaffold(
               backgroundColor: AppColors.pageBackground,
               body: navigationShell,
-              bottomNavigationBar: AppBottomNav(
-                selectedIndex: navigationShell.currentIndex,
-                onDestinationSelected: navigationShell.goBranch,
-                onAdd: () => navigationShell.goBranch(2),
+              bottomNavigationBar: Material(
+                color: AppColors.card,
+                child: SafeArea(
+                  top: false,
+                  left: false,
+                  right: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      AppBottomNav(
+                        selectedIndex: navigationShell.currentIndex,
+                        onDestinationSelected: navigationShell.goBranch,
+                        onAdd: () => navigationShell.goBranch(2),
+                        includeBottomSafeArea: false,
+                      ),
+                      const AdSlot(
+                        key: ValueKey<String>('app-shell-bottom-ad-slot'),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             );
           },

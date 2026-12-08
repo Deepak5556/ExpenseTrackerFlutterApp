@@ -640,12 +640,14 @@ class AppBottomNav extends StatelessWidget {
     required this.selectedIndex,
     required this.onDestinationSelected,
     required this.onAdd,
+    this.includeBottomSafeArea = true,
     super.key,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
   final VoidCallback onAdd;
+  final bool includeBottomSafeArea;
 
   static const List<AppNavItem> _items = <AppNavItem>[
     AppNavItem(
@@ -687,7 +689,7 @@ class AppBottomNav extends StatelessWidget {
         AppSpacing.x2,
         0,
         AppSpacing.x2,
-        bottomInset > 0 ? bottomInset : AppSpacing.x1,
+        includeBottomSafeArea && bottomInset > 0 ? bottomInset : AppSpacing.x1,
       ),
       child: SizedBox(
         height: baseHeight,

@@ -1,9 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
+import '../../../services/ads_service.dart';
 
 class PrivacyScreen extends StatelessWidget {
   const PrivacyScreen({super.key});
@@ -36,7 +38,7 @@ class PrivacyScreen extends StatelessWidget {
               _PrivacyItem(
                 title: 'Cloud data ownership (No app server)',
                 body:
-                    'All financial records—transactions, categories, monthly salary, budgets, and currency preferences—live exclusively inside your own Google Sheet. Expense Journal & Budget has no developer server or central database.',
+                    'All financial records—transactions, categories, monthly salary, budgets, and currency preferences—live exclusively inside your own Google Sheet. kanakupillai has no developer server or central database.',
               ),
               _PrivacyItem(
                 title: 'On-device storage & cache',
@@ -49,16 +51,64 @@ class PrivacyScreen extends StatelessWidget {
                     'Logging out clears the local session on this device. Disconnecting revokes this app’s Google authorization without modifying your workbook. Deleting a workbook is permitted only for app-created files after typing DELETE.',
               ),
               _PrivacyItem(
-                title: 'Advertising & third-party sharing',
+                title: 'Advertising & third-party sharing (Phase 12)',
                 body:
-                    'Your financial records are never shared or sold to advertisers. This version does not serve ads; if ad support is introduced in Phase 12, this policy will be updated accordingly.',
+                    'Your financial records, amounts, and categories are never sent to AdMob, shared, or sold. The app displays a single banner advertisement below the bottom navigation bar using Google Mobile Ads SDK and Google’s User Messaging Platform (UMP) to honor your consent choices.',
               ),
             ],
           ),
         ),
+        const _ManageAdConsentCard(),
       ],
     ),
   );
+}
+
+class _ManageAdConsentCard extends StatelessWidget {
+  const _ManageAdConsentCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Builder(
+      builder: (BuildContext context) {
+        ProviderContainer? container;
+        try {
+          container = ProviderScope.containerOf(context, listen: false);
+        } catch (_) {
+          container = null;
+        }
+        if (container == null) return const SizedBox.shrink();
+        return Consumer(
+          builder: (BuildContext context, WidgetRef ref, _) {
+            final AdsServiceState adsState = ref.watch(adsServiceProvider);
+            if (!adsState.isPrivacyOptionsRequired) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.x3),
+              child: SurfaceCard(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.tune_rounded,
+                    color: AppColors.brandStart,
+                  ),
+                  title: const Text('Ad privacy & consent preferences'),
+                  subtitle: const Text(
+                    'Review or update your Google UMP consent choices.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => ref
+                      .read(adsServiceProvider.notifier)
+                      .showPrivacyOptionsForm(),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 }
 
 class _PrivacyItem extends StatelessWidget {

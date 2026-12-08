@@ -150,7 +150,7 @@ class GoogleMobileAdsBackend implements AdsBackend {
     final ConsentRequestParameters params = testDeviceIds.isNotEmpty
         ? ConsentRequestParameters(
             consentDebugSettings: ConsentDebugSettings(
-              testDeviceIds: testDeviceIds,
+              testIdentifiers: testDeviceIds,
             ),
           )
         : ConsentRequestParameters();
@@ -215,7 +215,7 @@ class GoogleMobileAdsBackend implements AdsBackend {
     // General/adult personal-finance audience (not directed at children).
     await MobileAds.instance.updateRequestConfiguration(
       RequestConfiguration(
-        tagForChildDirectedTreatment: TagForChildDirectedTreatment.unspecified,
+        ageRestrictedTreatment: AgeRestrictedTreatment.unspecified,
         testDeviceIds: testDeviceIds,
       ),
     );
@@ -225,7 +225,7 @@ class GoogleMobileAdsBackend implements AdsBackend {
   @override
   Future<AdSize?> getAdaptiveBannerSize(int widthDp) {
     if (!isSupportedPlatform || widthDp <= 0) return Future<AdSize?>.value();
-    return AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(widthDp);
+    return AdSize.getLargeAnchoredAdaptiveBannerAdSize(widthDp);
   }
 
   @override
