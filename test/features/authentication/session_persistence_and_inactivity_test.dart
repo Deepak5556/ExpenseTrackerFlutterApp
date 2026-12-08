@@ -22,10 +22,7 @@ import 'package:expense_journal_budget/routing/app_router.dart';
 import 'package:expense_journal_budget/services/google_auth_service.dart';
 
 class _TestGoogleAccount implements GoogleSignInAccount {
-  _TestGoogleAccount({
-    required this.id,
-    required this.email,
-  });
+  _TestGoogleAccount({required this.id, required this.email});
 
   @override
   final String id;
@@ -172,11 +169,7 @@ class _FakeExpenseRepository extends ExpenseRepository {
         ),
       ],
       categories: const <ExpenseCategory>[
-        ExpenseCategory(
-          id: 'food',
-          name: 'Food',
-          type: 'expense',
-        ),
+        ExpenseCategory(id: 'food', name: 'Food', type: 'expense'),
       ],
       settings: const <String, String>{
         'currency': 'INR',
@@ -313,52 +306,49 @@ void main() {
       );
     });
 
-    test(
-      'Scenario 1: First-time login authenticates, saves session metadata, and redirects to /home once sheet selected',
-      () async {
-        final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
-        final authService = _FakeGoogleAuthService(
-          restoredUser: null,
-          interactiveUser: user,
-          authorization: _TestAuthorization(),
-        );
-        final container = await createBootContainer(authService: authService);
+    test('Scenario 1: First-time login authenticates, saves session metadata, and redirects to /home once sheet selected', () async {
+      final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
+      final authService = _FakeGoogleAuthService(
+        restoredUser: null,
+        interactiveUser: user,
+        authorization: _TestAuthorization(),
+      );
+      final container = await createBootContainer(authService: authService);
 
-        expect(container.read(authControllerProvider), isA<AuthSignedOut>());
+      expect(container.read(authControllerProvider), isA<AuthSignedOut>());
 
-        await container.read(authControllerProvider.notifier).signIn();
-        final authState = container.read(authControllerProvider);
-        expect(authState, isA<AuthSignedIn>());
+      await container.read(authControllerProvider.notifier).signIn();
+      final authState = container.read(authControllerProvider);
+      expect(authState, isA<AuthSignedIn>());
 
-        expect(prefs.getString('authenticated_account_id'), 'uid-1');
-        expect(prefs.getString('session_status'), 'active');
-        expect(
-          prefs.getString('login_timestamp'),
-          fakeNow.toUtc().toIso8601String(),
-        );
-        expect(
-          prefs.getString('last_active_timestamp'),
-          fakeNow.toUtc().toIso8601String(),
-        );
+      expect(prefs.getString('authenticated_account_id'), 'uid-1');
+      expect(prefs.getString('session_status'), 'active');
+      expect(
+        prefs.getString('login_timestamp'),
+        fakeNow.toUtc().toIso8601String(),
+      );
+      expect(
+        prefs.getString('last_active_timestamp'),
+        fakeNow.toUtc().toIso8601String(),
+      );
 
-        await cacheManager.saveAccountConnection(
-          AccountSpreadsheetConnection(
-            accountId: 'uid-1',
-            accountEmail: 'user@gmail.com',
-            spreadsheetId: 'sheet-abc',
-            spreadsheetName: 'Expense_Tracker_Data',
-            financialYear: 2026,
-            lastValidatedAt: fakeNow,
-          ),
-        );
-        expect(prefs.getString('selected_spreadsheet_id'), 'sheet-abc');
-        expect(
-          prefs.getString('selected_spreadsheet_name'),
-          'Expense_Tracker_Data',
-        );
-        expect(prefs.getInt('selected_financial_year'), 2026);
-      },
-    );
+      await cacheManager.saveAccountConnection(
+        AccountSpreadsheetConnection(
+          accountId: 'uid-1',
+          accountEmail: 'user@gmail.com',
+          spreadsheetId: 'sheet-abc',
+          spreadsheetName: 'Expense_Tracker_Data',
+          financialYear: 2026,
+          lastValidatedAt: fakeNow,
+        ),
+      );
+      expect(prefs.getString('selected_spreadsheet_id'), 'sheet-abc');
+      expect(
+        prefs.getString('selected_spreadsheet_name'),
+        'Expense_Tracker_Data',
+      );
+      expect(prefs.getInt('selected_financial_year'), 2026);
+    });
 
     testWidgets(
       'Scenarios 2, 3, 4: Reopening after 1 minute, 1 day, or 9 days (9d 23h) restores session directly without login',
@@ -399,7 +389,9 @@ void main() {
           expect(cacheManager.lastActiveTimestamp, fakeNow.toUtc());
           expect(cacheManager.sessionStatus, 'active');
           expect(await resolveInitialRoute(tester, container), '/home');
-          await container.read(expenseDataProvider.notifier).refresh(force: false);
+          await container
+              .read(expenseDataProvider.notifier)
+              .refresh(force: false);
         }
       },
     );
@@ -440,10 +432,7 @@ void main() {
           expect(cacheManager.spreadsheetId, isNull);
           expect(cacheManager.lastActiveTimestamp, isNull);
           expect(cacheManager.loginTimestamp, isNull);
-          expect(
-            cacheManager.getFinancialCache(user.id, 'sheet-abc'),
-            isNull,
-          );
+          expect(cacheManager.getFinancialCache(user.id, 'sheet-abc'), isNull);
           expect(await resolveInitialRoute(tester, container), '/login');
         }
       },
@@ -526,57 +515,54 @@ void main() {
       },
     );
 
-    test(
-      'Scenarios 8 & 9: Process kill / device restart loads cached dashboard immediately and syncs cleanly',
-      () async {
-        final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
-        await seedActiveSession(
-          accountId: user.id,
-          email: user.email,
-          spreadsheetId: 'sheet-abc',
-          spreadsheetName: 'Expense_Tracker_Data',
-          financialYear: 2026,
-          lastActiveUtc: fakeNow,
-        );
+    test('Scenarios 8 & 9: Process kill / device restart loads cached dashboard immediately and syncs cleanly', () async {
+      final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
+      await seedActiveSession(
+        accountId: user.id,
+        email: user.email,
+        spreadsheetId: 'sheet-abc',
+        spreadsheetName: 'Expense_Tracker_Data',
+        financialYear: 2026,
+        lastActiveUtc: fakeNow,
+      );
 
-        // Simulate cold restart with fresh SharedPreferencesCacheManager & container
-        // 3 days later (within 7 days).
-        fakeNow = fakeNow.add(const Duration(days: 3));
-        final freshPrefs = await SharedPreferences.getInstance();
-        final freshCache = SharedPreferencesCacheManager(freshPrefs);
-        final authService = _FakeGoogleAuthService(
-          restoredUser: user,
-          authorization: _TestAuthorization(),
-        );
-        final repo = _FakeExpenseRepository(auth: authService);
+      // Simulate cold restart with fresh SharedPreferencesCacheManager & container
+      // 3 days later (within 7 days).
+      fakeNow = fakeNow.add(const Duration(days: 3));
+      final freshPrefs = await SharedPreferences.getInstance();
+      final freshCache = SharedPreferencesCacheManager(freshPrefs);
+      final authService = _FakeGoogleAuthService(
+        restoredUser: user,
+        authorization: _TestAuthorization(),
+      );
+      final repo = _FakeExpenseRepository(auth: authService);
 
-        final container = ProviderContainer(
-          overrides: [
-            clockProvider.overrideWithValue(() => fakeNow),
-            cacheManagerProvider.overrideWithValue(freshCache),
-            googleAuthServiceProvider.overrideWithValue(authService),
-            expenseRepositoryProvider.overrideWithValue(repo),
-          ],
-        );
-        addTearDown(container.dispose);
+      final container = ProviderContainer(
+        overrides: [
+          clockProvider.overrideWithValue(() => fakeNow),
+          cacheManagerProvider.overrideWithValue(freshCache),
+          googleAuthServiceProvider.overrideWithValue(authService),
+          expenseRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+      addTearDown(container.dispose);
 
-        container.read(authControllerProvider);
-        // Immediately on build(), cached financial data is present before sync finishes.
-        final initialData = container.read(expenseDataProvider);
-        expect(initialData.hasLoadedOnce, isTrue);
-        expect(initialData.isFromCache, isTrue);
-        expect(initialData.transactions.single.title, 'Cached Metro');
+      container.read(authControllerProvider);
+      // Immediately on build(), cached financial data is present before sync finishes.
+      final initialData = container.read(expenseDataProvider);
+      expect(initialData.hasLoadedOnce, isTrue);
+      expect(initialData.isFromCache, isTrue);
+      expect(initialData.transactions.single.title, 'Cached Metro');
 
-        await Future<void>.delayed(Duration.zero);
-        await Future<void>.delayed(Duration.zero);
-        expect(container.read(authControllerProvider), isA<AuthSignedIn>());
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(authControllerProvider), isA<AuthSignedIn>());
 
-        await container.read(expenseDataProvider.notifier).initialize();
-        final syncedData = container.read(expenseDataProvider);
-        expect(syncedData.transactions.single.title, 'Synced Coffee');
-        expect(repo.snapshotLoadCount, 1);
-      },
-    );
+      await container.read(expenseDataProvider.notifier).initialize();
+      final syncedData = container.read(expenseDataProvider);
+      expect(syncedData.transactions.single.title, 'Synced Coffee');
+      expect(repo.snapshotLoadCount, 1);
+    });
 
     testWidgets(
       'Scenario 10: Revoked authorization forces re-authentication cleanly',
@@ -722,39 +708,36 @@ void main() {
       },
     );
 
-    test(
-      'Scenario 14: Manual logout signs out SDK, clears metadata & cache, and preserves remote Drive files',
-      () async {
-        final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
-        await seedActiveSession(
-          accountId: user.id,
-          email: user.email,
-          spreadsheetId: 'sheet-abc',
-          spreadsheetName: 'Expense_Tracker_Data',
-          financialYear: 2026,
-          lastActiveUtc: fakeNow,
-        );
-        final authService = _FakeGoogleAuthService(
-          restoredUser: user,
-          authorization: _TestAuthorization(),
-        );
-        final container = await createBootContainer(authService: authService);
+    test('Scenario 14: Manual logout signs out SDK, clears metadata & cache, and preserves remote Drive files', () async {
+      final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
+      await seedActiveSession(
+        accountId: user.id,
+        email: user.email,
+        spreadsheetId: 'sheet-abc',
+        spreadsheetName: 'Expense_Tracker_Data',
+        financialYear: 2026,
+        lastActiveUtc: fakeNow,
+      );
+      final authService = _FakeGoogleAuthService(
+        restoredUser: user,
+        authorization: _TestAuthorization(),
+      );
+      final container = await createBootContainer(authService: authService);
 
-        expect(container.read(authControllerProvider), isA<AuthSignedIn>());
+      expect(container.read(authControllerProvider), isA<AuthSignedIn>());
 
-        await container.read(authControllerProvider.notifier).signOut();
+      await container.read(authControllerProvider.notifier).signOut();
 
-        expect(container.read(authControllerProvider), isA<AuthSignedOut>());
-        expect(authService.signOutCalls, 1);
-        expect(authService.remoteDataDeleted, isFalse);
-        expect(prefs.getString('authenticated_account_id'), isNull);
-        expect(prefs.getString('selected_spreadsheet_id'), isNull);
-        expect(prefs.getString('last_active_timestamp'), isNull);
-        expect(prefs.getString('login_timestamp'), isNull);
-        expect(prefs.getString('session_status'), 'signed_out');
-        expect(cacheManager.getFinancialCache(user.id, 'sheet-abc'), isNull);
-      },
-    );
+      expect(container.read(authControllerProvider), isA<AuthSignedOut>());
+      expect(authService.signOutCalls, 1);
+      expect(authService.remoteDataDeleted, isFalse);
+      expect(prefs.getString('authenticated_account_id'), isNull);
+      expect(prefs.getString('selected_spreadsheet_id'), isNull);
+      expect(prefs.getString('last_active_timestamp'), isNull);
+      expect(prefs.getString('login_timestamp'), isNull);
+      expect(prefs.getString('session_status'), 'signed_out');
+      expect(cacheManager.getFinancialCache(user.id, 'sheet-abc'), isNull);
+    });
 
     testWidgets(
       'Scenario 15: Internet unavailable during startup within 10 days keeps cached session & dashboard without forcing logout',
@@ -799,52 +782,48 @@ void main() {
       },
     );
 
-    test(
-      'Stored account ID alone does NOT keep user authenticated when online SDK restore returns null',
-      () async {
-        await seedActiveSession(
-          accountId: 'uid-1',
-          email: 'user@gmail.com',
-          spreadsheetId: 'sheet-abc',
-          spreadsheetName: 'Expense_Tracker_Data',
-          financialYear: 2026,
-          lastActiveUtc: fakeNow,
-        );
-        final authService = _FakeGoogleAuthService(
-          restoredUser: null,
-          networkAvailable: true,
-        );
-        final container = await createBootContainer(authService: authService);
+    test('Lightweight restore miss preserves the valid local session until the user chooses to sign in', () async {
+      await seedActiveSession(
+        accountId: 'uid-1',
+        email: 'user@gmail.com',
+        spreadsheetId: 'sheet-abc',
+        spreadsheetName: 'Expense_Tracker_Data',
+        financialYear: 2026,
+        lastActiveUtc: fakeNow,
+      );
+      final authService = _FakeGoogleAuthService(
+        restoredUser: null,
+        networkAvailable: true,
+      );
+      final container = await createBootContainer(authService: authService);
 
-        expect(container.read(authControllerProvider), isA<AuthSignedOut>());
-        expect(prefs.getString('authenticated_account_id'), isNull);
-      },
-    );
+      expect(container.read(authControllerProvider), isA<AuthSignedOut>());
+      expect(prefs.getString('authenticated_account_id'), 'uid-1');
+      expect(cacheManager.sessionStatus, 'active');
+      expect(authService.restoreCalls, 1);
+    });
 
-    test(
-      'Corrupted or missing last_active_timestamp with active session expires safely to login',
-      () async {
-        final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
-        await seedActiveSession(
-          accountId: user.id,
-          email: user.email,
-          spreadsheetId: 'sheet-abc',
-          spreadsheetName: 'Expense_Tracker_Data',
-          financialYear: 2026,
-          lastActiveUtc: fakeNow,
-        );
-        await prefs.setString('last_active_timestamp', 'not-a-valid-date');
+    test('Corrupted or missing last_active_timestamp with active session expires safely to login', () async {
+      final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
+      await seedActiveSession(
+        accountId: user.id,
+        email: user.email,
+        spreadsheetId: 'sheet-abc',
+        spreadsheetName: 'Expense_Tracker_Data',
+        financialYear: 2026,
+        lastActiveUtc: fakeNow,
+      );
+      await prefs.setString('last_active_timestamp', 'not-a-valid-date');
 
-        final authService = _FakeGoogleAuthService(
-          restoredUser: user,
-          authorization: _TestAuthorization(),
-        );
-        final container = await createBootContainer(authService: authService);
+      final authService = _FakeGoogleAuthService(
+        restoredUser: user,
+        authorization: _TestAuthorization(),
+      );
+      final container = await createBootContainer(authService: authService);
 
-        expect(container.read(authControllerProvider), isA<AuthSignedOut>());
-        expect(authService.signOutCalls, 1);
-        expect(prefs.getString('authenticated_account_id'), isNull);
-      },
-    );
+      expect(container.read(authControllerProvider), isA<AuthSignedOut>());
+      expect(authService.signOutCalls, 1);
+      expect(prefs.getString('authenticated_account_id'), isNull);
+    });
   });
 }

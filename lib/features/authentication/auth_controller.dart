@@ -88,14 +88,13 @@ class AuthController extends Notifier<AuthState> {
         );
         if (restoredOffline) return;
 
-        // If a previous session existed and we are online yet SDK has no account,
-        // the account/grant was revoked outside the app.
-        if (hasActiveRecord) {
-          await _cacheManager.clearSessionOnLogout(
-            clearAccountCache: true,
-            status: 'revoked',
-          );
-        }
+        // A null v7 lightweight-authentication result is not evidence that the
+        // account or grant was revoked. Android may return null when Credential
+        // Manager has no immediately available credential. Keep the local
+        // session metadata so the 10-day inactivity policy remains authoritative
+        // and the user, not app startup, decides whether to authenticate again.
+        // A confirmed revoked grant is handled below when a restored account's
+        // scope authorization returns null/403.
         state = AuthSignedOut(onboarding: _onboarding);
         return;
       }
@@ -181,7 +180,10 @@ class AuthController extends Notifier<AuthState> {
     }
     final String? accountId = _cacheManager.authenticatedAccountId;
     final String? email = _cacheManager.connectedAccountEmail;
-    if (accountId == null || accountId.isEmpty || email == null || email.isEmpty) {
+    if (accountId == null ||
+        accountId.isEmpty ||
+        email == null ||
+        email.isEmpty) {
       return false;
     }
     final accountConn =
@@ -192,7 +194,8 @@ class AuthController extends Notifier<AuthState> {
     if (savedSheetId == null || savedSheetId.isEmpty) {
       return false;
     }
-    final bool offline = knownOffline || !(await _service.hasNetworkConnectivity());
+    final bool offline =
+        knownOffline || !(await _service.hasNetworkConnectivity());
     if (!offline) return false;
 
     final CachedGoogleAccount cachedUser = CachedGoogleAccount(

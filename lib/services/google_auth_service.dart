@@ -60,6 +60,8 @@ class GoogleAuthService {
 
   final GoogleSignIn _signIn;
   static Future<void>? _initialization;
+  static Future<GoogleSignInAccount?>? _lightweightRestore;
+  static bool _lightweightRestoreCompleted = false;
   static GoogleSignInAccount? _account;
   static StreamSubscription<GoogleSignInAuthenticationEvent>? _events;
 
@@ -70,6 +72,8 @@ class GoogleAuthService {
   @visibleForTesting
   static void resetForTesting() {
     _initialization = null;
+    _lightweightRestore = null;
+    _lightweightRestoreCompleted = false;
     _account = null;
     unawaited(_events?.cancel());
     _events = null;
@@ -111,6 +115,28 @@ class GoogleAuthService {
 
   Future<GoogleSignInAccount?> restore() async {
     await initialize();
+    final GoogleSignInAccount? current = _account;
+    if (current != null && current is! CachedGoogleAccount) return current;
+    // google_sign_in 7's lightweight flow may display Credential Manager UI on
+    // Android. It must therefore run once per process and be shared by every
+    // startup consumer, rather than being requested by routing and data sync.
+    if (_lightweightRestoreCompleted) return null;
+
+    final Future<GoogleSignInAccount?> attempt = _lightweightRestore ??=
+        _restoreOnce();
+    try {
+      final GoogleSignInAccount? restored = await attempt;
+      _lightweightRestoreCompleted = true;
+      return restored;
+    } catch (_) {
+      // A transient network failure should be eligible for one later retry,
+      // but a completed null result must not keep reopening account UI.
+      _lightweightRestore = null;
+      rethrow;
+    }
+  }
+
+  Future<GoogleSignInAccount?> _restoreOnce() async {
     try {
       final Future<GoogleSignInAccount?>? attempt = _signIn
           .attemptLightweightAuthentication();

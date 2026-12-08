@@ -22,14 +22,7 @@ import 'spreadsheet_connection_provider.dart';
 
 export '../authentication/auth_controller.dart' show googleAuthServiceProvider;
 
-enum SyncStatus {
-  idle,
-  loadingCache,
-  syncing,
-  synced,
-  offline,
-  error,
-}
+enum SyncStatus { idle, loadingCache, syncing, synced, offline, error }
 
 final Provider<ExpenseRepository> expenseRepositoryProvider =
     Provider<ExpenseRepository>(
@@ -159,7 +152,8 @@ class ExpenseDataState {
   }
 
   String get currency {
-    final String code = (settings['currency'] ?? cachedCurrency ?? 'INR').trim();
+    final String code = (settings['currency'] ?? cachedCurrency ?? 'INR')
+        .trim();
     return code.isEmpty ? 'INR' : code.toUpperCase();
   }
 
@@ -208,9 +202,7 @@ class ExpenseDataState {
     isAppCreatedSpreadsheet: clearSpreadsheetId
         ? false
         : isAppCreatedSpreadsheet ?? this.isAppCreatedSpreadsheet,
-    schemaVersion: clearSpreadsheetId
-        ? 1
-        : schemaVersion ?? this.schemaVersion,
+    schemaVersion: clearSpreadsheetId ? 1 : schemaVersion ?? this.schemaVersion,
     accountId: clearAccount ? null : accountId ?? this.accountId,
     accountName: clearAccount ? null : accountName ?? this.accountName,
     accountEmail: clearAccount ? null : accountEmail ?? this.accountEmail,
@@ -268,7 +260,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         settings: cachedSnapshot.settings,
         budgets: cachedSnapshot.budgets,
         cachedCurrency:
-            cachedSnapshot.settings['currency'] ?? _cacheManager.selectedCurrency,
+            cachedSnapshot.settings['currency'] ??
+            _cacheManager.selectedCurrency,
         lastSyncTime: cachedSnapshot.cachedAt,
         hasLoadedOnce: true,
         isFromCache: true,
@@ -304,8 +297,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
 
   Future<void> initialize() async {
     final String accountKey = _resolveAccountKey();
-    final AccountSpreadsheetConnection? scopedConn =
-        _cacheManager.getAccountConnection(accountKey);
+    final AccountSpreadsheetConnection? scopedConn = _cacheManager
+        .getAccountConnection(accountKey);
     final String? latestId =
         scopedConn?.spreadsheetId ??
         await _repository.loadConnectionId() ??
@@ -349,8 +342,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         spreadsheetName:
             scopedConn?.spreadsheetName ?? _cacheManager.spreadsheetName,
         accountId: state.accountId ?? _cacheManager.connectedAccountId,
-        accountEmail:
-            state.accountEmail ?? _cacheManager.connectedAccountEmail,
+        accountEmail: state.accountEmail ?? _cacheManager.connectedAccountEmail,
         transactions: cachedSnapshot?.transactions,
         categories: cachedSnapshot?.categories,
         settings: cachedSnapshot?.settings,
@@ -395,9 +387,11 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     try {
       final authService = ref.read(googleAuthServiceProvider);
       await authService.initialize();
-      var account =
+      // AuthController owns the single startup restore attempt. This data
+      // controller runs only after routing reaches an authenticated screen;
+      // asking Google Sign-In to restore again can reopen Credential Manager.
+      final account =
           _repository.account ?? ref.read(authControllerProvider).account;
-      account ??= await authService.restore();
       if (account != null) {
         await _cacheManager.setConnectedAccountId(account.id);
         await _cacheManager.setConnectedAccountEmail(account.email);
@@ -443,10 +437,10 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     _initializationStarted = true;
 
     final String accountKey = _resolveAccountKey();
-    final AccountSpreadsheetConnection? conn =
-        _cacheManager.getAccountConnection(accountKey);
-    final CachedFinancialSnapshot? cachedSnapshot =
-        _cacheManager.getFinancialCache(accountKey, spreadsheetId);
+    final AccountSpreadsheetConnection? conn = _cacheManager
+        .getAccountConnection(accountKey);
+    final CachedFinancialSnapshot? cachedSnapshot = _cacheManager
+        .getFinancialCache(accountKey, spreadsheetId);
 
     state = state.copyWith(
       spreadsheetId: spreadsheetId,
@@ -523,10 +517,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         id,
       );
       if (cached != null && !cached.isDashboardStale()) {
-        state = state.copyWith(
-          syncStatus: SyncStatus.synced,
-          loading: false,
-        );
+        state = state.copyWith(syncStatus: SyncStatus.synced, loading: false);
         return;
       }
     }
@@ -633,8 +624,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       ),
     );
 
-    final AccountSpreadsheetConnection? existingConn =
-        _cacheManager.getAccountConnection(accountKey);
+    final AccountSpreadsheetConnection? existingConn = _cacheManager
+        .getAccountConnection(accountKey);
     if (existingConn != null && existingConn.spreadsheetId == id) {
       await _cacheManager.saveAccountConnection(
         existingConn.copyWith(lastSyncedAt: stamp.toUtc()),
@@ -644,7 +635,10 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
 
   /// Synchronizes an externally saved transaction (e.g. from TransactionsController)
   /// immediately into state + local cache, then refreshes in background.
-  void syncExternalTransaction(v4.TransactionModel item, {bool isEdit = false}) {
+  void syncExternalTransaction(
+    v4.TransactionModel item, {
+    bool isEdit = false,
+  }) {
     final exp.ExpenseTransaction mapped = _toExpenseTransaction(item);
     final List<exp.ExpenseTransaction> updated = isEdit
         ? <exp.ExpenseTransaction>[
@@ -693,7 +687,9 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     unawaited(_persistFinancialCache());
   }
 
-  static exp.ExpenseTransaction _toExpenseTransaction(v4.TransactionModel item) {
+  static exp.ExpenseTransaction _toExpenseTransaction(
+    v4.TransactionModel item,
+  ) {
     final List<String> d = item.date.split('-');
     final List<String> t = item.time.split(':');
     final DateTime dt = DateTime(
@@ -1007,7 +1003,9 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     String? setupMonth,
   }) async {
     final Map<String, Object?> updates = <String, Object?>{};
-    final Map<String, String> nextSettings = <String, String>{...state.settings};
+    final Map<String, String> nextSettings = <String, String>{
+      ...state.settings,
+    };
     if (salaryMinor != null) {
       updates['salaryMinor'] = salaryMinor;
       updates['monthlySalary'] = salaryMinor ~/ 100;
@@ -1075,8 +1073,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     final String? previousId = state.spreadsheetId;
     final ExpenseDataState previousState = state;
     final String accountKey = _resolveAccountKey();
-    final AccountSpreadsheetConnection? previousConn =
-        _cacheManager.getAccountConnection(accountKey);
+    final AccountSpreadsheetConnection? previousConn = _cacheManager
+        .getAccountConnection(accountKey);
     final connRepo = ref.read(spreadsheetConnectionRepositoryProvider);
 
     state = state.copyWith(saving: true, clearError: true);
@@ -1142,10 +1140,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       } else {
         await _cacheManager.clearSpreadsheetConnectionOnly();
       }
-      state = previousState.copyWith(
-        saving: false,
-        error: _message(error),
-      );
+      state = previousState.copyWith(saving: false, error: _message(error));
       rethrow;
     }
   }
@@ -1179,7 +1174,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     state = state.copyWith(loading: true, clearError: true);
     try {
       final String accountKey = _resolveAccountKey();
-      final String? email = state.accountEmail ?? _cacheManager.connectedAccountEmail;
+      final String? email =
+          state.accountEmail ?? _cacheManager.connectedAccountEmail;
       await _repository.disconnect();
       await _cacheManager.clearAccountData(accountKey);
       if (email != null && email.isNotEmpty) {
