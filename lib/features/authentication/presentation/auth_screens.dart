@@ -9,6 +9,7 @@ import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/utils/window_size_class.dart';
+import '../../data/expense_data_provider.dart';
 import '../auth_controller.dart';
 import '../auth_state.dart';
 
@@ -64,7 +65,7 @@ class _SplashScreenState extends State<SplashScreen>
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'Expense Journal & Budget',
+                    'kanakupillai',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: context.responsiveValue(
@@ -418,7 +419,7 @@ class LoginScreen extends ConsumerWidget {
                               const WalletMark(size: 60),
                               const SizedBox(height: 16),
                               Text(
-                                'Expense Journal & Budget',
+                                'kanakupillai',
                                 textAlign: TextAlign.center,
                                 style: Theme.of(context)
                                     .textTheme
@@ -496,7 +497,7 @@ class LoginScreen extends ConsumerWidget {
                                   const WalletMark(size: 70),
                                   const SizedBox(height: 20),
                                   Text(
-                                    'Expense Journal & Budget',
+                                    'kanakupillai',
                                     textAlign: TextAlign.center,
                                     style: Theme.of(context)
                                         .textTheme
@@ -774,53 +775,206 @@ class ConnectedScreen extends ConsumerWidget {
   }
 }
 
-class ReconnectScreen extends ConsumerWidget {
-  const ReconnectScreen({super.key});
+enum ReconnectReason {
+  revokedPermission,
+  trashedOrDeletedFile,
+  differentAccount;
+
+  static ReconnectReason? fromQuery(String? raw) => switch (raw) {
+    'revoked' => ReconnectReason.revokedPermission,
+    'missing' || 'trashed' => ReconnectReason.trashedOrDeletedFile,
+    'account' || 'different_account' => ReconnectReason.differentAccount,
+    _ => null,
+  };
+}
+
+class ReconnectScreen extends ConsumerStatefulWidget {
+  const ReconnectScreen({this.initialReason, super.key});
+
+  final ReconnectReason? initialReason;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ReconnectScreen> createState() => _ReconnectScreenState();
+}
+
+class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
+  late ReconnectReason _reason;
+
+  @override
+  void initState() {
+    super.initState();
+    _reason = widget.initialReason ?? ReconnectReason.revokedPermission;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final AuthState state = ref.watch(authControllerProvider);
-    final String message = state is AuthReconnectRequired
-        ? state.failure.message
-        : 'Reconnect Google Drive to continue.';
+    final data = ref.watch(expenseDataProvider);
+
+    final (
+      IconData heroIcon,
+      String headline,
+      String detail,
+      String primaryLabel,
+    ) = switch (_reason) {
+      ReconnectReason.revokedPermission => (
+        Icons.lock_reset_rounded,
+        'Restore Google Drive access',
+        state is AuthReconnectRequired
+            ? state.failure.message
+            : 'Google Drive permission (drive.file) was revoked or expired. Re-authorize Drive access to resume syncing without losing your workbook.',
+        'Re-authorize Google Drive',
+      ),
+      ReconnectReason.trashedOrDeletedFile => (
+        Icons.delete_sweep_outlined,
+        'Workbook missing or in Trash',
+        'Your linked spreadsheet (${data.spreadsheetName ?? 'Expense_Tracker_Data'}) could not be accessed because it was deleted, trashed in Google Drive, or unshared. Your Google account stays signed in.',
+        'Choose or create another spreadsheet',
+      ),
+      ReconnectReason.differentAccount => (
+        Icons.switch_account_outlined,
+        'Switch Google account',
+        'Currently signed in as ${state.account?.email ?? data.accountEmail ?? 'Google account'}. Switch accounts if your spreadsheet belongs to another Google Drive.',
+        'Switch Google account',
+      ),
+    };
+
     return Scaffold(
+      backgroundColor: AppColors.pageBackground,
+      appBar: AppBar(title: const Text('Guided Reconnect')),
       body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  const Icon(
-                    Icons.sync_problem_rounded,
-                    size: 54,
-                    color: AppColors.brandStart,
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    'Reconnect Google Drive',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(message, textAlign: TextAlign.center),
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: state.isBusy
-                        ? null
-                        : () => ref
-                              .read(authControllerProvider.notifier)
-                              .reconnect(),
-                    child: state.isBusy
-                        ? const CircularProgressIndicator()
-                        : const Text('Reconnect'),
-                  ),
-                  TextButton(
-                    onPressed: () =>
-                        ref.read(authControllerProvider.notifier).signOut(),
-                    child: const Text('Sign out'),
-                  ),
-                ],
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: SurfaceCard(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Center(
+                      child: Container(
+                        width: 60,
+                        height: 60,
+                        decoration: const BoxDecoration(
+                          color: AppColors.orangePillSurface,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          heroIcon,
+                          size: 30,
+                          color: AppColors.brandStart,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      headline,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      detail,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        ChoiceChip(
+                          key: const Key('reconnect-tab-revoked'),
+                          label: const Text('Permission revoked'),
+                          selected:
+                              _reason == ReconnectReason.revokedPermission,
+                          onSelected: (_) => setState(
+                            () => _reason = ReconnectReason.revokedPermission,
+                          ),
+                        ),
+                        ChoiceChip(
+                          key: const Key('reconnect-tab-missing'),
+                          label: const Text('Missing / trashed'),
+                          selected:
+                              _reason == ReconnectReason.trashedOrDeletedFile,
+                          onSelected: (_) => setState(
+                            () =>
+                                _reason = ReconnectReason.trashedOrDeletedFile,
+                          ),
+                        ),
+                        ChoiceChip(
+                          key: const Key('reconnect-tab-account'),
+                          label: const Text('Different account'),
+                          selected:
+                              _reason == ReconnectReason.differentAccount,
+                          onSelected: (_) => setState(
+                            () => _reason = ReconnectReason.differentAccount,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      key: const Key('reconnect-primary-btn'),
+                      onPressed: state.isBusy
+                          ? null
+                          : () async {
+                              switch (_reason) {
+                                case ReconnectReason.revokedPermission:
+                                  await ref
+                                      .read(authControllerProvider.notifier)
+                                      .reconnect();
+                                  if (context.mounted &&
+                                      ref.read(authControllerProvider)
+                                          is AuthSignedIn) {
+                                    context.go('/home');
+                                  }
+                                case ReconnectReason.trashedOrDeletedFile:
+                                  if (context.mounted) {
+                                    context.go('/select-spreadsheet');
+                                  }
+                                case ReconnectReason.differentAccount:
+                                  await ref
+                                      .read(authControllerProvider.notifier)
+                                      .signOut();
+                                  if (context.mounted) {
+                                    context.go('/login');
+                                  }
+                              }
+                            },
+                      child: state.isBusy
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(primaryLabel),
+                    ),
+                    if (_reason == ReconnectReason.trashedOrDeletedFile) ...<Widget>[
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        key: const Key('reconnect-paste-url-btn'),
+                        onPressed: () => context.go('/connect-spreadsheet'),
+                        child: const Text('Connect existing spreadsheet URL'),
+                      ),
+                    ],
+                    if (_reason == ReconnectReason.revokedPermission) ...<Widget>[
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () =>
+                            ref.read(authControllerProvider.notifier).signOut(),
+                        child: const Text('Sign out'),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),

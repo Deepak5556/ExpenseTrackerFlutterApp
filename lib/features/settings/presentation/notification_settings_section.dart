@@ -82,8 +82,8 @@ class _FirstTimeNotificationPermissionDialogState
         children: <Widget>[
           Text(
             permanentlyDenied
-                ? 'Notification permission is currently turned off in Android Settings. Open Settings and allow notifications for Expense Tracker to receive breakfast, lunch, and dinner reminders.'
-                : 'Enable notifications so Expense Tracker can remind you to record your breakfast, lunch, and dinner expenses every day with a fresh message.',
+                ? 'Notification permission is currently turned off in Android Settings. Open Settings and allow notifications for kanakupillai to receive breakfast, lunch, and dinner reminders.'
+                : 'Enable notifications so kanakupillai can remind you to record your breakfast, lunch, and dinner expenses every day with a fresh message.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: AppColors.textSecondary,
               height: 1.45,
@@ -337,14 +337,14 @@ class _PermissionStatusCard extends StatelessWidget {
         AppColors.income,
         Icons.verified_outlined,
         'Permission granted',
-        'Android notifications are allowed for Expense Tracker.',
+        'Android notifications are allowed for kanakupillai.',
       ),
       NotificationPermissionState.permanentlyDenied => (
         AppColors.orangePillSurface,
         AppColors.brandStart,
         Icons.notifications_off_outlined,
         'Permission permanently denied',
-        'Enable notifications in Android Settings > Apps > Expense Tracker > Notifications.',
+        'Enable notifications in Android Settings > Apps > kanakupillai > Notifications.',
       ),
       NotificationPermissionState.denied => (
         AppColors.amberPillSurface,

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/errors/app_failure.dart';
 import '../core/storage/cache_manager.dart';
 import '../core/utils/google_retry.dart';
+import '../core/utils/spreadsheet_url_parser.dart';
 import '../services/google_auth_service.dart';
 import '../services/google_drive_service.dart';
 import '../services/google_sheets_service.dart';
@@ -16,6 +17,8 @@ enum SpreadsheetConnectionStatus {
   validating,
   ready,
   needsRepair,
+  xlsxNotSupported,
+  readOnlyNoEdit,
   missing,
   noPermission,
   failed,
@@ -26,6 +29,10 @@ class SpreadsheetConnectionSnapshot {
     this.status, {
     this.id,
     this.name,
+    this.owner,
+    this.isAppCreated = false,
+    this.isTrashed = false,
+    this.inspection,
     this.warning,
     this.failure,
     this.setupCompleted = false,
@@ -33,6 +40,10 @@ class SpreadsheetConnectionSnapshot {
   final SpreadsheetConnectionStatus status;
   final String? id;
   final String? name;
+  final String? owner;
+  final bool isAppCreated;
+  final bool isTrashed;
+  final WorkbookInspectionResult? inspection;
   final String? warning;
   final AppFailure? failure;
   final bool setupCompleted;
@@ -107,17 +118,23 @@ class SpreadsheetConnectionRepository {
       final resolvedName = name ?? metadata.name ?? 'Expense_Tracker_Data';
       final resolvedParentId =
           parentFolderId ?? metadata.parents?.firstOrNull ?? '';
+      final String owner = resolveOwnerLabel(metadata);
+      final bool appCreated = GoogleDriveService.isAppCreatedSpreadsheet(metadata);
       await _save(
         id,
         prefs,
         name: resolvedName,
         parentFolderId: resolvedParentId,
+        ownerName: owner,
+        isAppCreated: appCreated,
         financialYear: year ?? DateTime.now().year,
       );
       return SpreadsheetConnectionSnapshot(
         SpreadsheetConnectionStatus.ready,
         id: id,
         name: resolvedName,
+        owner: owner,
+        isAppCreated: appCreated,
         setupCompleted: complete,
       );
     } catch (error) {
@@ -161,6 +178,8 @@ class SpreadsheetConnectionRepository {
         prefs,
         name: name,
         parentFolderId: folderId,
+        ownerName: auth.account?.displayName ?? auth.account?.email ?? '',
+        isAppCreated: true,
         financialYear: year ?? DateTime.now().year,
       );
       final user = auth.account;
@@ -174,6 +193,8 @@ class SpreadsheetConnectionRepository {
         SpreadsheetConnectionStatus.ready,
         id: id,
         name: name,
+        owner: user?.displayName ?? user?.email ?? '',
+        isAppCreated: true,
         setupCompleted: false,
       );
     } catch (error) {
@@ -233,18 +254,26 @@ class SpreadsheetConnectionRepository {
             scopedConn?.spreadsheetName ??
             prefs.getString(_nameKey) ??
             '';
+        final String owner = resolveOwnerLabel(metadata);
+        final bool appCreated = GoogleDriveService.isAppCreatedSpreadsheet(
+          metadata,
+        );
         await _save(
           savedId,
           prefs,
           name: resolvedName,
           parentFolderId:
               metadata.parents?.firstOrNull ?? scopedConn?.parentFolderId ?? '',
+          ownerName: owner,
+          isAppCreated: appCreated,
           financialYear: scopedConn?.financialYear ?? DateTime.now().year,
         );
         return SpreadsheetConnectionSnapshot(
           SpreadsheetConnectionStatus.ready,
           id: savedId,
           name: resolvedName,
+          owner: owner,
+          isAppCreated: appCreated,
           setupCompleted: complete,
         );
       } finally {
@@ -463,6 +492,8 @@ class SpreadsheetConnectionRepository {
     SharedPreferences prefs, {
     String? name,
     String parentFolderId = '',
+    String ownerName = '',
+    bool? isAppCreated,
     int? financialYear,
   }) async {
     final DateTime nowUtc = DateTime.now().toUtc();
@@ -493,6 +524,10 @@ class SpreadsheetConnectionRepository {
           parentFolderId: parentFolderId.isNotEmpty
               ? parentFolderId
               : (existing?.parentFolderId ?? ''),
+          ownerName: ownerName.isNotEmpty
+              ? ownerName
+              : (existing?.ownerName ?? ''),
+          isAppCreated: isAppCreated ?? existing?.isAppCreated ?? false,
           financialYear:
               financialYear ?? existing?.financialYear ?? DateTime.now().year,
           connectionStatus: 'connected',
@@ -501,6 +536,228 @@ class SpreadsheetConnectionRepository {
           lastSyncedAt: existing?.lastSyncedAt,
         ),
       );
+    }
+  }
+
+  static bool isXlsxFile(drive.File metadata) {
+    final String mime = (metadata.mimeType ?? '').toLowerCase();
+    final String name = (metadata.name ?? '').toLowerCase();
+    return mime ==
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+        mime == 'application/vnd.ms-excel' ||
+        ((name.endsWith('.xlsx') || name.endsWith('.xls')) &&
+            mime != spreadsheetMimeType);
+  }
+
+  static String resolveOwnerLabel(drive.File metadata) {
+    final owner = metadata.owners?.firstOrNull;
+    final String? display = owner?.displayName?.trim();
+    final String? email = owner?.emailAddress?.trim();
+    if (display != null && display.isNotEmpty) return display;
+    if (email != null && email.isNotEmpty) return email;
+    return '';
+  }
+
+  /// Phase 10 non-destructive inspection flow for connecting an existing workbook
+  /// via pasted URL or ID under Google's `drive.file` scope.
+  Future<SpreadsheetConnectionSnapshot> inspectExistingSpreadsheetInput(
+    String rawInput,
+  ) async {
+    final String? id = SpreadsheetUrlParser.extractId(rawInput);
+    if (id == null) {
+      return const SpreadsheetConnectionSnapshot(
+        SpreadsheetConnectionStatus.failed,
+        warning: 'Enter a valid Google Sheets URL or spreadsheet ID.',
+      );
+    }
+
+    final client = await auth.authorizedClient();
+    try {
+      final drive.File metadata = await _drive.getFileMetadata(client, id);
+      final String name = metadata.name ?? 'Google Spreadsheet';
+      final String owner = resolveOwnerLabel(metadata);
+      final bool appCreated = GoogleDriveService.isAppCreatedSpreadsheet(metadata);
+
+      if (metadata.trashed == true) {
+        return SpreadsheetConnectionSnapshot(
+          SpreadsheetConnectionStatus.missing,
+          id: id,
+          name: name,
+          owner: owner,
+          isAppCreated: appCreated,
+          isTrashed: true,
+          warning:
+              'This spreadsheet is in your Google Drive Trash. Restore it in Drive or select another workbook.',
+        );
+      }
+
+      if (isXlsxFile(metadata)) {
+        return SpreadsheetConnectionSnapshot(
+          SpreadsheetConnectionStatus.xlsxNotSupported,
+          id: id,
+          name: name,
+          owner: owner,
+          isAppCreated: appCreated,
+          warning:
+              'Excel (.xlsx/.xls) files cannot be edited via the Google Sheets API. Open the file in Google Drive -> File -> Save as Google Sheets, then paste the new Google Sheet link.',
+        );
+      }
+
+      if (metadata.mimeType != null &&
+          metadata.mimeType!.isNotEmpty &&
+          metadata.mimeType != spreadsheetMimeType) {
+        return SpreadsheetConnectionSnapshot(
+          SpreadsheetConnectionStatus.failed,
+          id: id,
+          name: name,
+          warning:
+              'The selected Drive file is not a Google Sheet (${metadata.mimeType}).',
+        );
+      }
+
+      if (metadata.capabilities?.canEdit == false) {
+        return SpreadsheetConnectionSnapshot(
+          SpreadsheetConnectionStatus.readOnlyNoEdit,
+          id: id,
+          name: name,
+          owner: owner,
+          isAppCreated: appCreated,
+          warning:
+              'You only have view access to “$name”. Editor access is required to record expenses and sync settings.',
+        );
+      }
+
+      final WorkbookInspectionResult inspection = await _sheets.inspectWorkbook(
+        client,
+        id,
+      );
+      if (inspection.headerConflicts.isNotEmpty) {
+        return SpreadsheetConnectionSnapshot(
+          SpreadsheetConnectionStatus.failed,
+          id: id,
+          name: name,
+          owner: owner,
+          isAppCreated: appCreated,
+          inspection: inspection,
+          warning:
+              'Incompatible column headers in ${inspection.headerConflicts.join(', ')}. Existing worksheets were not modified.',
+        );
+      }
+
+      if (inspection.canRepair) {
+        return SpreadsheetConnectionSnapshot(
+          SpreadsheetConnectionStatus.needsRepair,
+          id: id,
+          name: name,
+          owner: owner,
+          isAppCreated: appCreated,
+          inspection: inspection,
+          warning:
+              'This workbook is missing required tabs or headers. Confirm below to add only what is missing without touching other tabs.',
+        );
+      }
+
+      return SpreadsheetConnectionSnapshot(
+        SpreadsheetConnectionStatus.ready,
+        id: id,
+        name: name,
+        owner: owner,
+        isAppCreated: appCreated,
+        inspection: inspection,
+        setupCompleted: inspection.setupCompleted,
+      );
+    } catch (error) {
+      final failure = mapGoogleFailure(error);
+      if (failure.kind == AppFailureKind.missing) {
+        return const SpreadsheetConnectionSnapshot(
+          SpreadsheetConnectionStatus.missing,
+          warning:
+              'Spreadsheet not found or inaccessible under drive.file. Under Google’s drive.file permission, pasted links only open workbooks created by or already shared with this app.',
+        );
+      }
+      if (failure.kind == AppFailureKind.permission) {
+        return SpreadsheetConnectionSnapshot(
+          SpreadsheetConnectionStatus.noPermission,
+          failure: failure,
+          warning: failure.message,
+        );
+      }
+      return SpreadsheetConnectionSnapshot(
+        SpreadsheetConnectionStatus.failed,
+        failure: failure,
+        warning: failure.message,
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> repairWorkbookWithConsent(
+    String id,
+    WorkbookInspectionResult inspection,
+  ) async {
+    final client = await auth.authorizedClient();
+    try {
+      await _sheets.repairWorkbookWithConsent(client, id, inspection);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> persistActiveConnection({
+    required String id,
+    required String name,
+    String parentFolderId = '',
+    String ownerName = '',
+    bool isAppCreated = false,
+    int? year,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await _save(
+      id,
+      prefs,
+      name: name,
+      parentFolderId: parentFolderId,
+      ownerName: ownerName,
+      isAppCreated: isAppCreated,
+      financialYear: year,
+    );
+  }
+
+  /// Deletes or moves to Drive Trash ONLY a spreadsheet created by this app
+  /// (verified via `appProperties`). User-owned external files are blocked.
+  Future<void> deleteAppCreatedSpreadsheet({
+    required String id,
+    bool permanent = false,
+  }) async {
+    final client = await auth.authorizedClient();
+    try {
+      final drive.File metadata = await _drive.getFileMetadata(client, id);
+      if (!GoogleDriveService.isAppCreatedSpreadsheet(metadata)) {
+        throw StateError(
+          'Only spreadsheets created by this app can be deleted here. User-owned files are protected.',
+        );
+      }
+      if (permanent) {
+        await _drive.deleteFilePermanently(client, id);
+      } else {
+        await _drive.trashFile(client, id);
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_idKey);
+      await prefs.remove(_nameKey);
+      final user = auth.account;
+      final String? accountKey = user?.id ?? user?.email;
+      if (_cache != null) {
+        if (accountKey != null && accountKey.isNotEmpty) {
+          await _cache.clearFinancialCache(accountKey, id);
+          await _cache.removeAccountConnection(accountKey);
+        }
+        await _cache.clearSpreadsheetConnectionOnly();
+      }
+    } finally {
+      client.close();
     }
   }
 

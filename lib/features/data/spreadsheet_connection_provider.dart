@@ -3,6 +3,7 @@ import 'package:googleapis/drive/v3.dart' as drive;
 
 import '../../core/storage/cache_manager.dart';
 import '../../repositories/spreadsheet_connection_repository.dart';
+import '../../services/google_sheets_service.dart';
 import '../authentication/auth_controller.dart';
 
 final Provider<SpreadsheetConnectionRepository>
@@ -121,7 +122,59 @@ class SpreadsheetConnectionController
       SpreadsheetConnectionStatus.ready,
       id: state.id,
       name: state.name,
+      owner: state.owner,
+      isAppCreated: state.isAppCreated,
       setupCompleted: true,
+    );
+  }
+
+  Future<SpreadsheetConnectionSnapshot> inspectExistingSpreadsheet(
+    String rawInput,
+  ) async {
+    state = const SpreadsheetConnectionSnapshot(
+      SpreadsheetConnectionStatus.validating,
+    );
+    final SpreadsheetConnectionSnapshot result =
+        await _repository.inspectExistingSpreadsheetInput(rawInput);
+    state = result;
+    return result;
+  }
+
+  Future<SpreadsheetConnectionSnapshot> repairAndCompleteExisting(
+    SpreadsheetConnectionSnapshot inspectionSnapshot,
+  ) async {
+    final String? id = inspectionSnapshot.id;
+    final WorkbookInspectionResult? inspection = inspectionSnapshot.inspection;
+    if (id == null || inspection == null) {
+      throw StateError('Missing spreadsheet inspection details.');
+    }
+    state = SpreadsheetConnectionSnapshot(
+      SpreadsheetConnectionStatus.validating,
+      id: id,
+      name: inspectionSnapshot.name,
+      owner: inspectionSnapshot.owner,
+      isAppCreated: inspectionSnapshot.isAppCreated,
+    );
+    await _repository.repairWorkbookWithConsent(id, inspection);
+    final SpreadsheetConnectionSnapshot ready = SpreadsheetConnectionSnapshot(
+      SpreadsheetConnectionStatus.ready,
+      id: id,
+      name: inspectionSnapshot.name,
+      owner: inspectionSnapshot.owner,
+      isAppCreated: inspectionSnapshot.isAppCreated,
+      setupCompleted: inspection.setupCompleted,
+    );
+    state = ready;
+    return ready;
+  }
+
+  Future<void> deleteConnectedAppSpreadsheet({
+    required String id,
+    bool permanent = false,
+  }) async {
+    await _repository.deleteAppCreatedSpreadsheet(id: id, permanent: permanent);
+    state = const SpreadsheetConnectionSnapshot(
+      SpreadsheetConnectionStatus.noSpreadsheet,
     );
   }
 }

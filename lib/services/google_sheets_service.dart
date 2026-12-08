@@ -373,6 +373,7 @@ class GoogleSheetsService {
     await drive.DriveApi(client).files.update(
       drive.File(
         appProperties: <String, String>{
+          'app': 'expense_journal_budget',
           'ejbSchema': '1',
           'ejbProduct': 'expense-journal-budget',
         },
@@ -522,6 +523,206 @@ class GoogleSheetsService {
           data: initialRanges,
         ),
         spreadsheetId,
+      );
+    }
+  }
+
+  /// Non-destructive Phase 4 inspection of an existing spreadsheet.
+  /// Never writes or alters any worksheet or header row.
+  Future<WorkbookInspectionResult> inspectWorkbook(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+  ) async {
+    final sheets.SheetsApi api = sheets.SheetsApi(client);
+    final sheets.Spreadsheet spreadsheet = await retryGoogleRequest(
+      () => api.spreadsheets.get(
+        spreadsheetId,
+        $fields: 'spreadsheetId,sheets(properties(title))',
+      ),
+    );
+    final Set<String> titles = (spreadsheet.sheets ?? <sheets.Sheet>[])
+        .map((sheets.Sheet s) => s.properties?.title ?? '')
+        .where((String t) => t.isNotEmpty)
+        .toSet();
+
+    const Map<String, List<String>> expectedMap = <String, List<String>>{
+      'Transactions': transactionHeaders,
+      'Categories': categoryHeaders,
+      'Settings': settingsHeaders,
+      'Budgets': budgetHeaders,
+    };
+
+    final List<String> missingWorksheets = <String>[];
+    final List<String> missingHeaders = <String>[];
+    final List<String> headerConflicts = <String>[];
+    final List<String> presentTabs = <String>[];
+
+    for (final String tab in expectedMap.keys) {
+      if (!titles.contains(tab)) {
+        missingWorksheets.add(tab);
+      } else {
+        presentTabs.add(tab);
+      }
+    }
+
+    final List<String> existingOtherTabs = titles
+        .where((String t) => !expectedMap.containsKey(t))
+        .toList(growable: false);
+
+    bool setupCompleted = false;
+    if (presentTabs.isNotEmpty) {
+      final List<String> headerRanges = <String>[
+        for (final String tab in presentTabs) '$tab!A1:K1',
+      ];
+      final List<List<List<Object?>>> results = await readMultipleRanges(
+        client,
+        spreadsheetId,
+        headerRanges,
+      );
+      for (int i = 0; i < presentTabs.length; i++) {
+        final String tab = presentTabs[i];
+        final List<String> expected = expectedMap[tab]!;
+        final List<List<Object?>> rows = results[i];
+        if (rows.isEmpty || rows.first.isEmpty) {
+          missingHeaders.add(tab);
+          continue;
+        }
+        final List<String> actual = rows.first
+            .map((Object? c) => '${c ?? ''}'.trim())
+            .toList(growable: false);
+        final bool matches =
+            actual.length >= expected.length &&
+            List<int>.generate(expected.length, (int idx) => idx).every(
+              (int idx) => actual[idx] == expected[idx],
+            );
+        if (!matches) {
+          headerConflicts.add(tab);
+        }
+      }
+
+      if (titles.contains('Settings') && !headerConflicts.contains('Settings')) {
+        try {
+          final List<List<Object?>> settingsRows = await readRows(
+            client,
+            spreadsheetId,
+            'Settings',
+            'A:B',
+          );
+          setupCompleted =
+              settingsRows
+                  .skip(1)
+                  .where((List<Object?> r) => r.length > 1 && '${r[0]}' == 'setupCompleted')
+                  .map((List<Object?> r) => '${r[1]}'.toLowerCase() == 'true')
+                  .firstOrNull ??
+              false;
+        } catch (_) {}
+      }
+    }
+
+    return WorkbookInspectionResult(
+      spreadsheetId: spreadsheetId,
+      missingWorksheets: missingWorksheets,
+      missingHeaders: missingHeaders,
+      headerConflicts: headerConflicts,
+      existingOtherTabs: existingOtherTabs,
+      setupCompleted: setupCompleted,
+    );
+  }
+
+  /// Adds ONLY missing app worksheets and empty row-1 headers after explicit
+  /// user consent. Existing rows and unrelated user tabs are never modified.
+  Future<void> repairWorkbookWithConsent(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+    WorkbookInspectionResult inspection,
+  ) async {
+    if (inspection.headerConflicts.isNotEmpty) {
+      throw FormatException(
+        'Incompatible headers in: ${inspection.headerConflicts.join(', ')}. Existing columns were not altered.',
+      );
+    }
+    final sheets.SheetsApi api = sheets.SheetsApi(client);
+    if (inspection.missingWorksheets.isNotEmpty) {
+      await retryGoogleRequest(
+        () => api.spreadsheets.batchUpdate(
+          sheets.BatchUpdateSpreadsheetRequest(
+            requests: <sheets.Request>[
+              for (final String title in inspection.missingWorksheets)
+                sheets.Request(
+                  addSheet: sheets.AddSheetRequest(
+                    properties: sheets.SheetProperties(title: title),
+                  ),
+                ),
+            ],
+          ),
+          spreadsheetId,
+        ),
+      );
+    }
+
+    final Set<String> tabsToSeed = <String>{
+      ...inspection.missingWorksheets,
+      ...inspection.missingHeaders,
+    };
+    if (tabsToSeed.isEmpty) return;
+
+    final List<sheets.ValueRange> ranges = <sheets.ValueRange>[];
+    if (tabsToSeed.contains('Transactions')) {
+      ranges.add(
+        sheets.ValueRange(
+          range: 'Transactions!A1:K1',
+          values: <List<Object?>>[transactionHeaders],
+        ),
+      );
+    }
+    if (tabsToSeed.contains('Categories')) {
+      ranges.addAll(<sheets.ValueRange>[
+        sheets.ValueRange(
+          range: 'Categories!A1:E1',
+          values: <List<Object?>>[categoryHeaders],
+        ),
+        sheets.ValueRange(
+          range: 'Categories!A2:E${defaultExpenseCategories.length + 1}',
+          values: <List<Object?>>[
+            for (final ExpenseCategory c in defaultExpenseCategories)
+              c.toSheetRow(),
+          ],
+        ),
+      ]);
+    }
+    if (tabsToSeed.contains('Settings')) {
+      ranges.addAll(<sheets.ValueRange>[
+        sheets.ValueRange(
+          range: 'Settings!A1:B1',
+          values: <List<Object?>>[settingsHeaders],
+        ),
+        sheets.ValueRange(
+          range: 'Settings!A2:B3',
+          values: <List<Object?>>[
+            <Object?>['currency', 'INR'],
+            <Object?>['salaryMinor', 0],
+          ],
+        ),
+      ]);
+    }
+    if (tabsToSeed.contains('Budgets')) {
+      ranges.add(
+        sheets.ValueRange(
+          range: 'Budgets!A1:C1',
+          values: <List<Object?>>[budgetHeaders],
+        ),
+      );
+    }
+
+    if (ranges.isNotEmpty) {
+      await retryGoogleRequest(
+        () => api.spreadsheets.values.batchUpdate(
+          sheets.BatchUpdateValuesRequest(
+            valueInputOption: 'RAW',
+            data: ranges,
+          ),
+          spreadsheetId,
+        ),
       );
     }
   }
@@ -1275,4 +1476,31 @@ Future<void> appendWithIdempotencyCheck({
       );
     }
   }
+}
+
+class WorkbookInspectionResult {
+  const WorkbookInspectionResult({
+    required this.spreadsheetId,
+    this.missingWorksheets = const <String>[],
+    this.missingHeaders = const <String>[],
+    this.headerConflicts = const <String>[],
+    this.existingOtherTabs = const <String>[],
+    this.setupCompleted = false,
+  });
+
+  final String spreadsheetId;
+  final List<String> missingWorksheets;
+  final List<String> missingHeaders;
+  final List<String> headerConflicts;
+  final List<String> existingOtherTabs;
+  final bool setupCompleted;
+
+  bool get isValid =>
+      missingWorksheets.isEmpty &&
+      missingHeaders.isEmpty &&
+      headerConflicts.isEmpty;
+
+  bool get canRepair =>
+      headerConflicts.isEmpty &&
+      (missingWorksheets.isNotEmpty || missingHeaders.isNotEmpty);
 }

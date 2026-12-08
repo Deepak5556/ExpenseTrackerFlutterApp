@@ -18,6 +18,7 @@ import '../../repositories/sheets_repositories.dart';
 import '../../services/google_sheets_service.dart';
 import '../authentication/auth_controller.dart'
     show authControllerProvider, googleAuthServiceProvider;
+import 'spreadsheet_connection_provider.dart';
 
 export '../authentication/auth_controller.dart' show googleAuthServiceProvider;
 
@@ -92,6 +93,9 @@ class ExpenseDataState {
     this.syncStatus = SyncStatus.idle,
     this.spreadsheetId,
     this.spreadsheetName,
+    this.spreadsheetOwner,
+    this.isAppCreatedSpreadsheet = false,
+    this.schemaVersion = 1,
     this.accountId,
     this.accountName,
     this.accountEmail,
@@ -112,6 +116,9 @@ class ExpenseDataState {
   final SyncStatus syncStatus;
   final String? spreadsheetId;
   final String? spreadsheetName;
+  final String? spreadsheetOwner;
+  final bool isAppCreatedSpreadsheet;
+  final int schemaVersion;
   final String? accountId;
   final String? accountName;
   final String? accountEmail;
@@ -166,6 +173,9 @@ class ExpenseDataState {
     String? spreadsheetId,
     bool clearSpreadsheetId = false,
     String? spreadsheetName,
+    String? spreadsheetOwner,
+    bool? isAppCreatedSpreadsheet,
+    int? schemaVersion,
     String? accountId,
     String? accountName,
     String? accountEmail,
@@ -192,6 +202,15 @@ class ExpenseDataState {
     spreadsheetName: clearSpreadsheetId
         ? null
         : spreadsheetName ?? this.spreadsheetName,
+    spreadsheetOwner: clearSpreadsheetId
+        ? null
+        : spreadsheetOwner ?? this.spreadsheetOwner,
+    isAppCreatedSpreadsheet: clearSpreadsheetId
+        ? false
+        : isAppCreatedSpreadsheet ?? this.isAppCreatedSpreadsheet,
+    schemaVersion: clearSpreadsheetId
+        ? 1
+        : schemaVersion ?? this.schemaVersion,
     accountId: clearAccount ? null : accountId ?? this.accountId,
     accountName: clearAccount ? null : accountName ?? this.accountName,
     accountEmail: clearAccount ? null : accountEmail ?? this.accountEmail,
@@ -239,6 +258,9 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         spreadsheetId: cachedId,
         spreadsheetName:
             scopedConn?.spreadsheetName ?? _cacheManager.spreadsheetName,
+        spreadsheetOwner: scopedConn?.ownerName,
+        isAppCreatedSpreadsheet: scopedConn?.isAppCreated ?? false,
+        schemaVersion: scopedConn?.schemaVersion ?? _cacheManager.schemaVersion,
         accountId: _cacheManager.connectedAccountId,
         accountEmail: _cacheManager.connectedAccountEmail,
         transactions: cachedSnapshot.transactions,
@@ -258,6 +280,9 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       spreadsheetId: cachedId,
       spreadsheetName:
           scopedConn?.spreadsheetName ?? _cacheManager.spreadsheetName,
+      spreadsheetOwner: scopedConn?.ownerName,
+      isAppCreatedSpreadsheet: scopedConn?.isAppCreated ?? false,
+      schemaVersion: scopedConn?.schemaVersion ?? _cacheManager.schemaVersion,
       accountId: _cacheManager.connectedAccountId,
       accountEmail: _cacheManager.connectedAccountEmail,
       cachedCurrency: _cacheManager.selectedCurrency,
@@ -418,12 +443,17 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     _initializationStarted = true;
 
     final String accountKey = _resolveAccountKey();
+    final AccountSpreadsheetConnection? conn =
+        _cacheManager.getAccountConnection(accountKey);
     final CachedFinancialSnapshot? cachedSnapshot =
         _cacheManager.getFinancialCache(accountKey, spreadsheetId);
 
     state = state.copyWith(
       spreadsheetId: spreadsheetId,
       spreadsheetName: spreadsheetName ?? _cacheManager.spreadsheetName,
+      spreadsheetOwner: conn?.ownerName,
+      isAppCreatedSpreadsheet: conn?.isAppCreated ?? false,
+      schemaVersion: conn?.schemaVersion ?? _cacheManager.schemaVersion,
       accountName: accountName ?? _repository.account?.displayName,
       accountEmail: accountEmail ?? _repository.account?.email,
       transactions:
@@ -1032,6 +1062,116 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         syncStatus: SyncStatus.synced,
       );
       await _persistFinancialCache();
+    });
+  }
+
+  Future<void> safeSwitchSpreadsheet({
+    required String targetSpreadsheetId,
+    required String targetName,
+    String ownerName = '',
+    bool isAppCreated = false,
+    WorkbookInspectionResult? approvedRepair,
+  }) async {
+    final String? previousId = state.spreadsheetId;
+    final ExpenseDataState previousState = state;
+    final String accountKey = _resolveAccountKey();
+    final AccountSpreadsheetConnection? previousConn =
+        _cacheManager.getAccountConnection(accountKey);
+    final connRepo = ref.read(spreadsheetConnectionRepositoryProvider);
+
+    state = state.copyWith(saving: true, clearError: true);
+    try {
+      if (approvedRepair != null && approvedRepair.canRepair) {
+        await connRepo.repairWorkbookWithConsent(
+          targetSpreadsheetId,
+          approvedRepair,
+        );
+      }
+
+      _repository.setConnectionId(targetSpreadsheetId);
+      await _cacheManager.setSpreadsheetId(targetSpreadsheetId);
+      await _cacheManager.setSpreadsheetName(targetName);
+      await connRepo.persistActiveConnection(
+        id: targetSpreadsheetId,
+        name: targetName,
+        ownerName: ownerName,
+        isAppCreated: isAppCreated,
+      );
+
+      final ExpenseSnapshot snapshot = await _repository.loadSnapshot();
+      final DateTime now = ref.read(clockProvider)();
+      final String? currencyFromSheet = snapshot.settings['currency'];
+      if (currencyFromSheet != null && currencyFromSheet.isNotEmpty) {
+        await _cacheManager.setSelectedCurrency(currencyFromSheet);
+      }
+      await _cacheManager.setLastSyncTime(now);
+
+      final account = _repository.account;
+      state = state.copyWith(
+        spreadsheetId: targetSpreadsheetId,
+        spreadsheetName: targetName,
+        spreadsheetOwner: ownerName,
+        isAppCreatedSpreadsheet: isAppCreated,
+        schemaVersion: 1,
+        accountId: account?.id ?? state.accountId,
+        accountName: account?.displayName ?? state.accountName,
+        accountEmail: account?.email ?? state.accountEmail,
+        transactions: snapshot.transactions,
+        categories: snapshot.categories,
+        settings: snapshot.settings,
+        budgets: snapshot.budgets,
+        cachedCurrency: currencyFromSheet ?? _cacheManager.selectedCurrency,
+        lastSyncTime: now,
+        loading: false,
+        saving: false,
+        hasLoadedOnce: true,
+        isFromCache: false,
+        syncStatus: SyncStatus.synced,
+        clearError: true,
+      );
+      await _persistFinancialCache(now: now);
+    } catch (error) {
+      // Automatic rollback to the previous connection & snapshot if switching fails.
+      _repository.setConnectionId(previousId);
+      if (previousId != null && previousId.isNotEmpty) {
+        await _cacheManager.setSpreadsheetId(previousId);
+        await _cacheManager.setSpreadsheetName(previousState.spreadsheetName);
+        if (previousConn != null) {
+          await _cacheManager.saveAccountConnection(previousConn);
+        }
+      } else {
+        await _cacheManager.clearSpreadsheetConnectionOnly();
+      }
+      state = previousState.copyWith(
+        saving: false,
+        error: _message(error),
+      );
+      rethrow;
+    }
+  }
+
+  Future<void> deleteAppCreatedSpreadsheet({required bool permanent}) async {
+    final String? id = state.spreadsheetId;
+    if (id == null || id.isEmpty) {
+      throw StateError('No connected spreadsheet to delete.');
+    }
+    await _runSaving(() async {
+      await ref
+          .read(spreadsheetConnectionProvider.notifier)
+          .deleteConnectedAppSpreadsheet(id: id, permanent: permanent);
+      _repository.setConnectionId(null);
+      state = state.copyWith(
+        clearSpreadsheetId: true,
+        transactions: const <exp.ExpenseTransaction>[],
+        categories: const <ExpenseCategory>[],
+        settings: const <String, String>{},
+        budgets: const <String, int>{},
+        hasLoadedOnce: false,
+        isFromCache: false,
+        syncStatus: SyncStatus.idle,
+        clearLastSync: true,
+        clearError: true,
+      );
     });
   }
 

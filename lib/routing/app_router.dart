@@ -67,7 +67,8 @@ GoRouter createAppRouter({
               }
               if (path == '/splash' ||
                   path == '/login' ||
-                  path == '/reconnect' ||
+                  (path == '/reconnect' &&
+                      !route.uri.queryParameters.containsKey('reason')) ||
                   path == '/auth/connected') {
                 if (accountConn != null) {
                   if (accountConn.spreadsheetId.isNotEmpty &&
@@ -188,8 +189,14 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: '/reconnect',
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const ReconnectScreen()),
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          ReconnectScreen(
+            initialReason: ReconnectReason.fromQuery(
+              state.uri.queryParameters['reason'],
+            ),
+          ),
+        ),
       ),
       GoRoute(
         path: '/setup-sheet',

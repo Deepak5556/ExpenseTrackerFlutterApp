@@ -6,9 +6,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/utils/app_feedback.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
+import '../../../repositories/spreadsheet_connection_repository.dart';
+import '../../../services/google_sheets_service.dart';
 import '../../data/expense_data_provider.dart';
+import '../../data/spreadsheet_connection_provider.dart';
 
 class GoogleSheetsConnectionScreen extends ConsumerStatefulWidget {
   const GoogleSheetsConnectionScreen({super.key});
@@ -22,8 +26,10 @@ class _GoogleSheetsConnectionScreenState
     extends ConsumerState<GoogleSheetsConnectionScreen> {
   final TextEditingController _spreadsheetController = TextEditingController();
   List<drive.File> _workbooks = const <drive.File>[];
+  SpreadsheetConnectionSnapshot? _inspectionResult;
   String? _localError;
   bool _loadingWorkbooks = false;
+  bool _inspecting = false;
 
   @override
   void initState() {
@@ -46,6 +52,7 @@ class _GoogleSheetsConnectionScreenState
       expenseDataProvider.notifier,
     );
     final String? error = _localError ?? data.error;
+
     return Scaffold(
       backgroundColor: AppColors.pageBackground,
       appBar: AppBar(title: const Text('Google Sheets connection')),
@@ -57,7 +64,8 @@ class _GoogleSheetsConnectionScreenState
               children: <Widget>[
                 const SectionHeader(
                   title: 'Your spreadsheet is your data store',
-                  subtitle: 'Transactions are read and written directly to Google Sheets. This app does not keep a transaction database or offline cache.',
+                  subtitle:
+                      'Transactions, categories, and settings live in your Google Sheet, with a local read cache on this device for fast offline startup.',
                   leading: Icon(
                     Icons.table_chart_rounded,
                     color: AppColors.brandStart,
@@ -77,7 +85,7 @@ class _GoogleSheetsConnectionScreenState
                 if (data.isConnected) ...<Widget>[
                   const SizedBox(height: AppSpacing.x4),
                   Text(
-                    'Connected workbook',
+                    'Connected workbook: ${data.spreadsheetName ?? 'Expense_Tracker_Data'}',
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                   const SizedBox(height: AppSpacing.x1),
@@ -130,7 +138,7 @@ class _GoogleSheetsConnectionScreenState
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: data.saving
+                    onPressed: data.saving || _inspecting
                         ? null
                         : () => _run(controller.connectNewWorkbook),
                     icon: data.saving
@@ -159,11 +167,37 @@ class _GoogleSheetsConnectionScreenState
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: AppSpacing.x2),
-                const Text(
-                  'Paste a spreadsheet URL or ID. With the approved drive.file permission, Google only exposes files created by or explicitly opened with this app.',
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.x3),
+                  decoration: BoxDecoration(
+                    color: AppColors.mutedSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: const Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 18,
+                        color: AppColors.brandStart,
+                      ),
+                      SizedBox(width: AppSpacing.x2),
+                      Expanded(
+                        child: Text(
+                          'Under Google’s drive.file permission, pasting a URL or ID only connects spreadsheets created by this app or previously shared with it. Arbitrary manual Drive sheets cannot be accessed without broader restricted scopes or Google Picker.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.x3),
                 TextField(
+                  key: const Key('connect-existing-input'),
                   controller: _spreadsheetController,
                   decoration: const InputDecoration(
                     labelText: 'Google Sheets URL or ID',
@@ -175,17 +209,68 @@ class _GoogleSheetsConnectionScreenState
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: data.saving
+                    key: const Key('connect-existing-btn'),
+                    onPressed: data.saving || _inspecting
                         ? null
-                        : () => _run(
-                            () => controller.connectExistingWorkbook(
-                              _spreadsheetController.text,
-                            ),
-                          ),
-                    icon: const Icon(Icons.check_circle_outline_rounded),
-                    label: const Text('Connect by link or ID'),
+                        : () => _inspectAndConnect(_spreadsheetController.text),
+                    icon: _inspecting
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.check_circle_outline_rounded),
+                    label: Text(
+                      _inspecting ? 'Checking access…' : 'Connect by link or ID',
+                    ),
                   ),
                 ),
+                if (_inspectionResult != null &&
+                    _inspectionResult!.status ==
+                        SpreadsheetConnectionStatus.xlsxNotSupported) ...<Widget>[
+                  const SizedBox(height: AppSpacing.x3),
+                  _XlsxGuidanceCard(name: _inspectionResult!.name),
+                ] else if (_inspectionResult != null &&
+                    _inspectionResult!.status ==
+                        SpreadsheetConnectionStatus.readOnlyNoEdit) ...<Widget>[
+                  const SizedBox(height: AppSpacing.x3),
+                  _GuidanceBanner(
+                    key: const Key('readonly-sheet-card'),
+                    title: 'Editor access required',
+                    body:
+                        _inspectionResult!.warning ??
+                        'You do not have edit permission for this spreadsheet.',
+                    icon: Icons.lock_outline_rounded,
+                  ),
+                ] else if (_inspectionResult != null &&
+                    _inspectionResult!.status ==
+                        SpreadsheetConnectionStatus.missing) ...<Widget>[
+                  const SizedBox(height: AppSpacing.x3),
+                  _GuidanceBanner(
+                    key: const Key('missing-sheet-card'),
+                    title: _inspectionResult!.isTrashed
+                        ? 'Spreadsheet is in Drive Trash'
+                        : 'Spreadsheet unavailable under drive.file',
+                    body:
+                        _inspectionResult!.warning ??
+                        'This spreadsheet could not be accessed.',
+                    icon: Icons.folder_off_outlined,
+                    actionLabel: 'Guided reconnect',
+                    onAction: () => context.push('/reconnect?reason=missing'),
+                  ),
+                ] else if (_inspectionResult != null &&
+                    _inspectionResult!.status ==
+                        SpreadsheetConnectionStatus.noPermission) ...<Widget>[
+                  const SizedBox(height: AppSpacing.x3),
+                  _GuidanceBanner(
+                    title: 'Permission required',
+                    body:
+                        _inspectionResult!.warning ??
+                        'Drive permission is missing or revoked.',
+                    icon: Icons.sync_problem_rounded,
+                    actionLabel: 'Reconnect Drive',
+                    onAction: () => context.push('/reconnect?reason=revoked'),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.x2),
                 TextButton.icon(
                   onPressed: _loadingWorkbooks
@@ -213,10 +298,7 @@ class _GoogleSheetsConnectionScreenState
                       subtitle: Text(file.id ?? ''),
                       onTap: file.id == null
                           ? null
-                          : () => _run(
-                              () =>
-                                  controller.connectExistingWorkbook(file.id!),
-                            ),
+                          : () => _inspectAndConnect(file.id!),
                     ),
                 ],
               ],
@@ -246,12 +328,155 @@ class _GoogleSheetsConnectionScreenState
           ],
           const SizedBox(height: AppSpacing.x4),
           const Text(
-            'Setup needed before sign-in: enable Google Sheets API and Drive API in your Cloud project. Configure an Android OAuth client for package com.app.tracker.expense_journal_budget and your signing SHA-1, plus a Web OAuth client ID passed as GOOGLE_SERVER_CLIENT_ID. Never put a client secret in the app.',
+            'Setup note: Pass your Google Cloud Web OAuth Client ID via GOOGLE_SERVER_CLIENT_ID and register your Android package and signing SHA-1.',
             style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _inspectAndConnect(String rawInput) async {
+    setState(() {
+      _inspecting = true;
+      _localError = null;
+      _inspectionResult = null;
+    });
+    try {
+      final SpreadsheetConnectionSnapshot result = await ref
+          .read(spreadsheetConnectionProvider.notifier)
+          .inspectExistingSpreadsheet(rawInput);
+      if (!mounted) return;
+      setState(() {
+        _inspecting = false;
+        _inspectionResult = result;
+      });
+
+      if (result.status == SpreadsheetConnectionStatus.failed) {
+        setState(() => _localError = result.warning);
+        return;
+      }
+
+      if (result.status != SpreadsheetConnectionStatus.ready &&
+          result.status != SpreadsheetConnectionStatus.needsRepair) {
+        return;
+      }
+
+      WorkbookInspectionResult? approvedRepair;
+      if (result.status == SpreadsheetConnectionStatus.needsRepair &&
+          result.inspection != null) {
+        final bool consent = await _showRepairConsentDialog(
+          name: result.name ?? 'Spreadsheet',
+          inspection: result.inspection!,
+        );
+        if (!consent || !mounted) return;
+        approvedRepair = result.inspection;
+      }
+
+      final ExpenseDataState currentData = ref.read(expenseDataProvider);
+      if (currentData.isConnected && currentData.spreadsheetId != result.id) {
+        final bool confirmedSwitch = await _showSafeSwitchDialog(
+          currentName: currentData.spreadsheetName ?? 'Current workbook',
+          targetName: result.name ?? 'New workbook',
+        );
+        if (!confirmedSwitch || !mounted) return;
+      }
+
+      await ref.read(expenseDataProvider.notifier).safeSwitchSpreadsheet(
+            targetSpreadsheetId: result.id!,
+            targetName: result.name ?? 'Google Spreadsheet',
+            ownerName: result.owner ?? '',
+            isAppCreated: result.isAppCreated,
+            approvedRepair: approvedRepair,
+          );
+      if (!mounted) return;
+      AppFeedback.showSuccess(
+        context,
+        'Connected to ${result.name ?? 'spreadsheet'}',
+      );
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/home');
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _inspecting = false;
+          _localError = error.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    }
+  }
+
+  Future<bool> _showRepairConsentDialog({
+    required String name,
+    required WorkbookInspectionResult inspection,
+  }) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        key: const Key('repair-consent-dialog'),
+        title: const Text('Add missing app tabs or headers?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('“$name” needs minor structure setup to sync properly:'),
+            const SizedBox(height: 10),
+            if (inspection.missingWorksheets.isNotEmpty)
+              Text('• Missing tabs: ${inspection.missingWorksheets.join(', ')}'),
+            if (inspection.missingHeaders.isNotEmpty)
+              Text('• Empty header rows: ${inspection.missingHeaders.join(', ')}'),
+            const SizedBox(height: 10),
+            const Text(
+              'Only missing app tabs/headers will be added. Other existing tabs and data in this workbook will NOT be touched.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('repair-consent-confirm-btn'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Add & Connect'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  Future<bool> _showSafeSwitchDialog({
+    required String currentName,
+    required String targetName,
+  }) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        key: const Key('switch-sheet-confirm-dialog'),
+        title: const Text('Switch active spreadsheet?'),
+        content: Text(
+          'Replace “$currentName” with “$targetName”? If loading the new sheet fails, the app automatically rolls back to your previous connection.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('switch-sheet-confirm-btn'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Switch spreadsheet'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -299,7 +524,110 @@ class _GoogleSheetsConnectionScreenState
     final Uri uri = Uri.parse(
       'https://docs.google.com/spreadsheets/d/$id/edit',
     );
-    // url_launcher is intentionally invoked only from the user's explicit action.
     await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+}
+
+class _XlsxGuidanceCard extends StatelessWidget {
+  const _XlsxGuidanceCard({this.name});
+
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('xlsx-guidance-card'),
+      padding: const EdgeInsets.all(AppSpacing.x3),
+      decoration: BoxDecoration(
+        color: AppColors.amberPillSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.amber.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(Icons.description_outlined, color: AppColors.amberPillText),
+              const SizedBox(width: AppSpacing.x2),
+              Expanded(
+                child: Text(
+                  'Convert Excel (.xlsx) to Google Sheets first',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: AppColors.amberPillText,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${name != null ? '“$name” is an Excel (.xlsx) file. ' : ''}The Google Sheets API works only on native Google Sheets.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '1. Open the file in Google Drive\n2. Select File → Save as Google Sheets\n3. Paste the new Google Sheets URL here',
+            style: TextStyle(fontSize: 12.5, height: 1.4),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GuidanceBanner extends StatelessWidget {
+  const _GuidanceBanner({
+    required this.title,
+    required this.body,
+    required this.icon,
+    this.actionLabel,
+    this.onAction,
+    super.key,
+  });
+
+  final String title;
+  final String body;
+  final IconData icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.x3),
+      decoration: BoxDecoration(
+        color: AppColors.orangePillSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.brandStart.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(icon, size: 18, color: AppColors.brandStart),
+              const SizedBox(width: AppSpacing.x2),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: AppColors.brandStart,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(body, style: Theme.of(context).textTheme.bodySmall),
+          if (actionLabel != null && onAction != null) ...<Widget>[
+            const SizedBox(height: 8),
+            TextButton(onPressed: onAction, child: Text(actionLabel!)),
+          ],
+        ],
+      ),
+    );
   }
 }

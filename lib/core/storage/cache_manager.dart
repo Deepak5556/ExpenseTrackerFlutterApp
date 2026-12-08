@@ -15,6 +15,8 @@ class AccountSpreadsheetConnection {
     required this.spreadsheetId,
     required this.spreadsheetName,
     this.parentFolderId = '',
+    this.ownerName = '',
+    this.isAppCreated = false,
     required this.financialYear,
     this.connectionStatus = 'connected',
     this.schemaVersion = 1,
@@ -27,6 +29,8 @@ class AccountSpreadsheetConnection {
   final String spreadsheetId;
   final String spreadsheetName;
   final String parentFolderId;
+  final String ownerName;
+  final bool isAppCreated;
   final int financialYear;
   final String connectionStatus;
   final int schemaVersion;
@@ -36,6 +40,8 @@ class AccountSpreadsheetConnection {
   AccountSpreadsheetConnection copyWith({
     String? spreadsheetName,
     String? parentFolderId,
+    String? ownerName,
+    bool? isAppCreated,
     int? financialYear,
     String? connectionStatus,
     int? schemaVersion,
@@ -47,6 +53,8 @@ class AccountSpreadsheetConnection {
     spreadsheetId: spreadsheetId,
     spreadsheetName: spreadsheetName ?? this.spreadsheetName,
     parentFolderId: parentFolderId ?? this.parentFolderId,
+    ownerName: ownerName ?? this.ownerName,
+    isAppCreated: isAppCreated ?? this.isAppCreated,
     financialYear: financialYear ?? this.financialYear,
     connectionStatus: connectionStatus ?? this.connectionStatus,
     schemaVersion: schemaVersion ?? this.schemaVersion,
@@ -60,6 +68,8 @@ class AccountSpreadsheetConnection {
     'spreadsheetId': spreadsheetId,
     'spreadsheetName': spreadsheetName,
     'parentFolderId': parentFolderId,
+    'ownerName': ownerName,
+    'isAppCreated': isAppCreated,
     'financialYear': financialYear,
     'connectionStatus': connectionStatus,
     'schemaVersion': schemaVersion,
@@ -76,6 +86,8 @@ class AccountSpreadsheetConnection {
       spreadsheetId: '${json['spreadsheetId'] ?? ''}',
       spreadsheetName: '${json['spreadsheetName'] ?? ''}',
       parentFolderId: '${json['parentFolderId'] ?? ''}',
+      ownerName: '${json['ownerName'] ?? ''}',
+      isAppCreated: json['isAppCreated'] == true,
       financialYear:
           (json['financialYear'] as num?)?.toInt() ?? DateTime.now().year,
       connectionStatus: '${json['connectionStatus'] ?? 'connected'}',

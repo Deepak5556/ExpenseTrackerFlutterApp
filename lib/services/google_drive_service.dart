@@ -169,15 +169,36 @@ class GoogleDriveService {
         .timeout(const Duration(seconds: 20));
   }
 
+  static bool isAppCreatedSpreadsheet(drive.File file) {
+    final Map<String, String?>? props = file.appProperties;
+    if (props == null) return false;
+    return props[expenseAppTagKey] == expenseAppTagValue ||
+        props['ejbProduct'] == 'expense-journal-budget';
+  }
+
   Future<drive.File> getFileMetadata(auth.AuthClient client, String id) =>
       retryGoogleRequest<drive.File>(() async {
         final Object result = await drive.DriveApi(client).files.get(
           id,
           $fields:
-              'id,name,trashed,owners,modifiedTime,webViewLink,capabilities(canEdit),mimeType,appProperties,parents',
+              'id,name,trashed,owners(displayName,emailAddress),modifiedTime,webViewLink,capabilities(canEdit),mimeType,appProperties,parents',
         );
         if (result is drive.File) return result;
         throw StateError('Drive returned unexpected file metadata.');
+      });
+
+  Future<void> trashFile(auth.AuthClient client, String id) =>
+      retryGoogleRequest<void>(() async {
+        await drive.DriveApi(client).files.update(
+          drive.File(trashed: true),
+          id,
+          $fields: 'id,trashed',
+        );
+      });
+
+  Future<void> deleteFilePermanently(auth.AuthClient client, String id) =>
+      retryGoogleRequest<void>(() async {
+        await drive.DriveApi(client).files.delete(id);
       });
 
   Future<void> openInSheetsUrl(String id) async {
