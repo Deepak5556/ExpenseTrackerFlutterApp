@@ -1,22 +1,21 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
-import '../../../core/utils/date_formatters.dart';
+import '../../../core/utils/finance_calculator.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/window_size_class.dart';
 import '../../../core/widgets/budget_goal_card.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/offline_banner.dart';
-import '../../../core/widgets/responsive_layout.dart';
+import '../../../core/widgets/responsive_builder.dart';
 import '../../../core/widgets/skeleton_loader.dart';
 import '../../../features/data/expense_data_provider.dart';
 import '../../../models/expense_category.dart';
 import '../../../models/expense_transaction.dart';
+import 'widgets/analytics_charts.dart';
 
 class AnalyticsScreen extends ConsumerStatefulWidget {
   const AnalyticsScreen({super.key});
@@ -26,503 +25,596 @@ class AnalyticsScreen extends ConsumerStatefulWidget {
 }
 
 class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
-  int _months = 6;
+  AnalyticsPeriodMode _mode = AnalyticsPeriodMode.month;
+  late int _selectedYear;
+  late int _selectedMonth;
+
+  @override
+  void initState() {
+    super.initState();
+    final DateTime now = DateTime.now();
+    _selectedYear = now.year;
+    _selectedMonth = now.month;
+  }
+
+  static const List<String> _fullMonths = <String>[
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  void _handleBack(BuildContext context) {
+    final NavigatorState navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
+    final GoRouter? router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.go('/home');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final ExpenseDataState data = ref.watch(expenseDataProvider);
     final DateTime now = DateTime.now();
-    final DateTime firstMonth = DateTime(now.year, now.month - _months + 1);
-    final List<ExpenseTransaction> periodItems = data.transactions
-        .where(
-          (ExpenseTransaction item) =>
-              !item.occurredAt.isBefore(firstMonth) &&
-              !item.occurredAt.isAfter(now.add(const Duration(days: 1))),
-        )
-        .toList(growable: false);
-    final int expenses = periodItems
-        .where(
-          (ExpenseTransaction item) => item.type == TransactionType.expense,
-        )
-        .fold<int>(
-          0,
-          (int sum, ExpenseTransaction item) => sum + item.amountMinor,
-        );
-    final int income = periodItems
-        .where((ExpenseTransaction item) => item.type == TransactionType.income)
-        .fold<int>(
-          0,
-          (int sum, ExpenseTransaction item) => sum + item.amountMinor,
-        );
-    final Map<String, int> categoryTotals = <String, int>{};
-    for (final ExpenseTransaction item in periodItems.where(
-      (ExpenseTransaction item) => item.type == TransactionType.expense,
-    )) {
-      categoryTotals.update(
-        item.categoryId,
-        (int value) => value + item.amountMinor,
-        ifAbsent: () => item.amountMinor,
-      );
-    }
-    final List<ExpenseCategory> usedCategories =
-        data.categories
-            .where(
-              (ExpenseCategory item) =>
-                  item.type == 'expense' && (categoryTotals[item.id] ?? 0) > 0,
-            )
-            .toList()
-          ..sort(
-            (ExpenseCategory a, ExpenseCategory b) =>
-                (categoryTotals[b.id] ?? 0).compareTo(
-                  categoryTotals[a.id] ?? 0,
-                ),
-          );
-    final int count = periodItems
-        .where(
-          (ExpenseTransaction item) => item.type == TransactionType.expense,
-        )
-        .length;
+    final List<int> years = FinanceCalculator.availableYears(
+      data.transactions,
+      now: now,
+    );
+    final int activeYear = years.contains(_selectedYear)
+        ? _selectedYear
+        : years.first;
+    final int activeMonth = _selectedMonth.clamp(1, 12);
 
-    final bool isLandscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final List<MonthlySpendPoint> yearlyPoints = FinanceCalculator.yearlySeries(
+      transactions: data.transactions,
+      year: activeYear,
+      salarySettingMinor: data.salaryMinor,
+      setupMonth: data.setupMonth,
+    );
+
+    final int heroSpentMinor = FinanceCalculator.periodExpensesMinor(
+      yearlyPoints: yearlyPoints,
+      mode: _mode,
+      selectedMonth: activeMonth,
+    );
+
+    final PeriodComparisonDelta delta = FinanceCalculator.periodComparison(
+      transactions: data.transactions,
+      mode: _mode,
+      year: activeYear,
+      month: activeMonth,
+    );
+
+    final List<ExpenseTransaction> periodTx =
+        FinanceCalculator.periodTransactions(
+          transactions: data.transactions,
+          mode: _mode,
+          year: activeYear,
+          month: activeMonth,
+        );
+
+    final List<CategorySpendSummary> breakdown =
+        FinanceCalculator.categoryBreakdown(
+          transactions: periodTx,
+          categories: data.categories,
+        );
+    final CategorySpendSummary? highestCategory =
+        FinanceCalculator.highestExpenseCategory(breakdown);
+    final CategorySpendSummary? frequentCategory =
+        FinanceCalculator.mostFrequentCategory(breakdown);
+
+    final DailyAverageStats dailyStats = FinanceCalculator.dailyAverage(
+      transactions: data.transactions,
+      mode: _mode,
+      year: activeYear,
+      month: activeMonth,
+      now: now,
+    );
+
+    final List<CategoryMonthlyComparisonItem> comparisonItems =
+        FinanceCalculator.monthlyCategoryComparison(
+          transactions: data.transactions,
+          categories: data.categories,
+          mode: _mode,
+          year: activeYear,
+          month: activeMonth,
+        );
+
+    // Budget card tracks the active month's spend against monthlyBudgetMinor.
+    final int budgetMonthSpentMinor = yearlyPoints[activeMonth - 1].expensesMinor;
+    final Map<String, int> categoryBudgets = <String, int>{
+      for (final ExpenseCategory cat in data.categories)
+        cat.id:
+            data.budgets['${activeYear.toString().padLeft(4, '0')}-${activeMonth.toString().padLeft(2, '0')}|${cat.id}'] ??
+            cat.monthlyBudgetMinor,
+    };
+
+    final String heroPeriodName = _mode == AnalyticsPeriodMode.year
+        ? '$activeYear'
+        : _fullMonths[activeMonth - 1];
+    final String currentShortLabel = _mode == AnalyticsPeriodMode.year
+        ? '$activeYear'
+        : FinanceCalculator.monthAxisLabel(activeMonth);
+    final String previousShortLabel = delta.previousLabel;
+
+    final double safeTop = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
       backgroundColor: AppColors.pageBackground,
-      appBar: AppBar(
-        title: const Text('Analytics'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Sync with Google Sheets',
-            onPressed: data.loading
-                ? null
-                : () => ref.read(expenseDataProvider.notifier).refresh(),
-            icon: const Icon(Icons.sync_rounded),
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        color: AppColors.brandStart,
-        backgroundColor: AppColors.card,
-        onRefresh: () async {
-          if (data.isConnected) {
-            await ref.read(expenseDataProvider.notifier).refresh();
-          }
-        },
-        child: ResponsiveListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: <Widget>[
-          if (data.error != null)
-            OfflineBanner(
-              message: data.error!,
-              onRetry: () => ref.read(expenseDataProvider.notifier).refresh(),
-            ),
-          if (!data.isConnected)
-            SurfaceCard(
-              child: EmptyState(
-                icon: Icons.insights_rounded,
-                title: 'Connect your spreadsheet to see analytics',
-                message:
-                    'Income, expenses, savings, category insights and trend charts are calculated from your Google Sheet.',
-                actionLabel: 'Connect spreadsheet',
-                onAction: () => context.push('/connect-spreadsheet'),
-              ),
-            )
-          else if (data.isInitialLoading ||
-              (data.loading && data.transactions.isEmpty))
-            const AnalyticsSkeleton()
-          else ...<Widget>[
-            SurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const SectionHeader(
-                    title: 'Your money, clearly',
-                    subtitle: 'Income, expenses, savings and category insights from your sheet.',
-                    leading: Icon(
-                      Icons.insights_rounded,
-                      color: AppColors.accentOrange,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  SegmentedButton<int>(
-                    segments: const <ButtonSegment<int>>[
-                      ButtonSegment<int>(value: 6, label: Text('6 months')),
-                      ButtonSegment<int>(value: 12, label: Text('12 months')),
-                    ],
-                    selected: <int>{_months},
-                    onSelectionChanged: (Set<int> value) =>
-                        setState(() => _months = value.single),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.x3),
-            ResponsiveGrid(
-              children: <Widget>[
-                KpiCard(
-                  label: 'Total expenses',
-                  value: formatMoney(expenses, currency: data.currency),
-                  detail: '$_months month period',
-                  icon: Icons.trending_down_rounded,
-                  valueColor: AppColors.brandStart,
-                ),
-                KpiCard(
-                  label: 'Total income',
-                  value: formatMoney(income, currency: data.currency),
-                  detail: '$_months month period',
-                  icon: Icons.trending_up_rounded,
-                  valueColor: AppColors.income,
-                ),
-                KpiCard(
-                  label: 'Savings',
-                  value: formatMoney(income - expenses, currency: data.currency),
-                  detail: 'Income minus recorded expenses',
-                  icon: Icons.savings_outlined,
-                ),
-                KpiCard(
-                  label: 'Average expense',
-                  value: formatMoney(
-                    count == 0 ? 0 : expenses ~/ count,
-                    currency: data.currency,
-                  ),
-                  detail: '$count expense entries',
-                  icon: Icons.calculate_outlined,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.x3),
-            BudgetGoalCard(
-              spentMinor: data.transactions
-                  .where(
-                    (ExpenseTransaction item) =>
-                        item.type == TransactionType.expense &&
-                        item.occurredAt.year == now.year &&
-                        item.occurredAt.month == now.month,
-                  )
-                  .fold<int>(
-                    0,
-                    (int sum, ExpenseTransaction item) =>
-                        sum + item.amountMinor,
-                  ),
-              monthlyBudgetMinor: data.monthlyBudgetMinor,
-              currency: data.currency,
-              isConnected: data.isConnected,
-            ),
-            const SizedBox(height: AppSpacing.x3),
-            SurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const SectionHeader(
-                    title: 'Income and expenses',
-                    subtitle: 'Monthly totals over the selected period',
-                    leading: Icon(
-                      Icons.bar_chart_rounded,
-                      color: AppColors.brandStart,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  SizedBox(
-                    height: isLandscape
-                        ? 160
-                        : context.responsiveValue(
-                            compact: 205,
-                            medium: 230,
-                            expanded: 260,
-                          ),
-                    child: _IncomeExpenseChart(
-                      items: data.transactions,
-                      months: _months,
-                      now: now,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.x1),
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      _Legend(color: AppColors.brandStart, label: 'Expenses'),
-                      SizedBox(width: AppSpacing.x4),
-                      _Legend(color: AppColors.income, label: 'Income'),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.x3),
-            SurfaceCard(
-              child: Column(
-                children: <Widget>[
-                  SectionHeader(
-                    title: 'Category breakdown',
-                    subtitle:
-                        '${usedCategories.length} categories · ${formatMonthLabel(now)}',
-                    leading: const Icon(
-                      Icons.donut_large_rounded,
-                      color: AppColors.accentOrange,
-                    ),
-                    actionLabel: 'Manage',
-                    onAction: () => context.push('/categories'),
-                  ),
-                  const SizedBox(height: AppSpacing.x2),
-                  if (usedCategories.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(AppSpacing.x4),
-                      child: Text(
-                        'No expense categories have activity in this period.',
-                        style: TextStyle(color: AppColors.textSecondary),
+      body: ResponsiveBuilder(
+        builder: (
+          BuildContext context,
+          BoxConstraints constraints,
+          WindowSizeClass sizeClass,
+        ) {
+          final double width = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : MediaQuery.sizeOf(context).width;
+          final bool compact320 = width <= 340;
+          final double hPad = compact320 ? 14 : sizeClass.pagePadding;
+
+          return RefreshIndicator(
+            color: AppColors.brandStart,
+            backgroundColor: AppColors.card,
+            onRefresh: () async {
+              if (data.isConnected) {
+                await ref.read(expenseDataProvider.notifier).refresh();
+              }
+            },
+            child: CustomScrollView(
+              key: const PageStorageKey<String>('analytics-scroll'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: <Widget>[
+                SliverToBoxAdapter(
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      gradient: AppColors.brandGradient,
+                      borderRadius: BorderRadius.vertical(
+                        bottom: Radius.circular(28),
                       ),
-                    )
-                  else ...<Widget>[
-                    SizedBox(
-                      height: isLandscape
-                          ? 150
-                          : context.responsiveValue(
-                              compact: 175,
-                              medium: 195,
-                              expanded: 220,
+                    ),
+                    padding: EdgeInsets.fromLTRB(
+                      hPad,
+                      safeTop + AppSpacing.x3,
+                      hPad,
+                      AppSpacing.x4,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppSpacing.contentMaxWidth,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _AnalyticsHeaderBar(
+                              mode: _mode,
+                              selectedYear: activeYear,
+                              availableYears: years,
+                              compact: compact320,
+                              onBack: () => _handleBack(context),
+                              onModeChanged: (AnalyticsPeriodMode mode) {
+                                setState(() => _mode = mode);
+                              },
+                              onYearChanged: (int year) {
+                                setState(() => _selectedYear = year);
+                              },
                             ),
-                      child: PieChart(
-                        PieChartData(
-                          centerSpaceRadius: 42,
-                          sectionsSpace: 3,
-                          sections: <PieChartSectionData>[
-                            for (int i = 0; i < usedCategories.length; i++)
-                              PieChartSectionData(
-                                value:
-                                    (categoryTotals[usedCategories[i].id] ?? 0)
-                                        .toDouble(),
-                                color:
-                                    AppColors.chartPalette[i %
-                                        AppColors.chartPalette.length],
-                                radius: 48,
-                                title: '',
+                            const SizedBox(height: AppSpacing.x4),
+                            Text(
+                              'Spent in $heroPeriodName',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AppColors.onGradientSecondary,
+                                fontSize: compact320 ? 13 : 14,
+                                fontWeight: FontWeight.w500,
                               ),
+                            ),
+                            const SizedBox(height: 4),
+                            AnimatedSwitcher(
+                              duration: kChartAnimDuration,
+                              child: Text(
+                                formatMoney(
+                                  heroSpentMinor,
+                                  currency: data.currency,
+                                ),
+                                key: ValueKey<String>(
+                                  '$heroPeriodName-$heroSpentMinor-${data.currency}',
+                                ),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: compact320 ? 28 : 34,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.6,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.x4),
+                            GradientMonthlyBarChart(
+                              points: yearlyPoints,
+                              selectedMonth: activeMonth,
+                              currency: data.currency,
+                              shortMonthLabels: compact320,
+                              onSelectMonth: (int month) {
+                                setState(() {
+                                  _selectedMonth = month;
+                                  if (_mode == AnalyticsPeriodMode.year) {
+                                    _mode = AnalyticsPeriodMode.month;
+                                  }
+                                });
+                              },
+                            ),
+                            if (delta.hasPreviousData) ...<Widget>[
+                              const SizedBox(height: AppSpacing.x3),
+                              Center(child: SpendingDeltaPill(delta: delta)),
+                            ],
                           ],
                         ),
                       ),
                     ),
-                    for (int i = 0; i < usedCategories.length; i++)
-                      _CategoryAnalyticsRow(
-                        category: usedCategories[i],
-                        amount: categoryTotals[usedCategories[i].id] ?? 0,
-                        total: expenses,
-                        color: AppColors
-                            .chartPalette[i % AppColors.chartPalette.length],
-                        budget:
-                            data.budgets['${formatMonthKey(now)}|${usedCategories[i].id}'] ??
-                            usedCategories[i].monthlyBudgetMinor,
-                      ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-          if (data.error != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.x3),
-            Text(
-              data.error!,
-              style: const TextStyle(color: AppColors.brandStart),
-            ),
-          ],
-        ],
-      ),
-    ),
-  );
-}
-}
-
-class _IncomeExpenseChart extends StatelessWidget {
-  const _IncomeExpenseChart({
-    required this.items,
-    required this.months,
-    required this.now,
-  });
-  final List<ExpenseTransaction> items;
-  final int months;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) {
-    final List<DateTime> timeline = List<DateTime>.generate(
-      months,
-      (int index) => DateTime(now.year, now.month - months + 1 + index),
-    );
-    final List<int> expenseValues = <int>[];
-    final List<int> incomeValues = <int>[];
-    for (final DateTime month in timeline) {
-      int sum(TransactionType type) => items
-          .where(
-            (ExpenseTransaction item) =>
-                item.type == type &&
-                item.occurredAt.year == month.year &&
-                item.occurredAt.month == month.month,
-          )
-          .fold<int>(
-            0,
-            (int value, ExpenseTransaction item) => value + item.amountMinor,
-          );
-      expenseValues.add(sum(TransactionType.expense));
-      incomeValues.add(sum(TransactionType.income));
-    }
-    final int maxValue = <int>[
-      ...expenseValues,
-      ...incomeValues,
-    ].fold<int>(0, (int max, int value) => value > max ? value : max);
-    return BarChart(
-      BarChartData(
-        maxY: maxValue == 0 ? 100 : maxValue / 100 * 1.2,
-        gridData: const FlGridData(show: true, drawVerticalLine: false),
-        borderData: FlBorderData(show: false),
-        barTouchData: BarTouchData(enabled: true),
-        titlesData: FlTitlesData(
-          topTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          rightTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          leftTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: false),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 32,
-              getTitlesWidget: (double value, TitleMeta meta) {
-                final int index = value.toInt();
-                if (index < 0 || index >= timeline.length) {
-                  return const SizedBox.shrink();
-                }
-                return SideTitleWidget(
-                  meta: meta,
-                  child: Text(
-                    DateFormat('MMM').format(timeline[index]),
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-        barGroups: <BarChartGroupData>[
-          for (int i = 0; i < timeline.length; i++)
-            BarChartGroupData(
-              x: i,
-              barsSpace: 4,
-              barRods: <BarChartRodData>[
-                BarChartRodData(
-                  toY: expenseValues[i] / 100,
-                  color: AppColors.brandStart,
-                  width: months > 6 ? 7 : 12,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(4),
                   ),
                 ),
-                BarChartRodData(
-                  toY: incomeValues[i] / 100,
-                  color: AppColors.income,
-                  width: months > 6 ? 7 : 12,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(4),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    hPad,
+                    AppSpacing.x4,
+                    hPad,
+                    AppSpacing.x8 + 24,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppSpacing.contentMaxWidth,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            if (data.error != null) ...<Widget>[
+                              OfflineBanner(
+                                message: data.error!,
+                                onRetry: () => ref
+                                    .read(expenseDataProvider.notifier)
+                                    .refresh(),
+                              ),
+                              const SizedBox(height: AppSpacing.x3),
+                            ],
+                            if (!data.isConnected)
+                              SurfaceCard(
+                                child: EmptyState(
+                                  icon: Icons.insights_rounded,
+                                  title:
+                                      'Connect your spreadsheet to see analytics',
+                                  message:
+                                      'Income, expenses, savings, category insights and trend charts are calculated from your Google Sheet.',
+                                  actionLabel: 'Connect spreadsheet',
+                                  onAction: () =>
+                                      context.push('/connect-spreadsheet'),
+                                ),
+                              )
+                            else if (data.isInitialLoading ||
+                                (data.loading && data.transactions.isEmpty))
+                              const AnalyticsSkeleton()
+                            else ...<Widget>[
+                              BudgetGoalCard(
+                                spentMinor: budgetMonthSpentMinor,
+                                monthlyBudgetMinor: data.monthlyBudgetMinor,
+                                currency: data.currency,
+                                isConnected: data.isConnected,
+                              ),
+                              const SizedBox(height: AppSpacing.x4),
+                              Text(
+                                'Categories spend',
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: AppSpacing.x2),
+                              IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    Expanded(
+                                      child: CategoryHighlightCard(
+                                        key: const Key(
+                                          'analytics-highest-expense-card',
+                                        ),
+                                        title: 'Highest expense',
+                                        summary: highestCategory,
+                                        currency: data.currency,
+                                        emptyText: 'No expenses yet',
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.x2),
+                                    Expanded(
+                                      child: CategoryHighlightCard(
+                                        key: const Key(
+                                          'analytics-frequent-spend-card',
+                                        ),
+                                        title: 'Frequent spend',
+                                        summary: frequentCategory,
+                                        currency: data.currency,
+                                        emptyText: 'No transactions',
+                                        emphasizeCount: true,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.x3),
+                              _buildChartCards(
+                                context: context,
+                                sizeClass: sizeClass,
+                                compact320: compact320,
+                                yearlyPoints: yearlyPoints,
+                                breakdown: breakdown,
+                                heroSpentMinor: heroSpentMinor,
+                                heroPeriodName: heroPeriodName,
+                                currency: data.currency,
+                                categoryBudgets: categoryBudgets,
+                                dailyStats: dailyStats,
+                                currentShortLabel: currentShortLabel,
+                                previousShortLabel: previousShortLabel,
+                                comparisonItems: comparisonItems,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-        ],
+          );
+        },
       ),
     );
   }
-}
 
-class _CategoryAnalyticsRow extends StatelessWidget {
-  const _CategoryAnalyticsRow({
-    required this.category,
-    required this.amount,
-    required this.total,
-    required this.color,
-    required this.budget,
-  });
-  final ExpenseCategory category;
-  final int amount;
-  final int total;
-  final Color color;
-  final int budget;
+  Widget _buildChartCards({
+    required BuildContext context,
+    required WindowSizeClass sizeClass,
+    required bool compact320,
+    required List<MonthlySpendPoint> yearlyPoints,
+    required List<CategorySpendSummary> breakdown,
+    required int heroSpentMinor,
+    required String heroPeriodName,
+    required String currency,
+    required Map<String, int> categoryBudgets,
+    required DailyAverageStats dailyStats,
+    required String currentShortLabel,
+    required String previousShortLabel,
+    required List<CategoryMonthlyComparisonItem> comparisonItems,
+  }) {
+    final Widget incomeVsExpenses = IncomeVsExpensesCard(
+      points: yearlyPoints,
+      currency: currency,
+      shortMonthLabels: compact320,
+    );
+    final Widget savingsTrend = SavingsTrendCard(
+      points: yearlyPoints,
+      currency: currency,
+      shortMonthLabels: compact320,
+    );
+    final Widget categorySpending = CategorySpendingCard(
+      breakdown: breakdown,
+      totalExpensesMinor: heroSpentMinor,
+      periodLabel: heroPeriodName,
+      currency: currency,
+      categoryBudgets: categoryBudgets,
+      onManageCategories: () => context.push('/categories'),
+    );
+    final Widget dailyAverage = DailyAverageCard(
+      stats: dailyStats,
+      currentLabel: currentShortLabel,
+      previousLabel: previousShortLabel,
+      currency: currency,
+    );
+    final Widget monthlyComparison = MonthlyComparisonCard(
+      items: comparisonItems,
+      currentLabel: currentShortLabel,
+      previousLabel: previousShortLabel,
+      currency: currency,
+    );
 
-  @override
-  Widget build(BuildContext context) {
-    final int percent = total == 0 ? 0 : (amount * 100 / total).round();
-    final bool overBudget = budget > 0 && amount > budget;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
-      child: Row(
+    if (sizeClass.isExpanded) {
+      return Row(
+        key: const Key('analytics-expanded-masonry'),
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: AppSpacing.x2),
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text(
-                  category.name,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 4),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(5),
-                  child: LinearProgressIndicator(
-                    value: total == 0 ? 0 : amount / total,
-                    minHeight: 5,
-                    color: color,
-                    backgroundColor: AppColors.border,
-                  ),
-                ),
+                incomeVsExpenses,
+                const SizedBox(height: AppSpacing.x3),
+                categorySpending,
+                const SizedBox(height: AppSpacing.x3),
+                monthlyComparison,
               ],
             ),
           ),
           const SizedBox(width: AppSpacing.x3),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Text(
-                formatMoney(amount),
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-              Text(
-                budget > 0
-                    ? '$percent% · ${formatMoney(budget)} budget'
-                    : '$percent%',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: overBudget
-                      ? AppColors.brandStart
-                      : AppColors.textSecondary,
-                ),
-              ),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                savingsTrend,
+                const SizedBox(height: AppSpacing.x3),
+                dailyAverage,
+              ],
+            ),
           ),
         ],
-      ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        incomeVsExpenses,
+        const SizedBox(height: AppSpacing.x3),
+        savingsTrend,
+        const SizedBox(height: AppSpacing.x3),
+        categorySpending,
+        const SizedBox(height: AppSpacing.x3),
+        dailyAverage,
+        const SizedBox(height: AppSpacing.x3),
+        monthlyComparison,
+      ],
     );
   }
 }
 
-class _Legend extends StatelessWidget {
-  const _Legend({required this.color, required this.label});
-  final Color color;
-  final String label;
+class _AnalyticsHeaderBar extends StatelessWidget {
+  const _AnalyticsHeaderBar({
+    required this.mode,
+    required this.selectedYear,
+    required this.availableYears,
+    required this.compact,
+    required this.onBack,
+    required this.onModeChanged,
+    required this.onYearChanged,
+  });
+
+  final AnalyticsPeriodMode mode;
+  final int selectedYear;
+  final List<int> availableYears;
+  final bool compact;
+  final VoidCallback onBack;
+  final ValueChanged<AnalyticsPeriodMode> onModeChanged;
+  final ValueChanged<int> onYearChanged;
+
   @override
-  Widget build(BuildContext context) => Row(
-    children: <Widget>[
-      Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Material(
+          color: Colors.white.withValues(alpha: 0.16),
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const Key('analytics-back-btn'),
+            onTap: onBack,
+            child: Padding(
+              padding: EdgeInsets.all(compact ? 7 : 8),
+              child: const Icon(
+                Icons.arrow_back_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+          ),
+        ),
+        SizedBox(width: compact ? 8 : 12),
+        Expanded(
+          child: Text(
+            'Analytics',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: compact ? 18 : 21,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        _GradientDropdownPill<AnalyticsPeriodMode>(
+          key: const Key('analytics-range-dropdown'),
+          value: mode,
+          compact: compact,
+          labelFor: (AnalyticsPeriodMode m) =>
+              m == AnalyticsPeriodMode.month ? 'Month' : 'Year',
+          items: AnalyticsPeriodMode.values,
+          onChanged: onModeChanged,
+        ),
+        SizedBox(width: compact ? 6 : 8),
+        _GradientDropdownPill<int>(
+          key: const Key('analytics-year-selector'),
+          value: selectedYear,
+          compact: compact,
+          labelFor: (int y) => '$y',
+          items: availableYears,
+          onChanged: onYearChanged,
+        ),
+      ],
+    );
+  }
+}
+
+class _GradientDropdownPill<T> extends StatelessWidget {
+  const _GradientDropdownPill({
+    required this.value,
+    required this.items,
+    required this.labelFor,
+    required this.onChanged,
+    required this.compact,
+    super.key,
+  });
+
+  final T value;
+  final List<T> items;
+  final String Function(T) labelFor;
+  final ValueChanged<T> onChanged;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 9 : 12,
+        vertical: compact ? 4 : 5,
       ),
-      const SizedBox(width: AppSpacing.x1),
-      Text(label, style: Theme.of(context).textTheme.labelSmall),
-    ],
-  );
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          isDense: true,
+          dropdownColor: const Color(0xFF8F1A07),
+          icon: const Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: Colors.white,
+            size: 16,
+          ),
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: compact ? 11.5 : 12.5,
+            fontWeight: FontWeight.w700,
+          ),
+          items: items
+              .map(
+                (T item) => DropdownMenuItem<T>(
+                  value: item,
+                  child: Text(
+                    labelFor(item),
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+              )
+              .toList(growable: false),
+          onChanged: (T? next) {
+            if (next != null) onChanged(next);
+          },
+        ),
+      ),
+    );
+  }
 }
