@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/date_formatters.dart';
+import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
@@ -161,7 +162,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
                       for (final ExpenseCategory category in categories)
                         DropdownMenuItem<String>(
                           value: category.id,
-                          child: Text(category.name),
+                          child: Text(TextCapitalizer.label(category.name)),
                         ),
                     ],
                     onChanged: (String? value) =>

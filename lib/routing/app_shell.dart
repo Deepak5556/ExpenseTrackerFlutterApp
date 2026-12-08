@@ -58,7 +58,6 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final StatefulNavigationShell navigationShell = widget.navigationShell;
-    ref.watch(expenseDataProvider);
     return ResponsiveBuilder(
       builder:
           (

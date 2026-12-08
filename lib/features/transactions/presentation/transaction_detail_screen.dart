@@ -8,6 +8,7 @@ import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
+import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/utils/window_size_class.dart';
@@ -231,7 +232,9 @@ class _TransactionDetailScreenState
                                 children: <Widget>[
                                   Text(
                                     item.paymentMethod.isNotEmpty
-                                        ? item.paymentMethod
+                                        ? TextCapitalizer.label(
+                                            item.paymentMethod,
+                                          )
                                         : 'Recorded in Sheet',
                                     style: Theme.of(context)
                                         .textTheme
@@ -240,7 +243,7 @@ class _TransactionDetailScreenState
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${income ? 'Income' : 'Expense'} · ${item.categoryName}',
+                                    '${income ? 'Income' : 'Expense'} · ${TextCapitalizer.label(item.categoryName)}',
                                     style: Theme.of(context)
                                         .textTheme
                                         .bodySmall
@@ -267,7 +270,7 @@ class _TransactionDetailScreenState
                             const Divider(height: 1, color: AppColors.divider),
                             _DetailRow(
                               label: 'Category',
-                              value: item.categoryName,
+                              value: TextCapitalizer.label(item.categoryName),
                               icon: Icons.category_outlined,
                             ),
                             const Divider(height: 1, color: AppColors.divider),

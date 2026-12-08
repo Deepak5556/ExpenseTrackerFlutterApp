@@ -6,6 +6,7 @@ import '../../../../core/theme/app_design_tokens.dart';
 import '../../../../core/utils/category_visuals.dart';
 import '../../../../core/utils/finance_calculator.dart';
 import '../../../../core/utils/money_formatter.dart';
+import '../../../../core/utils/text_capitalizer.dart';
 import '../../../../core/widgets/design_system_widgets.dart';
 
 const Duration kChartAnimDuration = Duration(milliseconds: 350);
@@ -333,7 +334,7 @@ class CategoryHighlightCard extends StatelessWidget {
                     const SizedBox(width: AppSpacing.x2),
                     Expanded(
                       child: Text(
-                        item.categoryName,
+                        TextCapitalizer.label(item.categoryName),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -817,7 +818,9 @@ class _CategorySpendingCardState extends State<CategorySpendingCard> {
                             children: <Widget>[
                               Text(
                                 active != null
-                                    ? active.categoryName
+                                    ? TextCapitalizer.label(
+                                        active.categoryName,
+                                      )
                                     : 'Total spent',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -895,7 +898,7 @@ class _RankedCategoryRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  item.categoryName,
+                  TextCapitalizer.label(item.categoryName),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -1254,7 +1257,7 @@ class _CategoryComparisonRow extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  item.categoryName,
+                  TextCapitalizer.label(item.categoryName),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(

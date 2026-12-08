@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_design_tokens.dart';
 import '../utils/money_formatter.dart';
+import '../utils/text_capitalizer.dart';
 import '../utils/window_size_class.dart';
 
 class GradientHeader extends StatelessWidget {
@@ -459,7 +460,7 @@ class SectionHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                title,
+                TextCapitalizer.sentenceCase(title),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge,
@@ -467,7 +468,7 @@ class SectionHeader extends StatelessWidget {
               if (subtitle != null) ...<Widget>[
                 const SizedBox(height: AppSpacing.x1),
                 Text(
-                  subtitle!,
+                  TextCapitalizer.sentenceCase(subtitle!),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall
@@ -600,20 +601,23 @@ class EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.x4),
             Text(
-              title,
+              TextCapitalizer.sentenceCase(title),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: AppSpacing.x2),
             Text(
-              message,
+              TextCapitalizer.sentenceCase(message),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: AppColors.textSecondary),
             ),
             if (actionLabel != null) ...<Widget>[
               const SizedBox(height: AppSpacing.x4),
-              FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+              FilledButton(
+                onPressed: onAction,
+                child: Text(TextCapitalizer.label(actionLabel!)),
+              ),
             ],
           ],
         ),

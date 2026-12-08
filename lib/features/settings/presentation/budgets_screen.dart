@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
+import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
@@ -127,7 +128,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                       for (final ExpenseCategory category in categories)
                         DropdownMenuItem<String>(
                           value: category.id,
-                          child: Text(category.name),
+                          child: Text(TextCapitalizer.label(category.name)),
                         ),
                     ],
                     onChanged: (String? value) {
@@ -263,7 +264,7 @@ class _BudgetProgressRow extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  category.name,
+                  TextCapitalizer.label(category.name),
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),

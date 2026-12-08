@@ -7,10 +7,10 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
+import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/window_size_class.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/offline_banner.dart';
-import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/widgets/skeleton_loader.dart';
 import '../../../features/data/expense_data_provider.dart';
 import '../../../models/expense_category.dart';
@@ -32,62 +32,90 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
   DateTime? _month = DateTime(DateTime.now().year, DateTime.now().month);
   String _sort = 'newest';
 
+  List<ExpenseTransaction>? _cachedSourceTx;
+  String? _cachedQuery;
+  String? _cachedType;
+  String? _cachedCategoryId;
+  String? _cachedPaymentMethod;
+  DateTime? _cachedMonth;
+  String? _cachedSort;
+  String? _cachedCurrency;
+  _JournalViewData? _cachedViewData;
+
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final ExpenseDataState data = ref.watch(expenseDataProvider);
-    final List<String> paymentMethods = data.transactions
-        .map((ExpenseTransaction t) => t.paymentMethod.trim())
-        .where((String p) => p.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+  _JournalViewData _getViewData(ExpenseDataState data) {
+    final bool cacheValid =
+        _cachedViewData != null &&
+        identical(_cachedSourceTx, data.transactions) &&
+        _cachedQuery == _query &&
+        _cachedType == _type &&
+        _cachedCategoryId == _categoryId &&
+        _cachedPaymentMethod == _paymentMethod &&
+        _cachedMonth == _month &&
+        _cachedSort == _sort &&
+        _cachedCurrency == data.currency;
+    if (cacheValid) return _cachedViewData!;
 
-    final List<ExpenseTransaction> items =
-        data.transactions.where((ExpenseTransaction item) {
-          final String query = _query.toLowerCase().trim();
-          final bool matchesSearch =
-              query.isEmpty ||
-              <String>[
-                item.title,
-                item.categoryName,
-                item.notes,
-                item.paymentMethod,
-                formatMoney(item.amountMinor),
-              ].any((String value) => value.toLowerCase().contains(query));
-          final bool matchesType = _type == 'all' || item.type.name == _type;
-          final bool matchesCategory =
-              _categoryId == null || item.categoryId == _categoryId;
-          final bool matchesMethod =
-              _paymentMethod == null ||
-              item.paymentMethod.trim().toLowerCase() ==
-                  _paymentMethod!.toLowerCase();
-          final bool matchesMonth =
-              _month == null ||
-              (item.occurredAt.year == _month!.year &&
-                  item.occurredAt.month == _month!.month);
-          return matchesSearch &&
-              matchesType &&
-              matchesCategory &&
-              matchesMethod &&
-              matchesMonth;
-        }).toList()..sort((ExpenseTransaction a, ExpenseTransaction b) {
-          switch (_sort) {
-            case 'oldest':
-              return a.occurredAt.compareTo(b.occurredAt);
-            case 'amount_high':
-              return b.amountMinor.compareTo(a.amountMinor);
-            case 'amount_low':
-              return a.amountMinor.compareTo(b.amountMinor);
-            default:
-              return b.occurredAt.compareTo(a.occurredAt);
-          }
-        });
+    final Set<String> methodSet = <String>{};
+    for (final ExpenseTransaction t in data.transactions) {
+      final String m = t.paymentMethod.trim();
+      if (m.isNotEmpty) methodSet.add(m);
+    }
+    final List<String> paymentMethods = methodSet.toList()..sort();
+
+    final String query = _query.toLowerCase().trim();
+    final bool hasAmountToken =
+        query.isNotEmpty && RegExp(r'[0-9₹$€£]').hasMatch(query);
+    final String? methodLower = _paymentMethod?.toLowerCase();
+
+    final List<ExpenseTransaction> items = <ExpenseTransaction>[];
+    for (final ExpenseTransaction item in data.transactions) {
+      if (_type != 'all' && item.type.name != _type) continue;
+      if (_categoryId != null && item.categoryId != _categoryId) continue;
+      if (methodLower != null &&
+          item.paymentMethod.trim().toLowerCase() != methodLower) {
+        continue;
+      }
+      if (_month != null &&
+          (item.occurredAt.year != _month!.year ||
+              item.occurredAt.month != _month!.month)) {
+        continue;
+      }
+      if (query.isNotEmpty) {
+        final bool textHit =
+            item.title.toLowerCase().contains(query) ||
+            item.categoryName.toLowerCase().contains(query) ||
+            item.notes.toLowerCase().contains(query) ||
+            item.paymentMethod.toLowerCase().contains(query);
+        if (!textHit &&
+            (!hasAmountToken ||
+                !formatMoney(
+                  item.amountMinor,
+                  currency: data.currency,
+                ).toLowerCase().contains(query))) {
+          continue;
+        }
+      }
+      items.add(item);
+    }
+
+    items.sort((ExpenseTransaction a, ExpenseTransaction b) {
+      switch (_sort) {
+        case 'oldest':
+          return a.occurredAt.compareTo(b.occurredAt);
+        case 'amount_high':
+          return b.amountMinor.compareTo(a.amountMinor);
+        case 'amount_low':
+          return a.amountMinor.compareTo(b.amountMinor);
+        default:
+          return b.occurredAt.compareTo(a.occurredAt);
+      }
+    });
 
     int expenseTotal = 0;
     int incomeTotal = 0;
@@ -104,6 +132,54 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
       items,
       groupByDay: groupByDay,
     );
+
+    final List<_JournalRow> flatRows = <_JournalRow>[];
+    for (int g = 0; g < groups.length; g++) {
+      final _DateGroup group = groups[g];
+      flatRows.add(
+        _JournalRow.header(
+          headerLabel: group.label.toUpperCase(),
+          netLabel: group.netLabelForCurrency(data.currency),
+          isFirstGroup: g == 0,
+        ),
+      );
+      for (int i = 0; i < group.items.length; i++) {
+        flatRows.add(
+          _JournalRow.tx(
+            item: group.items[i],
+            isFirstInGroup: i == 0,
+            isLastInGroup: i == group.items.length - 1,
+          ),
+        );
+      }
+    }
+
+    final _JournalViewData computed = _JournalViewData(
+      paymentMethods: paymentMethods,
+      filteredCount: items.length,
+      expenseTotalMinor: expenseTotal,
+      incomeTotalMinor: incomeTotal,
+      rows: flatRows,
+    );
+
+    _cachedSourceTx = data.transactions;
+    _cachedQuery = _query;
+    _cachedType = _type;
+    _cachedCategoryId = _categoryId;
+    _cachedPaymentMethod = _paymentMethod;
+    _cachedMonth = _month;
+    _cachedSort = _sort;
+    _cachedCurrency = data.currency;
+    _cachedViewData = computed;
+    return computed;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ExpenseDataState data = ref.watch(expenseDataProvider);
+    final _JournalViewData view = _getViewData(data);
+    final List<String> paymentMethods = view.paymentMethods;
+    final double hPad = context.windowSizeClass.pagePadding;
 
     return Scaffold(
       backgroundColor: AppColors.pageBackground,
@@ -138,10 +214,26 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
             await ref.read(expenseDataProvider.notifier).refresh();
           }
         },
-        child: ResponsiveListView(
+        child: CustomScrollView(
           key: const PageStorageKey<String>('journal-scroll'),
           physics: const AlwaysScrollableScrollPhysics(),
-          children: <Widget>[
+          slivers: <Widget>[
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                hPad,
+                AppSpacing.x4,
+                hPad,
+                view.rows.isEmpty ? AppSpacing.x8 : 0,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppSpacing.contentMaxWidth,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
             // GPay-style crisp pill search bar
             SearchBar(
               key: const ValueKey<String>('journal-search'),
@@ -258,7 +350,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                           DropdownMenuItem<String?>(
                             value: cat.id,
                             child: Text(
-                              cat.name,
+                              TextCapitalizer.label(cat.name),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -281,7 +373,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                         for (final String method in paymentMethods)
                           DropdownMenuItem<String?>(
                             value: method,
-                            child: Text(method),
+                            child: Text(TextCapitalizer.label(method)),
                           ),
                       ],
                       onChanged: (String? value) =>
@@ -306,9 +398,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                 periodLabel: _month == null
                     ? 'All dates'
                     : formatMonthLabel(_month!),
-                count: items.length,
-                expenseTotalMinor: expenseTotal,
-                incomeTotalMinor: incomeTotal,
+                count: view.filteredCount,
+                expenseTotalMinor: view.expenseTotalMinor,
+                incomeTotalMinor: view.incomeTotalMinor,
                 currency: data.currency,
                 loading: data.isInitialLoading,
               ),
@@ -327,7 +419,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
             else if (data.isInitialLoading ||
                 (data.loading && data.transactions.isEmpty))
               const TransactionListSkeleton()
-            else if (items.isEmpty)
+            else if (view.filteredCount == 0)
               SurfaceCard(
                 child: EmptyState(
                   icon: Icons.search_off_rounded,
@@ -351,67 +443,77 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                           _month = null;
                         }),
                 ),
-              )
-            else
-              for (int g = 0; g < groups.length; g++) ...<Widget>[
-                Padding(
-                  padding: EdgeInsets.only(
-                    left: 4,
-                    right: 4,
-                    top: g == 0 ? 0 : AppSpacing.x3,
-                    bottom: AppSpacing.x2,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: <Widget>[
-                      Text(
-                        groups[g].label.toUpperCase(),
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.7,
-                        ),
-                      ),
-                      Text(
-                        groups[g].netLabelForCurrency(data.currency),
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                RepaintBoundary(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.card,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.border),
-                      boxShadow: AppShadows.card,
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: <Widget>[
-                        for (int i = 0; i < groups[g].items.length; i++) ...<Widget>[
-                          if (i > 0)
-                            const Divider(
-                              height: 1,
-                              indent: 72,
-                              endIndent: AppSpacing.x4,
-                              color: AppColors.divider,
-                            ),
-                          _GPayTransactionTile(
-                            item: groups[g].items[i],
-                            currency: data.currency,
-                          ),
-                        ],
+              ),
                       ],
                     ),
                   ),
                 ),
-              ],
-            const SizedBox(height: AppSpacing.x8),
+              ),
+            ),
+            if (data.isConnected &&
+                !data.isInitialLoading &&
+                !(data.loading && data.transactions.isEmpty) &&
+                view.rows.isNotEmpty)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(hPad, 0, hPad, AppSpacing.x8),
+                sliver: SliverList.builder(
+                  itemCount: view.rows.length,
+                  itemBuilder: (BuildContext context, int index) {
+                    final _JournalRow row = view.rows[index];
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppSpacing.contentMaxWidth,
+                        ),
+                        child: row.isHeader
+                            ? Padding(
+                                padding: EdgeInsets.only(
+                                  left: 4,
+                                  right: 4,
+                                  top: row.isFirstGroup ? 0 : AppSpacing.x3,
+                                  bottom: AppSpacing.x2,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: <Widget>[
+                                    Text(
+                                      row.headerLabel!,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: AppColors.textSecondary,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.7,
+                                          ),
+                                    ),
+                                    Text(
+                                      row.netLabel!,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: AppColors.textSecondary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : RepaintBoundary(
+                                child: _GroupedTransactionCardRow(
+                                  item: row.item!,
+                                  currency: data.currency,
+                                  isFirst: row.isFirstInGroup,
+                                  isLast: row.isLastInGroup,
+                                ),
+                              ),
+                      ),
+                    );
+                  },
+                ),
+              ),
           ],
         ),
       ),
@@ -727,9 +829,11 @@ class _GPayTransactionTile extends StatelessWidget {
     final String initial = _merchantInitial(item.title, item.categoryName);
     final (Color avatarBg, Color avatarFg) = _avatarPalette(item);
     final String timeStr = formatTime24h(item.occurredAt);
-    final String subtitle = item.paymentMethod.trim().isNotEmpty
-        ? '$timeStr · ${item.categoryName} · ${item.paymentMethod}'
-        : '$timeStr · ${item.categoryName}';
+    final String catLabel = TextCapitalizer.label(item.categoryName);
+    final String methodLabel = TextCapitalizer.label(item.paymentMethod);
+    final String subtitle = methodLabel.trim().isNotEmpty
+        ? '$timeStr · $catLabel · $methodLabel'
+        : '$timeStr · $catLabel';
 
     return InkWell(
       onTap: () => context.push('/transaction/${item.id}'),
@@ -868,5 +972,104 @@ class _GPayTransactionTile extends StatelessWidget {
     ];
     final int idx = item.categoryName.hashCode.abs() % palettes.length;
     return palettes[idx];
+  }
+}
+
+class _JournalViewData {
+  const _JournalViewData({
+    required this.paymentMethods,
+    required this.filteredCount,
+    required this.expenseTotalMinor,
+    required this.incomeTotalMinor,
+    required this.rows,
+  });
+
+  final List<String> paymentMethods;
+  final int filteredCount;
+  final int expenseTotalMinor;
+  final int incomeTotalMinor;
+  final List<_JournalRow> rows;
+}
+
+class _JournalRow {
+  const _JournalRow.header({
+    required this.headerLabel,
+    required this.netLabel,
+    required this.isFirstGroup,
+  }) : isHeader = true,
+       item = null,
+       isFirstInGroup = false,
+       isLastInGroup = false;
+
+  const _JournalRow.tx({
+    required this.item,
+    required this.isFirstInGroup,
+    required this.isLastInGroup,
+  }) : isHeader = false,
+       headerLabel = null,
+       netLabel = null,
+       isFirstGroup = false;
+
+  final bool isHeader;
+  final String? headerLabel;
+  final String? netLabel;
+  final bool isFirstGroup;
+  final ExpenseTransaction? item;
+  final bool isFirstInGroup;
+  final bool isLastInGroup;
+}
+
+class _GroupedTransactionCardRow extends StatelessWidget {
+  const _GroupedTransactionCardRow({
+    required this.item,
+    required this.currency,
+    required this.isFirst,
+    required this.isLast,
+  });
+
+  final ExpenseTransaction item;
+  final String currency;
+  final bool isFirst;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius radius = BorderRadius.vertical(
+      top: isFirst ? const Radius.circular(20) : Radius.zero,
+      bottom: isLast ? const Radius.circular(20) : Radius.zero,
+    );
+    const BorderSide side = BorderSide(color: AppColors.border);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: radius,
+        border: Border(
+          left: side,
+          right: side,
+          top: isFirst ? side : BorderSide.none,
+          bottom: isLast ? side : BorderSide.none,
+        ),
+        boxShadow: isLast ? AppShadows.card : null,
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Material(
+          color: Colors.transparent,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (!isFirst)
+                const Divider(
+                  height: 1,
+                  indent: 72,
+                  endIndent: AppSpacing.x4,
+                  color: AppColors.divider,
+                ),
+              _GPayTransactionTile(item: item, currency: currency),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

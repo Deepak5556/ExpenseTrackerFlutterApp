@@ -325,6 +325,7 @@ class SharedPreferencesCacheManager implements CacheManager {
   SharedPreferencesCacheManager(this._prefs);
 
   final SharedPreferences _prefs;
+  DateTime? _lastRecordedActivityUtc;
 
   static const String _keySpreadsheetId = 'connected_spreadsheet_id';
   static const String _keySpreadsheetName = 'connected_spreadsheet_name';
@@ -486,12 +487,12 @@ class SharedPreferencesCacheManager implements CacheManager {
   @override
   Future<void> setLastActiveTimestamp(DateTime? timestamp) async {
     if (timestamp == null) {
+      _lastRecordedActivityUtc = null;
       await _prefs.remove(_keyLastActiveTimestamp);
     } else {
-      await _prefs.setString(
-        _keyLastActiveTimestamp,
-        timestamp.toUtc().toIso8601String(),
-      );
+      final DateTime utc = timestamp.toUtc();
+      _lastRecordedActivityUtc = utc;
+      await _prefs.setString(_keyLastActiveTimestamp, utc.toIso8601String());
     }
   }
 
@@ -509,11 +510,20 @@ class SharedPreferencesCacheManager implements CacheManager {
 
   @override
   Future<void> recordActivity(DateTime now) async {
-    await setLastActiveTimestamp(now);
+    final DateTime utcNow = now.toUtc();
+    final DateTime? last = _lastRecordedActivityUtc ?? lastActiveTimestamp;
+    if (last != null &&
+        _prefs.containsKey(_keyLastActiveTimestamp) &&
+        utcNow.difference(last).abs() < const Duration(seconds: 30)) {
+      _lastRecordedActivityUtc = last;
+      return;
+    }
+    await setLastActiveTimestamp(utcNow);
   }
 
   @override
   Future<void> setSessionStatus(String status) async {
+    if (_prefs.getString(_keySessionStatus) == status) return;
     await _prefs.setString(_keySessionStatus, status);
   }
 
@@ -545,14 +555,18 @@ class SharedPreferencesCacheManager implements CacheManager {
       }
     }
     await clearConnection();
+    _lastRecordedActivityUtc = null;
     await _prefs.remove(_keyLastActiveTimestamp);
     await _prefs.remove(_keyLoginTimestamp);
     await _prefs.remove(_keySelectedFinancialYear);
-    await _prefs.setString(_keySessionStatus, status);
+    if (_prefs.getString(_keySessionStatus) != status) {
+      await _prefs.setString(_keySessionStatus, status);
+    }
   }
 
   @override
   Future<void> setSelectedCurrency(String currency) async {
+    if (_prefs.getString(_keyCurrency) == currency) return;
     await _prefs.setString(_keyCurrency, currency);
   }
 
@@ -563,25 +577,30 @@ class SharedPreferencesCacheManager implements CacheManager {
 
   @override
   Future<void> setSchemaVersion(int version) async {
+    if (_prefs.getInt(_keySchemaVersion) == version) return;
     await _prefs.setInt(_keySchemaVersion, version);
   }
 
   @override
   Future<void> setLastDashboardFilterMonth(String? month) async {
     if (month == null) {
-      await _prefs.remove(_keyDashboardFilterMonth);
-    } else {
+      if (_prefs.containsKey(_keyDashboardFilterMonth)) {
+        await _prefs.remove(_keyDashboardFilterMonth);
+      }
+    } else if (_prefs.getString(_keyDashboardFilterMonth) != month) {
       await _prefs.setString(_keyDashboardFilterMonth, month);
     }
   }
 
   @override
   Future<void> setOnboardingComplete(bool complete) async {
+    if (_prefs.getBool(_keyOnboardingComplete) == complete) return;
     await _prefs.setBool(_keyOnboardingComplete, complete);
   }
 
   @override
   Future<void> setNotificationsEnabled(bool enabled) async {
+    if (_prefs.getBool(_keyNotificationsEnabled) == enabled) return;
     await _prefs.setBool(_keyNotificationsEnabled, enabled);
   }
 

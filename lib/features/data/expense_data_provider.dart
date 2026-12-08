@@ -221,6 +221,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
   late CacheManager _cacheManager;
   bool _initializationStarted = false;
   bool _isRefreshing = false;
+  Future<void>? _inFlightRefresh;
 
   @override
   ExpenseDataState build() {
@@ -501,7 +502,19 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     });
   }
 
-  Future<void> refresh({bool force = true}) async {
+  Future<void> refresh({bool force = true}) {
+    final Future<void>? active = _inFlightRefresh;
+    if (active != null) return active;
+    final Future<void> run = _performRefresh(force: force);
+    _inFlightRefresh = run;
+    return run.whenComplete(() {
+      if (identical(_inFlightRefresh, run)) {
+        _inFlightRefresh = null;
+      }
+    });
+  }
+
+  Future<void> _performRefresh({bool force = true}) async {
     if (_isRefreshing) return;
     if (_repository.spreadsheetId == null && state.spreadsheetId != null) {
       _repository.setConnectionId(state.spreadsheetId);

@@ -9,6 +9,7 @@ import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/financial_summary.dart';
 import '../../../core/utils/money_formatter.dart';
+import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/window_size_class.dart';
 import '../../../core/widgets/budget_goal_card.dart';
 import '../../../core/widgets/design_system_widgets.dart';
@@ -35,13 +36,6 @@ class HomeScreen extends ConsumerWidget {
           ) {
             final double padding = sizeClass.pagePadding;
             final DateTime now = DateTime.now();
-            final List<ExpenseTransaction> monthItems = data.transactions
-                .where(
-                  (ExpenseTransaction item) =>
-                      item.occurredAt.year == now.year &&
-                      item.occurredAt.month == now.month,
-                )
-                .toList(growable: false);
             final MonthlyFinancialSummary summary = computeMonthlySummary(
               transactions: data.transactions,
               targetMonth: now,
@@ -51,12 +45,14 @@ class HomeScreen extends ConsumerWidget {
             final int expenses = summary.expensesMinor;
             final int salary = summary.effectiveSalaryMinor;
             final int remaining = summary.remainingBalanceMinor;
-            final List<ExpenseTransaction> recent = data.transactions.toList()
-              ..sort(
-                (ExpenseTransaction a, ExpenseTransaction b) =>
-                    b.occurredAt.compareTo(a.occurredAt),
-              );
-            final Map<String, int> categoryTotals = _categoryTotals(monthItems);
+            final List<ExpenseTransaction> recent = _topRecentTransactions(
+              data.transactions,
+              limit: 5,
+            );
+            final Map<String, int> categoryTotals = _categoryTotalsForMonth(
+              data.transactions,
+              now,
+            );
             final int expenseCount = summary.expenseCount;
 
             final bool isInitialLoading = data.isInitialLoading;
@@ -633,11 +629,49 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  static Map<String, int> _categoryTotals(List<ExpenseTransaction> items) {
+  /// Returns up to [limit] most recent transactions in O(n) without sorting
+  /// the entire transaction history on every dashboard rebuild.
+  static List<ExpenseTransaction> _topRecentTransactions(
+    List<ExpenseTransaction> items, {
+    required int limit,
+  }) {
+    if (items.isEmpty || limit <= 0) return const <ExpenseTransaction>[];
+    final List<ExpenseTransaction> top = <ExpenseTransaction>[];
+    for (final ExpenseTransaction item in items) {
+      if (top.length < limit) {
+        top.add(item);
+        int i = top.length - 1;
+        while (i > 0 && top[i].occurredAt.isAfter(top[i - 1].occurredAt)) {
+          final ExpenseTransaction swap = top[i - 1];
+          top[i - 1] = top[i];
+          top[i] = swap;
+          i--;
+        }
+      } else if (item.occurredAt.isAfter(top.last.occurredAt)) {
+        top[top.length - 1] = item;
+        int i = top.length - 1;
+        while (i > 0 && top[i].occurredAt.isAfter(top[i - 1].occurredAt)) {
+          final ExpenseTransaction swap = top[i - 1];
+          top[i - 1] = top[i];
+          top[i] = swap;
+          i--;
+        }
+      }
+    }
+    return top;
+  }
+
+  static Map<String, int> _categoryTotalsForMonth(
+    List<ExpenseTransaction> items,
+    DateTime month,
+  ) {
     final Map<String, int> totals = <String, int>{};
-    for (final ExpenseTransaction item in items.where(
-      (ExpenseTransaction t) => t.type == TransactionType.expense,
-    )) {
+    for (final ExpenseTransaction item in items) {
+      if (item.type != TransactionType.expense ||
+          item.occurredAt.year != month.year ||
+          item.occurredAt.month != month.month) {
+        continue;
+      }
       totals.update(
         item.categoryId,
         (int old) => old + item.amountMinor,
@@ -696,22 +730,17 @@ class _MonthlyTrajectory extends StatelessWidget {
       6,
       (int index) => DateTime(now.year, now.month - 5 + index),
     );
-    final List<int> values = months
-        .map(
-          (DateTime month) => items
-              .where(
-                (ExpenseTransaction item) =>
-                    item.type == TransactionType.expense &&
-                    item.occurredAt.year == month.year &&
-                    item.occurredAt.month == month.month,
-              )
-              .fold<int>(
-                0,
-                (int total, ExpenseTransaction item) =>
-                    total + item.amountMinor,
-              ),
-        )
-        .toList();
+    final List<int> values = List<int>.filled(6, 0);
+    final int baseMonthIndex = months.first.year * 12 + months.first.month - 1;
+    for (final ExpenseTransaction item in items) {
+      if (item.type != TransactionType.expense) continue;
+      final int offset =
+          (item.occurredAt.year * 12 + item.occurredAt.month - 1) -
+          baseMonthIndex;
+      if (offset >= 0 && offset < 6) {
+        values[offset] += item.amountMinor;
+      }
+    }
     final int maxValue = values.fold<int>(
       0,
       (int max, int value) => value > max ? value : max,
@@ -922,7 +951,7 @@ class _CategorySummary extends StatelessWidget {
                         const SizedBox(width: AppSpacing.x2),
                         Expanded(
                           child: Text(
-                            category.name,
+                            TextCapitalizer.label(category.name),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodyMedium
@@ -1025,7 +1054,7 @@ class _TransactionTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${item.categoryName} · ${formatDate(item.occurredAt)}',
+                    '${TextCapitalizer.label(item.categoryName)} · ${formatDate(item.occurredAt)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(

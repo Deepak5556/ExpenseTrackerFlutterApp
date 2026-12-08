@@ -13,6 +13,7 @@ import '../../../core/utils/category_visuals.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/sound_effects.dart';
+import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/skeleton_loader.dart';
 import '../../../models/category_model.dart';
@@ -832,7 +833,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                       const SizedBox(width: AppSpacing.x2),
                       Expanded(
                         child: Text(
-                          cat.name,
+                          TextCapitalizer.label(cat.name),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w500),
@@ -1015,7 +1016,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           children: <Widget>[
             for (final String method in _paymentMethods)
               ChoiceChip(
-                label: Text(method),
+                label: Text(TextCapitalizer.label(method)),
                 selected: _paymentMethod == method,
                 selectedColor: AppColors.brandStart,
                 labelStyle: TextStyle(

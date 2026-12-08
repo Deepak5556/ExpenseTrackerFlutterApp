@@ -9,6 +9,7 @@ import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/category_visuals.dart';
 import '../../../core/utils/money_formatter.dart';
+import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../features/data/expense_data_provider.dart';
@@ -656,7 +657,7 @@ class _CategoryTile extends StatelessWidget {
         children: <Widget>[
           Flexible(
             child: Text(
-              category.name,
+              TextCapitalizer.label(category.name),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

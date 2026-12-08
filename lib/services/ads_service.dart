@@ -223,9 +223,15 @@ class GoogleMobileAdsBackend implements AdsBackend {
   }
 
   @override
-  Future<AdSize?> getAdaptiveBannerSize(int widthDp) {
-    if (!isSupportedPlatform || widthDp <= 0) return Future<AdSize?>.value();
-    return AdSize.getLargeAnchoredAdaptiveBannerAdSize(widthDp);
+  Future<AdSize?> getAdaptiveBannerSize(int widthDp) async {
+    if (!isSupportedPlatform || widthDp <= 0) return null;
+    // Standard anchored adaptive size keeps mobile banner height compact (~50-54 dp)
+    // rather than getLargeAnchoredAdaptiveBannerAdSize which allocates ~70-90+ dp.
+    // ignore: deprecated_member_use
+    final AdSize? size = await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
+      widthDp,
+    );
+    return size ?? AdSize.banner;
   }
 
   @override

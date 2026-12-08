@@ -27,7 +27,7 @@ class AdSlot extends ConsumerStatefulWidget {
 }
 
 class _AdSlotState extends ConsumerState<AdSlot> {
-  static const double _defaultPlaceholderHeight = 60.0;
+  static const double _defaultPlaceholderHeight = 48.0;
 
   _AdSlotPhase _phase = _AdSlotPhase.idle;
   BannerAdHandle? _adHandle;
@@ -199,14 +199,11 @@ class _AdSlotState extends ConsumerState<AdSlot> {
               color: AppColors.mutedSurface,
               border: Border(top: BorderSide(color: AppColors.border)),
             ),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Center(
-                child: SizedBox(
-                  width: _adHandle!.widthDp,
-                  height: _adHandle!.heightDp,
-                  child: _adHandle!.buildWidget(),
-                ),
+            child: Center(
+              child: SizedBox(
+                width: _adHandle!.widthDp,
+                height: _adHandle!.heightDp,
+                child: _adHandle!.buildWidget(),
               ),
             ),
           );
