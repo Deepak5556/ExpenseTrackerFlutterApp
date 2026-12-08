@@ -241,8 +241,9 @@ class CategoriesController extends AsyncNotifier<List<CategoryModel>> {
     ),
     CategoryModel(id: 'cat-health', name: 'Health & Medical', type: 'expense'),
     CategoryModel(id: 'cat-salary', name: 'Salary', type: 'income'),
-    CategoryModel(id: 'cat-freelance', name: 'Freelance', type: 'income'),
-    CategoryModel(id: 'cat-investments', name: 'Investments', type: 'income'),
+    CategoryModel(id: 'cat-freelance', name: 'Freelancing', type: 'income'),
+    CategoryModel(id: 'cat-business', name: 'Business', type: 'income'),
+    CategoryModel(id: 'cat-other-income', name: 'Other income', type: 'income'),
     CategoryModel(id: 'cat-other', name: 'Other', type: 'expense'),
   ];
 }

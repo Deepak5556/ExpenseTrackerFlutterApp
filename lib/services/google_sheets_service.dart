@@ -963,17 +963,38 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     required google_auth.AuthClient client,
   }) async {
     final rows = await readSettings(id, client: client);
+    final List<sheets.ValueRange> batchUpdates = <sheets.ValueRange>[];
+    final List<List<Object?>> toAppend = <List<Object?>>[];
     for (final entry in values.entries) {
-      final index = rows.indexWhere(
+      final int index = rows.indexWhere(
         (r) => r.isNotEmpty && '${r[0]}' == entry.key,
       );
-      if (index < 1)
-        await appendRow(client, id, 'Settings!A:B', [entry.key, entry.value]);
-      else
-        await updateRow(client, id, 'Settings!A${index + 1}:B${index + 1}', [
-          entry.key,
-          entry.value,
-        ]);
+      if (index < 1) {
+        toAppend.add(<Object?>[entry.key, entry.value]);
+      } else {
+        batchUpdates.add(
+          sheets.ValueRange(
+            range: 'Settings!A${index + 1}:B${index + 1}',
+            values: <List<Object?>>[
+              <Object?>[entry.key, entry.value],
+            ],
+          ),
+        );
+      }
+    }
+    if (batchUpdates.isNotEmpty) {
+      await sheets.SheetsApi(client).spreadsheets.values
+          .batchUpdate(
+            sheets.BatchUpdateValuesRequest(
+              valueInputOption: 'RAW',
+              data: batchUpdates,
+            ),
+            id,
+          )
+          .timeout(const Duration(seconds: 20));
+    }
+    for (final List<Object?> row in toAppend) {
+      await appendRow(client, id, 'Settings!A:B', row);
     }
   }
 
@@ -983,23 +1004,166 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     required google_auth.AuthClient client,
   }) async {
     final existing = await readCategories(id, client: client);
+    if (categories.isEmpty) return;
+    await updateCategoriesBatch(id, categories, existing: existing, client: client);
+  }
+
+  Future<void> updateCategoriesBatch(
+    String id,
+    List<CategoryModel> categories, {
+    List<List<Object?>>? existing,
+    required google_auth.AuthClient client,
+  }) async {
+    final rows = existing ?? await readCategories(id, client: client);
     final ids = <String>{};
+    final List<sheets.ValueRange> batchUpdates = <sheets.ValueRange>[];
+    final List<CategoryModel> appends = <CategoryModel>[];
     for (final category in categories) {
-      if (!ids.add(category.id))
+      if (!ids.add(category.id)) {
         throw StateError('Duplicate category ID: ${category.id}');
-      final index = existing.indexWhere(
+      }
+      final index = rows.indexWhere(
         (r) => r.isNotEmpty && '${r[0]}' == category.id,
       );
-      if (index < 1)
-        await appendRow(client, id, 'Categories!A:E', category.toSheetRow());
-      else
-        await updateRow(
-          client,
-          id,
-          'Categories!A${index + 1}:E${index + 1}',
-          category.toSheetRow(),
+      if (index < 1) {
+        appends.add(category);
+      } else {
+        batchUpdates.add(
+          sheets.ValueRange(
+            range: 'Categories!A${index + 1}:E${index + 1}',
+            values: <List<Object?>>[category.toSheetRow()],
+          ),
         );
+      }
     }
+    if (batchUpdates.isNotEmpty) {
+      await sheets.SheetsApi(client).spreadsheets.values
+          .batchUpdate(
+            sheets.BatchUpdateValuesRequest(
+              valueInputOption: 'RAW',
+              data: batchUpdates,
+            ),
+            id,
+          )
+          .timeout(const Duration(seconds: 20));
+    }
+    for (final CategoryModel cat in appends) {
+      await appendRow(client, id, 'Categories!A:E', cat.toSheetRow());
+    }
+  }
+
+  Future<void> deleteCategoryRow(
+    String id,
+    String categoryId, {
+    required google_auth.AuthClient client,
+  }) async {
+    final List<List<Object?>> rows = await readCategories(id, client: client);
+    final int index = rows.indexWhere(
+      (List<Object?> r) => r.isNotEmpty && '${r[0]}'.trim() == categoryId,
+    );
+    if (index < 1) {
+      throw StateError('Category no longer exists in Google Sheets.');
+    }
+    final api = sheets.SheetsApi(client);
+    final book = await api.spreadsheets
+        .get(id, $fields: 'sheets(properties(sheetId,title))')
+        .timeout(const Duration(seconds: 20));
+    final int? sheetId = (book.sheets ?? <sheets.Sheet>[])
+        .where((s) => s.properties?.title == 'Categories')
+        .firstOrNull
+        ?.properties
+        ?.sheetId;
+    if (sheetId == null) {
+      throw StateError('Categories worksheet is missing.');
+    }
+    await api.spreadsheets
+        .batchUpdate(
+          sheets.BatchUpdateSpreadsheetRequest(
+            requests: <sheets.Request>[
+              sheets.Request(
+                deleteDimension: sheets.DeleteDimensionRequest(
+                  range: sheets.DimensionRange(
+                    sheetId: sheetId,
+                    dimension: 'ROWS',
+                    startIndex: index,
+                    endIndex: index + 1,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          id,
+        )
+        .timeout(const Duration(seconds: 20));
+  }
+
+  /// Reassigns all non-deleted transactions matching [fromCategoryId] to
+  /// [targetCategoryId] / [targetCategoryName] in a single `values.batchUpdate`,
+  /// validating `updatedAt` conflicts beforehand.
+  Future<int> reassignTransactionsCategory(
+    String id, {
+    required String fromCategoryId,
+    required String targetCategoryId,
+    required String targetCategoryName,
+    Map<String, String> expectedUpdatedAtByTxId = const <String, String>{},
+    required google_auth.AuthClient client,
+    void Function(int processed, int total)? onProgress,
+  }) async {
+    final List<List<Object?>> rows = await readTransactions(id, client: client);
+    final List<({int rowIndex, model.TransactionModel updated})> changes =
+        <({int rowIndex, model.TransactionModel updated})>[];
+    final String stamp = DateTime.now().toUtc().toIso8601String();
+
+    for (int i = 1; i < rows.length; i++) {
+      final List<Object?> row = rows[i];
+      if (row.isEmpty) continue;
+      final model.TransactionModel parsed;
+      try {
+        parsed = model.TransactionModel.fromSheetRow(row);
+      } on FormatException {
+        continue;
+      }
+      if (parsed.categoryId != fromCategoryId) continue;
+      final String? expectedUpdatedAt =
+          expectedUpdatedAtByTxId[parsed.transactionId];
+      if (expectedUpdatedAt != null &&
+          expectedUpdatedAt.isNotEmpty &&
+          parsed.updatedAt != expectedUpdatedAt) {
+        throw ConflictFailure(parsed);
+      }
+      changes.add((
+        rowIndex: i,
+        updated: parsed.copyWith(
+          categoryId: targetCategoryId,
+          categoryName: targetCategoryName,
+          updatedAt: stamp,
+        ),
+      ));
+    }
+
+    if (changes.isEmpty) return 0;
+    onProgress?.call(0, changes.length);
+
+    final List<sheets.ValueRange> batchData = <sheets.ValueRange>[
+      for (final item in changes)
+        sheets.ValueRange(
+          range: 'Transactions!A${item.rowIndex + 1}:K${item.rowIndex + 1}',
+          values: <List<Object?>>[item.updated.toSheetRow()],
+        ),
+    ];
+
+    await sheets.SheetsApi(client).spreadsheets.values
+        .batchUpdate(
+          sheets.BatchUpdateValuesRequest(
+            valueInputOption: 'RAW',
+            data: batchData,
+          ),
+          id,
+        )
+        .timeout(const Duration(seconds: 25));
+
+    onProgress?.call(changes.length, changes.length);
+    return changes.length;
   }
 
   Future<ValidationResult> validateSpreadsheetV4(

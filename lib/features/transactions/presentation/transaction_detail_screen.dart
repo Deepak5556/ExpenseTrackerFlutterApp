@@ -143,6 +143,7 @@ class _TransactionDetailScreenState
                           minorUnits: income
                               ? item.amountMinor
                               : -item.amountMinor,
+                          currency: data.currency,
                           style: Theme.of(context).textTheme.displayMedium
                               ?.copyWith(
                                 color: income

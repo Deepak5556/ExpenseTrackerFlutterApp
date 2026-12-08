@@ -337,8 +337,58 @@ class ExpenseRepository {
     }
   }
 
+  Future<void> deleteCategory(String categoryId) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.deleteCategoryRow(id, categoryId, client: client);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<int> reassignTransactionsCategory({
+    required String fromCategoryId,
+    required ExpenseCategory targetCategory,
+    Map<String, String> expectedUpdatedAtByTxId = const <String, String>{},
+    void Function(int processed, int total)? onProgress,
+  }) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      return await _sheets.reassignTransactionsCategory(
+        id,
+        fromCategoryId: fromCategoryId,
+        targetCategoryId: targetCategory.id,
+        targetCategoryName: targetCategory.name,
+        expectedUpdatedAtByTxId: expectedUpdatedAtByTxId,
+        client: client,
+        onProgress: onProgress,
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> upsertSettings(Map<String, Object?> updates) async {
+    if (updates.isEmpty) return;
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.updateSettings(id, updates, client: client);
+    } finally {
+      client.close();
+    }
+  }
+
   Future<void> setSalary(int amountMinor) =>
       _setSetting('salaryMinor', amountMinor);
+
+  Future<void> setMonthlyBudget(int amountMinor) =>
+      upsertSettings(<String, Object?>{
+        'monthlyBudgetMinor': amountMinor,
+        'monthlyBudget': amountMinor ~/ 100,
+      });
 
   Future<void> setCurrency(String currency) =>
       _setSetting('currency', currency);

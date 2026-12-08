@@ -9,7 +9,9 @@ import 'package:uuid/uuid.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/app_feedback.dart';
+import '../../../core/utils/category_visuals.dart';
 import '../../../core/utils/date_formatters.dart';
+import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/sound_effects.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/skeleton_loader.dart';
@@ -568,6 +570,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final Color accentColor = _type == TransactionType.income
         ? AppColors.income
         : AppColors.brandStart;
+    final String activeCurrency = ref.watch(expenseDataProvider).currency;
     return TextFormField(
       controller: _amountController,
       focusNode: _amountFocus,
@@ -589,7 +592,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         prefixIcon: Padding(
           padding: const EdgeInsets.only(left: 14, right: 6),
           child: Text(
-            '₹',
+            currencySymbol(activeCurrency),
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w700,
@@ -652,6 +655,45 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           ],
         ),
         const SizedBox(height: AppSpacing.x1),
+        if (_type == TransactionType.income &&
+            activeCategories.isNotEmpty) ...<Widget>[
+          Wrap(
+            key: const Key('income-source-chips'),
+            spacing: AppSpacing.x2,
+            runSpacing: AppSpacing.x2,
+            children: <Widget>[
+              for (final CategoryModel cat in activeCategories)
+                ChoiceChip(
+                  avatar: Icon(
+                    _categoryIcon(cat.name),
+                    size: 16,
+                    color: validSelectedId == cat.id
+                        ? Colors.white
+                        : AppColors.income,
+                  ),
+                  label: Text(cat.name),
+                  selected: validSelectedId == cat.id,
+                  selectedColor: AppColors.income,
+                  labelStyle: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: validSelectedId == cat.id
+                        ? Colors.white
+                        : AppColors.textPrimary,
+                  ),
+                  onSelected: _isSaving
+                      ? null
+                      : (_) {
+                          setState(() {
+                            _categoryId = cat.id;
+                            _categoryName = cat.name;
+                            _isDirty = true;
+                          });
+                        },
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.x2),
+        ],
         if (categoriesAsync.isLoading &&
             !categoriesAsync.hasValue &&
             ref.watch(expenseDataProvider).isConnected)
@@ -1366,46 +1408,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     }
   }
 
-  IconData _categoryIcon(String name) {
-    final String lower = name.toLowerCase();
-    if (lower.contains('food') ||
-        lower.contains('dining') ||
-        lower.contains('restaurant') ||
-        lower.contains('tea') ||
-        lower.contains('coffee') ||
-        lower.contains('fruit')) {
-      return Icons.restaurant_rounded;
-    }
-    if (lower.contains('grocer')) return Icons.shopping_cart_rounded;
-    if (lower.contains('transport') ||
-        lower.contains('cab') ||
-        lower.contains('fuel')) {
-      return Icons.directions_car_rounded;
-    }
-    if (lower.contains('shop') || lower.contains('cloth')) {
-      return Icons.shopping_bag_rounded;
-    }
-    if (lower.contains('bill') ||
-        lower.contains('utilit') ||
-        lower.contains('electric')) {
-      return Icons.receipt_long_rounded;
-    }
-    if (lower.contains('entertain') || lower.contains('movie')) {
-      return Icons.movie_rounded;
-    }
-    if (lower.contains('health') || lower.contains('medic')) {
-      return Icons.local_hospital_rounded;
-    }
-    if (lower.contains('home') || lower.contains('rent')) {
-      return Icons.home_rounded;
-    }
-    if (lower.contains('salary')) {
-      return Icons.account_balance_wallet_rounded;
-    }
-    if (lower.contains('freelance')) return Icons.laptop_chromebook_rounded;
-    if (lower.contains('invest')) return Icons.trending_up_rounded;
-    return Icons.category_rounded;
-  }
+  IconData _categoryIcon(String name) => CategoryVisuals.forCategory(
+    name: name,
+    type: _type.name,
+    id: _categoryId ?? '',
+  ).icon;
 }
 
 class _FormCard extends StatelessWidget {

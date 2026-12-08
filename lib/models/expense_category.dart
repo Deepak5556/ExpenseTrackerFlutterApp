@@ -43,5 +43,7 @@ const List<ExpenseCategory> defaultExpenseCategories = <ExpenseCategory>[
   ExpenseCategory(id: 'shopping', name: 'Shopping', type: 'expense'),
   ExpenseCategory(id: 'home', name: 'Home', type: 'expense'),
   ExpenseCategory(id: 'salary', name: 'Salary', type: 'income'),
+  ExpenseCategory(id: 'freelancing', name: 'Freelancing', type: 'income'),
+  ExpenseCategory(id: 'business', name: 'Business', type: 'income'),
   ExpenseCategory(id: 'other-income', name: 'Other income', type: 'income'),
 ];

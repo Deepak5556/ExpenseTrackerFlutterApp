@@ -121,6 +121,18 @@ class GoogleAuthService {
         } else if (_account is! CachedGoogleAccount) {
           _account = null;
         }
+      } else if (_account == null) {
+        try {
+          final GoogleSignInAuthenticationEvent event = await _signIn
+              .authenticationEvents
+              .first
+              .timeout(const Duration(milliseconds: 500));
+          if (event is GoogleSignInAuthenticationEventSignIn) {
+            _account = event.user;
+          }
+        } catch (_) {
+          // No synchronous sign-in event emitted on stream.
+        }
       }
       return _account is CachedGoogleAccount ? null : _account;
     } on GoogleSignInException catch (error) {

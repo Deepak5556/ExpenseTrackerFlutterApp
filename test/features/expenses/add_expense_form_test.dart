@@ -51,13 +51,65 @@ class FakeExpenseRepositoryV4 implements ExpenseRepositoryV4 {
 }
 
 class FakeCategoryRepository implements CategoryRepository {
-  List<CategoryModel> categories = CategoriesController.defaultCategories;
+  List<CategoryModel> categories = List<CategoryModel>.from(
+    CategoriesController.defaultCategories,
+  );
   @override
   Future<List<CategoryModel>> readCategories() async => categories;
   @override
   Future<void> saveCategories(List<CategoryModel> cats) async {
     categories = cats;
   }
+
+  @override
+  Future<CategoryModel> createCategory({
+    required String name,
+    required String type,
+    int monthlyBudgetMinor = 0,
+  }) async {
+    final created = CategoryModel(
+      id: 'cat-${categories.length + 1}',
+      name: name.trim(),
+      type: type,
+      monthlyBudgetMinor: monthlyBudgetMinor,
+    );
+    categories = <CategoryModel>[...categories, created];
+    return created;
+  }
+
+  @override
+  Future<CategoryModel> updateCategory(CategoryModel category) async {
+    categories = categories
+        .map((c) => c.id == category.id ? category : c)
+        .toList();
+    return category;
+  }
+
+  @override
+  Future<CategoryModel> archiveCategory(
+    String categoryId, {
+    bool archived = true,
+  }) async {
+    final target = categories.firstWhere((c) => c.id == categoryId);
+    final updated = target.copyWith(isActive: !archived);
+    categories = categories
+        .map((c) => c.id == categoryId ? updated : c)
+        .toList();
+    return updated;
+  }
+
+  @override
+  Future<void> deleteCategory(String categoryId) async {
+    categories = categories.where((c) => c.id != categoryId).toList();
+  }
+
+  @override
+  Future<int> reassignTransactionsCategory({
+    required String fromCategoryId,
+    required CategoryModel targetCategory,
+    Map<String, String> expectedUpdatedAtByTxId = const <String, String>{},
+    void Function(int processed, int total)? onProgress,
+  }) async => 0;
 }
 
 void main() {

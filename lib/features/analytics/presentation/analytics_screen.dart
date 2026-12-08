@@ -9,6 +9,7 @@ import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/window_size_class.dart';
+import '../../../core/widgets/budget_goal_card.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/offline_banner.dart';
 import '../../../core/widgets/responsive_layout.dart';
@@ -160,31 +161,52 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               children: <Widget>[
                 KpiCard(
                   label: 'Total expenses',
-                  value: formatMoney(expenses),
+                  value: formatMoney(expenses, currency: data.currency),
                   detail: '$_months month period',
                   icon: Icons.trending_down_rounded,
                   valueColor: AppColors.brandStart,
                 ),
                 KpiCard(
                   label: 'Total income',
-                  value: formatMoney(income),
+                  value: formatMoney(income, currency: data.currency),
                   detail: '$_months month period',
                   icon: Icons.trending_up_rounded,
                   valueColor: AppColors.income,
                 ),
                 KpiCard(
                   label: 'Savings',
-                  value: formatMoney(income - expenses),
+                  value: formatMoney(income - expenses, currency: data.currency),
                   detail: 'Income minus recorded expenses',
                   icon: Icons.savings_outlined,
                 ),
                 KpiCard(
                   label: 'Average expense',
-                  value: formatMoney(count == 0 ? 0 : expenses ~/ count),
+                  value: formatMoney(
+                    count == 0 ? 0 : expenses ~/ count,
+                    currency: data.currency,
+                  ),
                   detail: '$count expense entries',
                   icon: Icons.calculate_outlined,
                 ),
               ],
+            ),
+            const SizedBox(height: AppSpacing.x3),
+            BudgetGoalCard(
+              spentMinor: data.transactions
+                  .where(
+                    (ExpenseTransaction item) =>
+                        item.type == TransactionType.expense &&
+                        item.occurredAt.year == now.year &&
+                        item.occurredAt.month == now.month,
+                  )
+                  .fold<int>(
+                    0,
+                    (int sum, ExpenseTransaction item) =>
+                        sum + item.amountMinor,
+                  ),
+              monthlyBudgetMinor: data.monthlyBudgetMinor,
+              currency: data.currency,
+              isConnected: data.isConnected,
             ),
             const SizedBox(height: AppSpacing.x3),
             SurfaceCard(

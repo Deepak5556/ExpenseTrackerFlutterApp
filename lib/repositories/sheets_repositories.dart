@@ -1,4 +1,5 @@
 import 'package:googleapis_auth/googleapis_auth.dart' as auth;
+import 'package:uuid/uuid.dart';
 
 import '../models/category_model.dart';
 import '../models/transaction_model.dart';
@@ -52,18 +53,124 @@ class SheetsCategoryRepository extends _SheetsRepositoryBase
     super.sheets,
     super.spreadsheetId,
   );
+
+  static const Uuid _uuid = Uuid();
+
+  List<CategoryModel> _parseRows(List<List<Object?>> rows) => <CategoryModel>[
+    for (final List<Object?> r in rows.skip(1))
+      if (r.length >= 3 && '${r[0]}'.trim().isNotEmpty)
+        CategoryModel.fromSheetRow(r),
+  ];
+
   @override
   Future<List<CategoryModel>> readCategories() => withClient((c, id) async {
     final rows = await sheets.readCategories(id, client: c);
-    return [
-      for (final r in rows.skip(1))
-        if (r.length >= 3 && '${r[0]}'.trim().isNotEmpty)
-          CategoryModel.fromSheetRow(r),
-    ];
+    return _parseRows(rows);
   });
+
   @override
   Future<void> saveCategories(List<CategoryModel> categories) =>
       withClient((c, id) => sheets.updateCategories(id, categories, client: c));
+
+  @override
+  Future<CategoryModel> createCategory({
+    required String name,
+    required String type,
+    int monthlyBudgetMinor = 0,
+  }) => withClient((c, id) async {
+    final rows = await sheets.readCategories(id, client: c);
+    final List<CategoryModel> existing = _parseRows(rows);
+    final String? error = validateCategoryName(
+      name: name,
+      type: type,
+      existing: existing,
+    );
+    if (error != null) {
+      throw StateError(error);
+    }
+    final CategoryModel created = CategoryModel(
+      id: _uuid.v4(),
+      name: name.trim(),
+      type: type.trim().toLowerCase(),
+      isActive: true,
+      monthlyBudgetMinor: monthlyBudgetMinor,
+    );
+    await sheets.appendRow(c, id, 'Categories!A:E', created.toSheetRow());
+    return created;
+  });
+
+  @override
+  Future<CategoryModel> updateCategory(CategoryModel category) =>
+      withClient((c, id) async {
+        final rows = await sheets.readCategories(id, client: c);
+        final List<CategoryModel> existing = _parseRows(rows);
+        final String? error = validateCategoryName(
+          name: category.name,
+          type: category.type,
+          existing: existing,
+          excludeCategoryId: category.id,
+        );
+        if (error != null) {
+          throw StateError(error);
+        }
+        final CategoryModel normalized = category.copyWith(
+          name: category.name.trim(),
+          type: category.type.trim().toLowerCase(),
+        );
+        await sheets.updateCategoriesBatch(
+          id,
+          <CategoryModel>[normalized],
+          existing: rows,
+          client: c,
+        );
+        return normalized;
+      });
+
+  @override
+  Future<CategoryModel> archiveCategory(
+    String categoryId, {
+    bool archived = true,
+  }) => withClient((c, id) async {
+    final rows = await sheets.readCategories(id, client: c);
+    final List<CategoryModel> existing = _parseRows(rows);
+    final CategoryModel? current = existing
+        .where((CategoryModel item) => item.id == categoryId)
+        .firstOrNull;
+    if (current == null) {
+      throw StateError('Category no longer exists in Google Sheets.');
+    }
+    final CategoryModel updated = current.copyWith(isActive: !archived);
+    await sheets.updateCategoriesBatch(
+      id,
+      <CategoryModel>[updated],
+      existing: rows,
+      client: c,
+    );
+    return updated;
+  });
+
+  @override
+  Future<void> deleteCategory(String categoryId) => withClient(
+    (c, id) => sheets.deleteCategoryRow(id, categoryId, client: c),
+  );
+
+  @override
+  Future<int> reassignTransactionsCategory({
+    required String fromCategoryId,
+    required CategoryModel targetCategory,
+    Map<String, String> expectedUpdatedAtByTxId = const <String, String>{},
+    void Function(int processed, int total)? onProgress,
+  }) => withClient(
+    (c, id) => sheets.reassignTransactionsCategory(
+      id,
+      fromCategoryId: fromCategoryId,
+      targetCategoryId: targetCategory.id,
+      targetCategoryName: targetCategory.name,
+      expectedUpdatedAtByTxId: expectedUpdatedAtByTxId,
+      client: c,
+      onProgress: onProgress,
+    ),
+  );
 }
 
 class SheetsSettingsRepository extends _SheetsRepositoryBase
@@ -81,5 +188,9 @@ class SheetsSettingsRepository extends _SheetsRepositoryBase
   @override
   Future<void> saveSettings(UserSettingsModel settings) => withClient(
     (c, id) => sheets.updateSettings(id, settings.toSheetRows(), client: c),
+  );
+  @override
+  Future<void> upsertSettings(Map<String, Object?> updates) => withClient(
+    (c, id) => sheets.updateSettings(id, updates, client: c),
   );
 }

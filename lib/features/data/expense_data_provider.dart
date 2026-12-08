@@ -136,7 +136,25 @@ class ExpenseDataState {
     return rupees != null ? rupees * 100 : 0;
   }
 
-  String get currency => settings['currency'] ?? cachedCurrency ?? 'INR';
+  int get monthlyBudgetMinor {
+    final int? minor = int.tryParse(settings['monthlyBudgetMinor'] ?? '');
+    if (minor != null) return minor;
+    final int? whole = int.tryParse(settings['monthlyBudget'] ?? '');
+    return whole != null ? whole * 100 : 0;
+  }
+
+  String get setupMonth => settings['setupMonth'] ?? '';
+
+  String get displayName {
+    final String configured = (settings['displayName'] ?? '').trim();
+    if (configured.isNotEmpty) return configured;
+    return accountName ?? '';
+  }
+
+  String get currency {
+    final String code = (settings['currency'] ?? cachedCurrency ?? 'INR').trim();
+    return code.isEmpty ? 'INR' : code.toUpperCase();
+  }
 
   ExpenseDataState copyWith({
     bool? initialized,
@@ -743,10 +761,36 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
   }
 
   Future<void> addCategory(ExpenseCategory category) async {
+    final List<CategoryModel> existing = state.categories
+        .map(
+          (ExpenseCategory c) => CategoryModel(
+            id: c.id,
+            name: c.name,
+            type: c.type,
+            isActive: c.isActive,
+            monthlyBudgetMinor: c.monthlyBudgetMinor,
+          ),
+        )
+        .toList(growable: false);
+    final String? dupError = validateCategoryName(
+      name: category.name,
+      type: category.type,
+      existing: existing,
+    );
+    if (dupError != null) {
+      throw StateError(dupError);
+    }
+    final ExpenseCategory normalized = ExpenseCategory(
+      id: category.id,
+      name: category.name.trim(),
+      type: category.type.trim().toLowerCase(),
+      isActive: category.isActive,
+      monthlyBudgetMinor: category.monthlyBudgetMinor,
+    );
     await _runSaving(() async {
-      await _repository.addCategory(category);
+      await _repository.addCategory(normalized);
       state = state.copyWith(
-        categories: <ExpenseCategory>[...state.categories, category],
+        categories: <ExpenseCategory>[...state.categories, normalized],
         syncStatus: SyncStatus.synced,
       );
       await _persistFinancialCache();
@@ -754,12 +798,39 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
   }
 
   Future<void> updateCategory(ExpenseCategory category) async {
+    final List<CategoryModel> existing = state.categories
+        .map(
+          (ExpenseCategory c) => CategoryModel(
+            id: c.id,
+            name: c.name,
+            type: c.type,
+            isActive: c.isActive,
+            monthlyBudgetMinor: c.monthlyBudgetMinor,
+          ),
+        )
+        .toList(growable: false);
+    final String? dupError = validateCategoryName(
+      name: category.name,
+      type: category.type,
+      existing: existing,
+      excludeCategoryId: category.id,
+    );
+    if (dupError != null) {
+      throw StateError(dupError);
+    }
+    final ExpenseCategory normalized = ExpenseCategory(
+      id: category.id,
+      name: category.name.trim(),
+      type: category.type.trim().toLowerCase(),
+      isActive: category.isActive,
+      monthlyBudgetMinor: category.monthlyBudgetMinor,
+    );
     await _runSaving(() async {
-      await _repository.updateCategory(category);
+      await _repository.updateCategory(normalized);
       state = state.copyWith(
         categories: <ExpenseCategory>[
           for (final current in state.categories)
-            current.id == category.id ? category : current,
+            current.id == normalized.id ? normalized : current,
         ],
         syncStatus: SyncStatus.synced,
       );
@@ -767,14 +838,179 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     });
   }
 
-  Future<void> setSalary(int amountMinor) async {
+  Future<void> deleteCategory(String categoryId) async {
+    final bool hasTransactions = state.transactions.any(
+      (exp.ExpenseTransaction t) => t.categoryId == categoryId,
+    );
+    if (hasTransactions) {
+      throw StateError(
+        'Cannot delete a category with existing transactions. Reassign them first.',
+      );
+    }
     await _runSaving(() async {
-      await _repository.setSalary(amountMinor);
+      await _repository.deleteCategory(categoryId);
+      state = state.copyWith(
+        categories: state.categories
+            .where((ExpenseCategory c) => c.id != categoryId)
+            .toList(growable: false),
+        syncStatus: SyncStatus.synced,
+      );
+      await _persistFinancialCache();
+    });
+  }
+
+  Future<int> reassignAndResolveCategory({
+    required String fromCategoryId,
+    required ExpenseCategory targetCategory,
+    required bool deleteOldCategory,
+    void Function(int processed, int total)? onProgress,
+  }) async {
+    int reassigned = 0;
+    await _runSaving(() async {
+      final Map<String, String> expectedVersions = <String, String>{
+        for (final exp.ExpenseTransaction t in state.transactions)
+          if (t.categoryId == fromCategoryId && t.updatedAt.isNotEmpty)
+            t.id: t.updatedAt,
+      };
+      reassigned = await _repository.reassignTransactionsCategory(
+        fromCategoryId: fromCategoryId,
+        targetCategory: targetCategory,
+        expectedUpdatedAtByTxId: expectedVersions,
+        onProgress: onProgress,
+      );
+
+      final ExpenseCategory? oldCat = state.categories
+          .where((ExpenseCategory c) => c.id == fromCategoryId)
+          .firstOrNull;
+      if (deleteOldCategory) {
+        await _repository.deleteCategory(fromCategoryId);
+      } else if (oldCat != null) {
+        await _repository.updateCategory(
+          ExpenseCategory(
+            id: oldCat.id,
+            name: oldCat.name,
+            type: oldCat.type,
+            isActive: false,
+            monthlyBudgetMinor: oldCat.monthlyBudgetMinor,
+          ),
+        );
+      }
+
+      final String stamp = DateTime.now().toUtc().toIso8601String();
+      final List<exp.ExpenseTransaction> updatedTx = state.transactions
+          .map(
+            (exp.ExpenseTransaction t) => t.categoryId == fromCategoryId
+                ? exp.ExpenseTransaction(
+                    id: t.id,
+                    type: t.type,
+                    title: t.title,
+                    amountMinor: t.amountMinor,
+                    categoryId: targetCategory.id,
+                    categoryName: targetCategory.name,
+                    occurredAt: t.occurredAt,
+                    paymentMethod: t.paymentMethod,
+                    notes: t.notes,
+                    updatedAt: stamp,
+                  )
+                : t,
+          )
+          .toList(growable: false);
+
+      final List<ExpenseCategory> updatedCats = deleteOldCategory
+          ? state.categories
+                .where((ExpenseCategory c) => c.id != fromCategoryId)
+                .toList(growable: false)
+          : state.categories
+                .map(
+                  (ExpenseCategory c) => c.id == fromCategoryId
+                      ? ExpenseCategory(
+                          id: c.id,
+                          name: c.name,
+                          type: c.type,
+                          isActive: false,
+                          monthlyBudgetMinor: c.monthlyBudgetMinor,
+                        )
+                      : c,
+                )
+                .toList(growable: false);
+
+      state = state.copyWith(
+        transactions: updatedTx,
+        categories: updatedCats,
+        syncStatus: SyncStatus.synced,
+      );
+      await _persistFinancialCache();
+    });
+    return reassigned;
+  }
+
+  Future<void> setSalary(int amountMinor) async {
+    final DateTime now = ref.read(clockProvider)();
+    final String activeSetupMonth = state.setupMonth.isNotEmpty
+        ? state.setupMonth
+        : '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}';
+    await updateUserSettings(
+      salaryMinor: amountMinor,
+      setupMonth: activeSetupMonth,
+    );
+  }
+
+  Future<void> setMonthlyBudgetGoal(int amountMinor) async {
+    await _runSaving(() async {
+      await _repository.setMonthlyBudget(amountMinor);
       state = state.copyWith(
         settings: <String, String>{
           ...state.settings,
-          'salaryMinor': '$amountMinor',
+          'monthlyBudgetMinor': '$amountMinor',
+          'monthlyBudget': '${amountMinor ~/ 100}',
         },
+        syncStatus: SyncStatus.synced,
+      );
+      await _persistFinancialCache();
+    });
+  }
+
+  Future<void> updateUserSettings({
+    int? salaryMinor,
+    String? currency,
+    String? displayName,
+    String? setupMonth,
+  }) async {
+    final Map<String, Object?> updates = <String, Object?>{};
+    final Map<String, String> nextSettings = <String, String>{...state.settings};
+    if (salaryMinor != null) {
+      updates['salaryMinor'] = salaryMinor;
+      updates['monthlySalary'] = salaryMinor ~/ 100;
+      nextSettings['salaryMinor'] = '$salaryMinor';
+      nextSettings['monthlySalary'] = '${salaryMinor ~/ 100}';
+    }
+    if (setupMonth != null && setupMonth.trim().isNotEmpty) {
+      updates['setupMonth'] = setupMonth.trim();
+      nextSettings['setupMonth'] = setupMonth.trim();
+    }
+    if (currency != null && currency.trim().isNotEmpty) {
+      final String code = currency.trim().toUpperCase();
+      updates['currency'] = code;
+      nextSettings['currency'] = code;
+    }
+    if (displayName != null) {
+      final String trimmedName = displayName.trim();
+      updates['displayName'] = trimmedName;
+      nextSettings['displayName'] = trimmedName;
+    }
+    if (updates.isEmpty) return;
+
+    await _runSaving(() async {
+      await ref.read(settingsRepositoryProvider).upsertSettings(updates);
+      if (updates.containsKey('currency')) {
+        await _cacheManager.setSelectedCurrency('${updates['currency']}');
+      }
+      state = state.copyWith(
+        settings: nextSettings,
+        accountName: displayName != null && displayName.trim().isNotEmpty
+            ? displayName.trim()
+            : state.accountName,
+        cachedCurrency: updates['currency'] as String? ?? state.cachedCurrency,
         syncStatus: SyncStatus.synced,
       );
       await _persistFinancialCache();

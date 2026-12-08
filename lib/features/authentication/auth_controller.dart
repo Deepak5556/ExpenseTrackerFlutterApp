@@ -37,19 +37,6 @@ class AuthController extends Notifier<AuthState> {
     _isRestoring = true;
     try {
       _onboarding = !_cacheManager.onboardingComplete;
-      final DateTime now = _now();
-      final bool hasActiveRecord =
-          _cacheManager.sessionStatus == 'active' ||
-          (_cacheManager.authenticatedAccountId?.isNotEmpty ?? false);
-
-      // Enforce 7-day inactivity timeout BEFORE restoring dashboard access.
-      if ((hasActiveRecord && _cacheManager.isInactivityExpired(now)) ||
-          _cacheManager.sessionStatus == 'expired' ||
-          _cacheManager.hasCorruptedLastActiveTimestamp) {
-        await _performAutoTimeoutLogout();
-        return;
-      }
-
       await _service.initialize();
       _subscription ??= _service.authenticationEvents.listen(
         (GoogleSignInAuthenticationEvent event) {
@@ -70,6 +57,19 @@ class AuthController extends Notifier<AuthState> {
           }
         },
       );
+
+      final DateTime now = _now();
+      final bool hasActiveRecord =
+          _cacheManager.sessionStatus == 'active' ||
+          (_cacheManager.authenticatedAccountId?.isNotEmpty ?? false);
+
+      // Enforce 10-day inactivity timeout BEFORE restoring dashboard access.
+      if ((hasActiveRecord && _cacheManager.isInactivityExpired(now)) ||
+          _cacheManager.sessionStatus == 'expired' ||
+          _cacheManager.hasCorruptedLastActiveTimestamp) {
+        await _performAutoTimeoutLogout();
+        return;
+      }
 
       GoogleSignInAccount? user;
       bool offlineRestoreMiss = false;
@@ -410,7 +410,7 @@ class AuthController extends Notifier<AuthState> {
         step: 'Checking the connection…',
       );
       final String result = await _service.verifyDriveAccess();
-      await _persistSignedInAccount(user);
+      await _persistSignedInAccount(user, isNewLogin: true);
       state = AuthSignedIn(
         user: user,
         grantedScopes: googleDriveFileScopes,
@@ -478,7 +478,7 @@ class AuthController extends Notifier<AuthState> {
       final GoogleSignInAccount user = await _service.reconnect();
       await _service.requestScopes();
       final String result = await _service.verifyDriveAccess();
-      await _persistSignedInAccount(user);
+      await _persistSignedInAccount(user, isNewLogin: true);
       state = AuthSignedIn(
         user: user,
         grantedScopes: googleDriveFileScopes,
@@ -500,6 +500,7 @@ class AuthController extends Notifier<AuthState> {
   Future<void> _persistSignedInAccount(
     GoogleSignInAccount user, {
     DateTime? now,
+    bool isNewLogin = false,
   }) async {
     final String? previousAccountId = _cacheManager.authenticatedAccountId;
     final String? previousEmail = _cacheManager.connectedAccountEmail;
@@ -523,10 +524,14 @@ class AuthController extends Notifier<AuthState> {
       await _cacheManager.clearSpreadsheetConnectionOnly();
     }
 
+    final DateTime stamp = now ?? _now();
     await _cacheManager.setAuthenticatedAccountId(user.id);
     await _cacheManager.setConnectedAccountEmail(user.email);
     await _cacheManager.setSessionStatus('active');
-    await _cacheManager.recordActivity(now ?? _now());
+    if (isNewLogin || switchedAccount || _cacheManager.loginTimestamp == null) {
+      await _cacheManager.setLoginTimestamp(stamp);
+    }
+    await _cacheManager.recordActivity(stamp);
   }
 
   /// Handles 401/403 token or grant revocation detected during Drive/Sheets calls.

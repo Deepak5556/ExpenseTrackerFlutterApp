@@ -390,6 +390,7 @@ class AmountText extends StatelessWidget {
     this.animate = true,
     this.duration = AppMotion.chart,
     this.textAlign = TextAlign.start,
+    this.currency = 'INR',
     super.key,
   });
 
@@ -399,6 +400,7 @@ class AmountText extends StatelessWidget {
   final bool animate;
   final Duration duration;
   final TextAlign textAlign;
+  final String currency;
 
   @override
   Widget build(BuildContext context) {
@@ -409,7 +411,7 @@ class AmountText extends StatelessWidget {
         );
 
     Widget textFor(int value) => Text(
-      formatMoney(value, compact: compact),
+      formatMoney(value, compact: compact, currency: currency),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       textAlign: textAlign,

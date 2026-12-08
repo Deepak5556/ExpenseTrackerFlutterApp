@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/date_formatters.dart';
+import '../../../core/utils/financial_summary.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/window_size_class.dart';
+import '../../../core/widgets/budget_goal_card.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/offline_banner.dart';
 import '../../../core/widgets/responsive_builder.dart';
@@ -40,45 +42,22 @@ class HomeScreen extends ConsumerWidget {
                       item.occurredAt.month == now.month,
                 )
                 .toList(growable: false);
-            final int expenses = monthItems
-                .where(
-                  (ExpenseTransaction item) =>
-                      item.type == TransactionType.expense,
-                )
-                .fold<int>(
-                  0,
-                  (int total, ExpenseTransaction item) =>
-                      total + item.amountMinor,
-                );
-            final int income = monthItems
-                .where(
-                  (ExpenseTransaction item) =>
-                      item.type == TransactionType.income,
-                )
-                .fold<int>(
-                  0,
-                  (int total, ExpenseTransaction item) =>
-                      total + item.amountMinor,
-                );
-            final int salary = data.salaryMinor > 0 ? data.salaryMinor : income;
-            final int remaining =
-                salary +
-                (income -
-                    (data.salaryMinor > 0
-                        ? _salaryIncome(monthItems)
-                        : income)) -
-                expenses;
+            final MonthlyFinancialSummary summary = computeMonthlySummary(
+              transactions: data.transactions,
+              targetMonth: now,
+              salarySettingMinor: data.salaryMinor,
+              setupMonth: data.setupMonth,
+            );
+            final int expenses = summary.expensesMinor;
+            final int salary = summary.effectiveSalaryMinor;
+            final int remaining = summary.remainingBalanceMinor;
             final List<ExpenseTransaction> recent = data.transactions.toList()
               ..sort(
                 (ExpenseTransaction a, ExpenseTransaction b) =>
                     b.occurredAt.compareTo(a.occurredAt),
               );
             final Map<String, int> categoryTotals = _categoryTotals(monthItems);
-            final int expenseCount = monthItems
-                .where(
-                  (ExpenseTransaction t) => t.type == TransactionType.expense,
-                )
-                .length;
+            final int expenseCount = summary.expenseCount;
 
             final bool isInitialLoading = data.isInitialLoading;
             final double safeTop = MediaQuery.paddingOf(context).top;
@@ -374,6 +353,7 @@ class HomeScreen extends ConsumerWidget {
                                           alignment: Alignment.centerLeft,
                                           child: AmountText(
                                             minorUnits: remaining,
+                                            currency: data.currency,
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .displaySmall
@@ -482,34 +462,59 @@ class HomeScreen extends ConsumerWidget {
                                 children: <Widget>[
                                   KpiCard(
                                     label: 'Monthly salary',
-                                    value: formatMoney(salary),
-                                    detail: data.isConnected
-                                        ? 'Configured in Settings'
-                                        : 'Connect sheet to configure',
+                                    value: formatMoney(
+                                      salary,
+                                      currency: data.currency,
+                                    ),
+                                    detail: summary.salaryOverriddenByTransaction
+                                        ? 'Overridden by Salary entry'
+                                        : (data.isConnected
+                                            ? 'Configured in Settings'
+                                            : 'Connect sheet to configure'),
                                     icon: Icons.account_balance_outlined,
                                   ),
                                   KpiCard(
                                     label: 'Expenses',
-                                    value: formatMoney(expenses),
+                                    value: formatMoney(
+                                      expenses,
+                                      currency: data.currency,
+                                    ),
                                     detail: '$expenseCount transactions',
                                     icon: Icons.trending_down_rounded,
                                     valueColor: AppColors.brandStart,
                                   ),
                                   KpiCard(
-                                    label: 'Income',
-                                    value: formatMoney(income),
-                                    detail: 'This month',
+                                    label: 'Extra income',
+                                    value:
+                                        '+${formatMoney(summary.extraIncomeMinor, currency: data.currency)}',
+                                    detail: 'Freelancing, business & other',
                                     icon: Icons.trending_up_rounded,
                                     valueColor: AppColors.income,
                                   ),
                                   KpiCard(
                                     label: 'Savings rate',
-                                    value:
-                                        '${salary <= 0 ? 0 : ((remaining / salary) * 100).clamp(0, 100).round()}%',
+                                    value: '${summary.savingsRatePercent}%',
                                     detail: 'Based on monthly balance',
                                     icon: Icons.savings_outlined,
                                   ),
                                 ],
+                              ),
+                            ),
+                          ),
+                          // Dashboard banner slot: Budget goal card
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                              padding,
+                              0,
+                              padding,
+                              AppSpacing.x4,
+                            ),
+                            sliver: SliverToBoxAdapter(
+                              child: BudgetGoalCard(
+                                spentMinor: expenses,
+                                monthlyBudgetMinor: data.monthlyBudgetMinor,
+                                currency: data.currency,
+                                isConnected: data.isConnected,
                               ),
                             ),
                           ),
@@ -627,16 +632,6 @@ class HomeScreen extends ConsumerWidget {
           },
     );
   }
-
-  static int _salaryIncome(List<ExpenseTransaction> items) => items
-      .where(
-        (ExpenseTransaction item) =>
-            item.type == TransactionType.income && item.categoryId == 'salary',
-      )
-      .fold<int>(
-        0,
-        (int total, ExpenseTransaction item) => total + item.amountMinor,
-      );
 
   static Map<String, int> _categoryTotals(List<ExpenseTransaction> items) {
     final Map<String, int> totals = <String, int>{};

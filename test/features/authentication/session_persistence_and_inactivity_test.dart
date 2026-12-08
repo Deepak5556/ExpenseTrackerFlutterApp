@@ -139,9 +139,11 @@ class _FakeExpenseRepository extends ExpenseRepository {
   _FakeExpenseRepository({
     required super.auth,
     this.throwOffline = false,
+    this.throwMissing = false,
   });
 
   final bool throwOffline;
+  final bool throwMissing;
   int snapshotLoadCount = 0;
 
   @override
@@ -152,6 +154,9 @@ class _FakeExpenseRepository extends ExpenseRepository {
     snapshotLoadCount++;
     if (throwOffline) {
       throw const SocketException('Offline');
+    }
+    if (throwMissing) {
+      throw Exception('Requested entity was not found. (404)');
     }
     return ExpenseSnapshot(
       transactions: <ExpenseTransaction>[
@@ -296,14 +301,15 @@ void main() {
       await cacheManager.setAuthenticatedAccountId(accountId);
       await cacheManager.setConnectedAccountEmail(email);
       await cacheManager.setSessionStatus('active');
+      await cacheManager.setLoginTimestamp(lastActiveUtc);
       await cacheManager.setLastActiveTimestamp(lastActiveUtc);
     }
 
-    test('Centralized inactivityTimeout constant is exactly 7 days', () {
-      expect(inactivityTimeout, const Duration(days: 7));
+    test('Centralized inactivityTimeout constant is exactly 10 days', () {
+      expect(inactivityTimeout, const Duration(days: 10));
       expect(
         CachePolicyConfig.sessionInactivityTimeout,
-        const Duration(days: 7),
+        const Duration(days: 10),
       );
     });
 
@@ -326,6 +332,10 @@ void main() {
 
         expect(prefs.getString('authenticated_account_id'), 'uid-1');
         expect(prefs.getString('session_status'), 'active');
+        expect(
+          prefs.getString('login_timestamp'),
+          fakeNow.toUtc().toIso8601String(),
+        );
         expect(
           prefs.getString('last_active_timestamp'),
           fakeNow.toUtc().toIso8601String(),
@@ -351,7 +361,7 @@ void main() {
     );
 
     testWidgets(
-      'Scenarios 2, 3, 4: Reopening after 1 minute, 1 day, or 6d 23h restores session directly without login',
+      'Scenarios 2, 3, 4: Reopening after 1 minute, 1 day, or 9 days (9d 23h) restores session directly without login',
       (WidgetTester tester) async {
         final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
         final initialTime = DateTime.utc(2026, 12, 1, 10, 0, 0);
@@ -359,7 +369,8 @@ void main() {
         for (final Duration elapsed in const <Duration>[
           Duration(minutes: 1),
           Duration(days: 1),
-          Duration(days: 6, hours: 23),
+          Duration(days: 9),
+          Duration(days: 9, hours: 23),
         ]) {
           await seedActiveSession(
             accountId: user.id,
@@ -384,6 +395,7 @@ void main() {
 
           expect(container.read(authControllerProvider), isA<AuthSignedIn>());
           expect(authService.signOutCalls, 0);
+          expect(cacheManager.loginTimestamp, initialTime.toUtc());
           expect(cacheManager.lastActiveTimestamp, fakeNow.toUtc());
           expect(cacheManager.sessionStatus, 'active');
           expect(await resolveInitialRoute(tester, container), '/home');
@@ -393,14 +405,14 @@ void main() {
     );
 
     testWidgets(
-      'Scenarios 5 & 6: Reopening at exact 7 days or > 7 days triggers auto-logout and clears session/cache safely',
+      'Scenarios 5 & 6: Reopening at exact 10 days or > 10 days triggers auto-logout and clears session/cache safely',
       (WidgetTester tester) async {
         final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
         final initialTime = DateTime.utc(2026, 12, 1, 10, 0, 0);
 
         for (final Duration elapsed in const <Duration>[
-          Duration(days: 7),
           Duration(days: 10),
+          Duration(days: 14),
         ]) {
           await seedActiveSession(
             accountId: user.id,
@@ -427,6 +439,7 @@ void main() {
           expect(cacheManager.authenticatedAccountId, isNull);
           expect(cacheManager.spreadsheetId, isNull);
           expect(cacheManager.lastActiveTimestamp, isNull);
+          expect(cacheManager.loginTimestamp, isNull);
           expect(
             cacheManager.getFinancialCache(user.id, 'sheet-abc'),
             isNull,
@@ -437,7 +450,7 @@ void main() {
     );
 
     testWidgets(
-      'Scenario 7: Backgrounding updates last_active_timestamp; resuming after 7 days forces logout & /login',
+      'Scenario 7: Backgrounding updates last_active_timestamp; resuming within 10d resets timer and after 10d forces logout & /login',
       (WidgetTester tester) async {
         final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
         await seedActiveSession(
@@ -479,8 +492,8 @@ void main() {
         await tester.pump();
         expect(cacheManager.lastActiveTimestamp, fakeNow.toUtc());
 
-        // Resume within 7 days (2 days later): stays signed in.
-        fakeNow = fakeNow.add(const Duration(days: 2));
+        // Resume within 10 days (9 days later): stays signed in and resets 10-day timer.
+        fakeNow = fakeNow.add(const Duration(days: 9));
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
@@ -489,10 +502,10 @@ void main() {
         expect(container.read(authControllerProvider), isA<AuthSignedIn>());
         expect(cacheManager.lastActiveTimestamp, fakeNow.toUtc());
 
-        // Pause, then resume 7 days later: auto-logout -> /login.
+        // Pause, then resume 10 days later: auto-logout -> /login.
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
-        fakeNow = fakeNow.add(const Duration(days: 7));
+        fakeNow = fakeNow.add(const Duration(days: 10));
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
@@ -631,59 +644,14 @@ void main() {
     );
 
     testWidgets(
-      'Scenario 12: Offline startup within 7 days keeps cached session & dashboard without forcing logout',
+      'Scenario 12: Missing spreadsheet routes cleanly to /select-spreadsheet while keeping session',
       (WidgetTester tester) async {
         final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
         await seedActiveSession(
           accountId: user.id,
           email: user.email,
-          spreadsheetId: 'sheet-abc',
-          spreadsheetName: 'Expense_Tracker_Data',
-          financialYear: 2026,
-          lastActiveUtc: fakeNow,
-        );
-        fakeNow = fakeNow.add(const Duration(days: 2));
-
-        // Credential Manager offline returns null / network unreachable.
-        final authService = _FakeGoogleAuthService(
-          restoredUser: null,
-          restoreThrowsNetwork: false,
-          networkAvailable: false,
-          authorization: null,
-        );
-        final repo = _FakeExpenseRepository(
-          auth: authService,
-          throwOffline: true,
-        );
-        final container = await createBootContainer(
-          authService: authService,
-          repository: repo,
-          tester: tester,
-        );
-
-        final authState = container.read(authControllerProvider);
-        expect(authState, isA<AuthSignedIn>());
-        expect(authState.account?.email, 'user@gmail.com');
-        expect((authState as AuthSignedIn).user, isA<CachedGoogleAccount>());
-        expect(await resolveInitialRoute(tester, container), '/home');
-        expect(cacheManager.sessionStatus, 'active');
-
-        // Cached financial data remains immediately available offline.
-        final data = container.read(expenseDataProvider);
-        expect(data.hasLoadedOnce, isTrue);
-        expect(data.transactions.single.title, 'Cached Metro');
-      },
-    );
-
-    testWidgets(
-      'Scenario 13: Missing or deleted spreadsheet routes cleanly to /select-spreadsheet while keeping session',
-      (WidgetTester tester) async {
-        final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
-        await seedActiveSession(
-          accountId: user.id,
-          email: user.email,
-          spreadsheetId: 'deleted-sheet',
-          spreadsheetName: 'Deleted_Sheet',
+          spreadsheetId: 'missing-sheet',
+          spreadsheetName: 'Missing_Sheet',
           financialYear: 2026,
           lastActiveUtc: fakeNow,
           connectionStatus: 'missing',
@@ -706,6 +674,51 @@ void main() {
           await resolveInitialRoute(tester, container),
           '/select-spreadsheet',
         );
+      },
+    );
+
+    testWidgets(
+      'Scenario 13: Deleted spreadsheet detected during sync invalidates connection only, keeps Google account active, and routes to /select-spreadsheet',
+      (WidgetTester tester) async {
+        final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
+        await seedActiveSession(
+          accountId: user.id,
+          email: user.email,
+          spreadsheetId: 'deleted-sheet',
+          spreadsheetName: 'Deleted_Sheet',
+          financialYear: 2026,
+          lastActiveUtc: fakeNow,
+        );
+        final authService = _FakeGoogleAuthService(
+          restoredUser: user,
+          authorization: _TestAuthorization(),
+        );
+        final repo = _FakeExpenseRepository(
+          auth: authService,
+          throwMissing: true,
+        );
+        final container = await createBootContainer(
+          authService: authService,
+          repository: repo,
+          tester: tester,
+        );
+
+        expect(container.read(authControllerProvider), isA<AuthSignedIn>());
+        expect(await resolveInitialRoute(tester, container), '/home');
+
+        await container.read(expenseDataProvider.notifier).refresh(force: true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(container.read(authControllerProvider), isA<AuthSignedIn>());
+        expect(authService.signOutCalls, 0);
+        expect(authService.remoteDataDeleted, isFalse);
+        expect(cacheManager.spreadsheetId, isNull);
+        expect(
+          cacheManager.getAccountConnection(user.id)?.connectionStatus,
+          'missing',
+        );
+        expect(cacheManager.authenticatedAccountId, user.id);
       },
     );
 
@@ -737,8 +750,74 @@ void main() {
         expect(prefs.getString('authenticated_account_id'), isNull);
         expect(prefs.getString('selected_spreadsheet_id'), isNull);
         expect(prefs.getString('last_active_timestamp'), isNull);
+        expect(prefs.getString('login_timestamp'), isNull);
         expect(prefs.getString('session_status'), 'signed_out');
         expect(cacheManager.getFinancialCache(user.id, 'sheet-abc'), isNull);
+      },
+    );
+
+    testWidgets(
+      'Scenario 15: Internet unavailable during startup within 10 days keeps cached session & dashboard without forcing logout',
+      (WidgetTester tester) async {
+        final user = _TestGoogleAccount(id: 'uid-1', email: 'user@gmail.com');
+        await seedActiveSession(
+          accountId: user.id,
+          email: user.email,
+          spreadsheetId: 'sheet-abc',
+          spreadsheetName: 'Expense_Tracker_Data',
+          financialYear: 2026,
+          lastActiveUtc: fakeNow,
+        );
+        fakeNow = fakeNow.add(const Duration(days: 5));
+
+        final authService = _FakeGoogleAuthService(
+          restoredUser: null,
+          restoreThrowsNetwork: false,
+          networkAvailable: false,
+          authorization: null,
+        );
+        final repo = _FakeExpenseRepository(
+          auth: authService,
+          throwOffline: true,
+        );
+        final container = await createBootContainer(
+          authService: authService,
+          repository: repo,
+          tester: tester,
+        );
+
+        final authState = container.read(authControllerProvider);
+        expect(authState, isA<AuthSignedIn>());
+        expect(authState.account?.email, 'user@gmail.com');
+        expect((authState as AuthSignedIn).user, isA<CachedGoogleAccount>());
+        expect(await resolveInitialRoute(tester, container), '/home');
+        expect(cacheManager.sessionStatus, 'active');
+
+        final data = container.read(expenseDataProvider);
+        expect(data.hasLoadedOnce, isTrue);
+        expect(data.transactions.single.title, 'Cached Metro');
+      },
+    );
+
+    test(
+      'Stored account ID alone does NOT keep user authenticated when online SDK restore returns null',
+      () async {
+        await seedActiveSession(
+          accountId: 'uid-1',
+          email: 'user@gmail.com',
+          spreadsheetId: 'sheet-abc',
+          spreadsheetName: 'Expense_Tracker_Data',
+          financialYear: 2026,
+          lastActiveUtc: fakeNow,
+        );
+        final authService = _FakeGoogleAuthService(
+          restoredUser: null,
+          networkAvailable: true,
+        );
+        final container = await createBootContainer(authService: authService);
+
+        expect(container.read(authControllerProvider), isA<AuthSignedOut>());
+        expect(prefs.getString('authenticated_account_id'), isNull);
       },
     );
 

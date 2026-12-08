@@ -259,6 +259,7 @@ abstract interface class CacheManager {
   String? get authenticatedAccountId;
   int? get selectedFinancialYear;
   DateTime? get lastActiveTimestamp;
+  DateTime? get loginTimestamp;
   bool get hasCorruptedLastActiveTimestamp;
   String get sessionStatus;
   String get selectedCurrency;
@@ -275,6 +276,7 @@ abstract interface class CacheManager {
   Future<void> setAuthenticatedAccountId(String? id);
   Future<void> setSelectedFinancialYear(int? year);
   Future<void> setLastActiveTimestamp(DateTime? timestamp);
+  Future<void> setLoginTimestamp(DateTime? timestamp);
   Future<void> recordActivity(DateTime now);
   Future<void> setSessionStatus(String status);
   bool isInactivityExpired(DateTime now);
@@ -321,6 +323,7 @@ class SharedPreferencesCacheManager implements CacheManager {
   static const String _keyAccountId = 'connected_account_id';
   static const String _keyAuthenticatedAccountId = 'authenticated_account_id';
   static const String _keyLastActiveTimestamp = 'last_active_timestamp';
+  static const String _keyLoginTimestamp = 'login_timestamp';
   static const String _keySessionStatus = 'session_status';
   static const String _keyCurrency = 'cached_selected_currency';
   static const String _keyLastSyncMillis = 'last_successful_sync_time_millis';
@@ -373,6 +376,14 @@ class SharedPreferencesCacheManager implements CacheManager {
   DateTime? get lastActiveTimestamp {
     if (!_prefs.containsKey(_keyLastActiveTimestamp)) return null;
     final Object? raw = _prefs.get(_keyLastActiveTimestamp);
+    if (raw is! String || raw.trim().isEmpty) return null;
+    return DateTime.tryParse(raw.trim())?.toUtc();
+  }
+
+  @override
+  DateTime? get loginTimestamp {
+    if (!_prefs.containsKey(_keyLoginTimestamp)) return null;
+    final Object? raw = _prefs.get(_keyLoginTimestamp);
     if (raw is! String || raw.trim().isEmpty) return null;
     return DateTime.tryParse(raw.trim())?.toUtc();
   }
@@ -473,6 +484,18 @@ class SharedPreferencesCacheManager implements CacheManager {
   }
 
   @override
+  Future<void> setLoginTimestamp(DateTime? timestamp) async {
+    if (timestamp == null) {
+      await _prefs.remove(_keyLoginTimestamp);
+    } else {
+      await _prefs.setString(
+        _keyLoginTimestamp,
+        timestamp.toUtc().toIso8601String(),
+      );
+    }
+  }
+
+  @override
   Future<void> recordActivity(DateTime now) async {
     await setLastActiveTimestamp(now);
   }
@@ -511,6 +534,7 @@ class SharedPreferencesCacheManager implements CacheManager {
     }
     await clearConnection();
     await _prefs.remove(_keyLastActiveTimestamp);
+    await _prefs.remove(_keyLoginTimestamp);
     await _prefs.remove(_keySelectedFinancialYear);
     await _prefs.setString(_keySessionStatus, status);
   }
@@ -683,6 +707,7 @@ class InMemoryCacheManager implements CacheManager {
   String? _accountId;
   int? _selectedFinancialYear;
   DateTime? _lastActiveTimestamp;
+  DateTime? _loginTimestamp;
   bool _corruptedLastActive = false;
   String _sessionStatus = 'signed_out';
   String _currency = 'INR';
@@ -717,6 +742,9 @@ class InMemoryCacheManager implements CacheManager {
 
   @override
   DateTime? get lastActiveTimestamp => _lastActiveTimestamp;
+
+  @override
+  DateTime? get loginTimestamp => _loginTimestamp;
 
   @override
   bool get hasCorruptedLastActiveTimestamp => _corruptedLastActive;
@@ -777,6 +805,11 @@ class InMemoryCacheManager implements CacheManager {
     _lastActiveTimestamp = timestamp?.toUtc();
   }
 
+  @override
+  Future<void> setLoginTimestamp(DateTime? timestamp) async {
+    _loginTimestamp = timestamp?.toUtc();
+  }
+
   /// Test helper to simulate a corrupted timestamp stored on disk.
   void simulateCorruptedLastActiveTimestamp() {
     _corruptedLastActive = true;
@@ -821,6 +854,7 @@ class InMemoryCacheManager implements CacheManager {
     }
     await clearConnection();
     _lastActiveTimestamp = null;
+    _loginTimestamp = null;
     _corruptedLastActive = false;
     _selectedFinancialYear = null;
     _sessionStatus = status;

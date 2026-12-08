@@ -309,6 +309,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                 count: items.length,
                 expenseTotalMinor: expenseTotal,
                 incomeTotalMinor: incomeTotal,
+                currency: data.currency,
                 loading: data.isInitialLoading,
               ),
             const SizedBox(height: AppSpacing.x3),
@@ -372,7 +373,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                         ),
                       ),
                       Text(
-                        groups[g].netLabel,
+                        groups[g].netLabelForCurrency(data.currency),
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: AppColors.textSecondary,
                           fontWeight: FontWeight.w600,
@@ -400,7 +401,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                               endIndent: AppSpacing.x4,
                               color: AppColors.divider,
                             ),
-                          _GPayTransactionTile(item: groups[g].items[i]),
+                          _GPayTransactionTile(
+                            item: groups[g].items[i],
+                            currency: data.currency,
+                          ),
                         ],
                       ],
                     ),
@@ -477,7 +481,7 @@ class _DateGroup {
   final String label;
   final List<ExpenseTransaction> items;
 
-  String get netLabel {
+  String netLabelForCurrency(String currency) {
     int net = 0;
     for (final ExpenseTransaction item in items) {
       net += item.type == TransactionType.income
@@ -485,7 +489,7 @@ class _DateGroup {
           : -item.amountMinor;
     }
     final String sign = net >= 0 ? '+' : '−';
-    return '$sign${formatMoney(net.abs())}';
+    return '$sign${formatMoney(net.abs(), currency: currency)}';
   }
 }
 
@@ -495,6 +499,7 @@ class _GPaySummaryHeader extends StatelessWidget {
     required this.count,
     required this.expenseTotalMinor,
     required this.incomeTotalMinor,
+    required this.currency,
     required this.loading,
   });
 
@@ -502,6 +507,7 @@ class _GPaySummaryHeader extends StatelessWidget {
   final int count;
   final int expenseTotalMinor;
   final int incomeTotalMinor;
+  final String currency;
   final bool loading;
 
   @override
@@ -560,7 +566,7 @@ class _GPaySummaryHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
               Text(
-                '−${formatMoney(expenseTotalMinor)}',
+                '−${formatMoney(expenseTotalMinor, currency: currency)}',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: AppColors.textPrimary,
                   fontWeight: FontWeight.w700,
@@ -572,7 +578,7 @@ class _GPaySummaryHeader extends StatelessWidget {
               if (incomeTotalMinor > 0) ...<Widget>[
                 const SizedBox(height: 2),
                 Text(
-                  '+${formatMoney(incomeTotalMinor)} in',
+                  '+${formatMoney(incomeTotalMinor, currency: currency)} in',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: AppColors.income,
                     fontWeight: FontWeight.w600,
@@ -710,9 +716,10 @@ class _GPayDropdownPill<T> extends StatelessWidget {
 }
 
 class _GPayTransactionTile extends StatelessWidget {
-  const _GPayTransactionTile({required this.item});
+  const _GPayTransactionTile({required this.item, required this.currency});
 
   final ExpenseTransaction item;
+  final String currency;
 
   @override
   Widget build(BuildContext context) {
@@ -811,7 +818,7 @@ class _GPayTransactionTile extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
                     child: Text(
-                      '${income ? '+' : '−'}${formatMoney(item.amountMinor)}',
+                      '${income ? '+' : '−'}${formatMoney(item.amountMinor, currency: currency)}',
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         color: income ? AppColors.income : AppColors.textPrimary,
                         fontWeight: FontWeight.w700,
