@@ -8,6 +8,7 @@ import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/text_capitalizer.dart';
+import '../../../core/utils/transaction_deduplicator.dart';
 import '../../../core/utils/window_size_class.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/offline_banner.dart';
@@ -61,8 +62,11 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
         _cachedCurrency == data.currency;
     if (cacheValid) return _cachedViewData!;
 
+    final List<ExpenseTransaction> sourceTransactions =
+        deduplicateExpenseTransactions(data.transactions);
+
     final Set<String> methodSet = <String>{};
-    for (final ExpenseTransaction t in data.transactions) {
+    for (final ExpenseTransaction t in sourceTransactions) {
       final String m = t.paymentMethod.trim();
       if (m.isNotEmpty) methodSet.add(m);
     }
@@ -74,7 +78,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     final String? methodLower = _paymentMethod?.toLowerCase();
 
     final List<ExpenseTransaction> items = <ExpenseTransaction>[];
-    for (final ExpenseTransaction item in data.transactions) {
+    for (final ExpenseTransaction item in sourceTransactions) {
       if (_type != 'all' && item.type.name != _type) continue;
       if (_categoryId != null && item.categoryId != _categoryId) continue;
       if (methodLower != null &&
@@ -107,13 +111,15 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     items.sort((ExpenseTransaction a, ExpenseTransaction b) {
       switch (_sort) {
         case 'oldest':
-          return a.occurredAt.compareTo(b.occurredAt);
+          return compareTransactionsChronological(a, b, newestFirst: false);
         case 'amount_high':
-          return b.amountMinor.compareTo(a.amountMinor);
+          final int cmp = b.amountMinor.compareTo(a.amountMinor);
+          return cmp != 0 ? cmp : compareTransactionsChronological(a, b);
         case 'amount_low':
-          return a.amountMinor.compareTo(b.amountMinor);
+          final int cmp = a.amountMinor.compareTo(b.amountMinor);
+          return cmp != 0 ? cmp : compareTransactionsChronological(a, b);
         default:
-          return b.occurredAt.compareTo(a.occurredAt);
+          return compareTransactionsChronological(a, b, newestFirst: true);
       }
     });
 
@@ -468,6 +474,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                         ),
                         child: row.isHeader
                             ? Padding(
+                                key: ValueKey<String>(
+                                  'journal-hdr-${row.headerLabel}-$index',
+                                ),
                                 padding: EdgeInsets.only(
                                   left: 4,
                                   right: 4,
@@ -503,6 +512,11 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                                 ),
                               )
                             : RepaintBoundary(
+                                key: ValueKey<String>(
+                                  row.item!.id.isNotEmpty
+                                      ? 'journal-tx-${row.item!.id}'
+                                      : 'journal-row-$index',
+                                ),
                                 child: _GroupedTransactionCardRow(
                                   item: row.item!,
                                   currency: data.currency,
@@ -538,6 +552,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     final DateTime now = DateTime.now();
     final DateTime today = DateTime(now.year, now.month, now.day);
     final DateTime yesterday = today.subtract(const Duration(days: 1));
+    final DateFormat dayFormat = DateFormat('d MMM yyyy');
+    final Map<DateTime, String> dayLabelCache = <DateTime, String>{};
     final Map<String, List<ExpenseTransaction>> map =
         <String, List<ExpenseTransaction>>{};
 
@@ -547,14 +563,11 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
         item.occurredAt.month,
         item.occurredAt.day,
       );
-      final String label;
-      if (day == today) {
-        label = 'Today';
-      } else if (day == yesterday) {
-        label = 'Yesterday';
-      } else {
-        label = DateFormat('d MMM yyyy').format(day);
-      }
+      final String label = dayLabelCache.putIfAbsent(day, () {
+        if (day == today) return 'Today';
+        if (day == yesterday) return 'Yesterday';
+        return dayFormat.format(day);
+      });
       map.putIfAbsent(label, () => <ExpenseTransaction>[]).add(item);
     }
 

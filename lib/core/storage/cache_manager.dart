@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/expense_category.dart';
 import '../../models/expense_transaction.dart';
+import '../utils/transaction_deduplicator.dart';
 import 'cache_config.dart';
 
 /// Non-sensitive account-scoped Google Spreadsheet connection metadata.
@@ -156,7 +157,7 @@ class CachedFinancialSnapshot {
     'settings': settings,
     'budgets': budgets,
     'transactions': <Map<String, Object?>>[
-      for (final ExpenseTransaction tx in transactions)
+      for (final ExpenseTransaction tx in deduplicateExpenseTransactions(transactions))
         <String, Object?>{
           'id': tx.id,
           'type': tx.type.name,
@@ -219,11 +220,11 @@ class CachedFinancialSnapshot {
           for (final MapEntry<String, dynamic> e in budgetsRaw.entries)
             e.key: (e.value as num?)?.toInt() ?? 0,
         },
-        transactions: <ExpenseTransaction>[
+        transactions: deduplicateExpenseTransactions(<ExpenseTransaction>[
           for (final dynamic item in txRaw)
             if (item is Map<String, dynamic>)
               ExpenseTransaction(
-                id: '${item['id'] ?? ''}',
+                id: '${item['id'] ?? ''}'.trim(),
                 type: '${item['type']}' == 'income'
                     ? TransactionType.income
                     : TransactionType.expense,
@@ -238,7 +239,7 @@ class CachedFinancialSnapshot {
                 notes: '${item['notes'] ?? ''}',
                 updatedAt: '${item['updatedAt'] ?? ''}',
               ),
-        ],
+        ]),
         categories: <ExpenseCategory>[
           for (final dynamic item in catRaw)
             if (item is Map<String, dynamic>)

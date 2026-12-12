@@ -10,6 +10,7 @@ import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/financial_summary.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/text_capitalizer.dart';
+import '../../../core/utils/transaction_deduplicator.dart';
 import '../../../core/utils/window_size_class.dart';
 import '../../../core/widgets/budget_goal_card.dart';
 import '../../../core/widgets/design_system_widgets.dart';
@@ -21,12 +22,94 @@ import '../../../features/data/expense_data_provider.dart';
 import '../../../models/expense_category.dart';
 import '../../../models/expense_transaction.dart';
 
-class HomeScreen extends ConsumerWidget {
+class _HomeViewData {
+  const _HomeViewData({
+    required this.summary,
+    required this.recent,
+    required this.categoryTotals,
+    required this.trajectoryValues,
+  });
+
+  final MonthlyFinancialSummary summary;
+  final List<ExpenseTransaction> recent;
+  final Map<String, int> categoryTotals;
+  final List<int> trajectoryValues;
+}
+
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  List<ExpenseTransaction>? _cachedTx;
+  int? _cachedSalaryMinor;
+  String? _cachedSetupMonth;
+  int? _cachedYear;
+  int? _cachedMonth;
+  _HomeViewData? _cachedView;
+
+  _HomeViewData _getViewData(ExpenseDataState data, DateTime now) {
+    final bool cacheHit =
+        _cachedView != null &&
+        identical(_cachedTx, data.transactions) &&
+        _cachedSalaryMinor == data.salaryMinor &&
+        _cachedSetupMonth == data.setupMonth &&
+        _cachedYear == now.year &&
+        _cachedMonth == now.month;
+    if (cacheHit) return _cachedView!;
+
+    final List<ExpenseTransaction> uniqueTransactions =
+        deduplicateExpenseTransactions(data.transactions);
+    final MonthlyFinancialSummary summary = computeMonthlySummary(
+      transactions: uniqueTransactions,
+      targetMonth: now,
+      salarySettingMinor: data.salaryMinor,
+      setupMonth: data.setupMonth,
+    );
+    final List<ExpenseTransaction> recent = _topRecentTransactions(
+      uniqueTransactions,
+      limit: 5,
+    );
+    final Map<String, int> categoryTotals = _categoryTotalsForMonth(
+      uniqueTransactions,
+      now,
+    );
+    final List<int> trajectoryValues = _computeMonthlyTrajectory(
+      uniqueTransactions,
+      now,
+    );
+
+    final _HomeViewData computed = _HomeViewData(
+      summary: summary,
+      recent: recent,
+      categoryTotals: categoryTotals,
+      trajectoryValues: trajectoryValues,
+    );
+    _cachedTx = data.transactions;
+    _cachedSalaryMinor = data.salaryMinor;
+    _cachedSetupMonth = data.setupMonth;
+    _cachedYear = now.year;
+    _cachedMonth = now.month;
+    _cachedView = computed;
+    return computed;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final ExpenseDataState data = ref.watch(expenseDataProvider);
+    final DateTime now = DateTime.now();
+    final _HomeViewData view = _getViewData(data, now);
+    final MonthlyFinancialSummary summary = view.summary;
+    final int expenses = summary.expensesMinor;
+    final int salary = summary.effectiveSalaryMinor;
+    final int remaining = summary.remainingBalanceMinor;
+    final List<ExpenseTransaction> recent = view.recent;
+    final Map<String, int> categoryTotals = view.categoryTotals;
+    final int expenseCount = summary.expenseCount;
+
     return ResponsiveBuilder(
       builder:
           (
@@ -35,25 +118,6 @@ class HomeScreen extends ConsumerWidget {
             WindowSizeClass sizeClass,
           ) {
             final double padding = sizeClass.pagePadding;
-            final DateTime now = DateTime.now();
-            final MonthlyFinancialSummary summary = computeMonthlySummary(
-              transactions: data.transactions,
-              targetMonth: now,
-              salarySettingMinor: data.salaryMinor,
-              setupMonth: data.setupMonth,
-            );
-            final int expenses = summary.expensesMinor;
-            final int salary = summary.effectiveSalaryMinor;
-            final int remaining = summary.remainingBalanceMinor;
-            final List<ExpenseTransaction> recent = _topRecentTransactions(
-              data.transactions,
-              limit: 5,
-            );
-            final Map<String, int> categoryTotals = _categoryTotalsForMonth(
-              data.transactions,
-              now,
-            );
-            final int expenseCount = summary.expenseCount;
 
             final bool isInitialLoading = data.isInitialLoading;
             final double safeTop = MediaQuery.paddingOf(context).top;
@@ -554,8 +618,9 @@ class HomeScreen extends ConsumerWidget {
                             ),
                             sliver: SliverToBoxAdapter(
                               child: _MonthlyTrajectory(
-                                items: data.transactions,
+                                values: view.trajectoryValues,
                                 now: now,
+                                currency: data.currency,
                               ),
                             ),
                           ),
@@ -603,12 +668,17 @@ class HomeScreen extends ConsumerWidget {
                                             'Add your first expense or income to get started.',
                                       )
                                     else
-                                      for (final ExpenseTransaction item
-                                          in recent.take(5))
+                                      for (int i = 0; i < recent.length && i < 5; i++)
                                         _TransactionTile(
-                                          item: item,
+                                          key: ValueKey<String>(
+                                            recent[i].id.isNotEmpty
+                                                ? 'recent-tx-${recent[i].id}'
+                                                : 'recent-tx-idx-$i',
+                                          ),
+                                          item: recent[i],
+                                          currency: data.currency,
                                           onTap: () => context.push(
-                                            '/transaction/${item.id}',
+                                            '/transaction/${recent[i].id}',
                                           ),
                                         ),
                                     ],
@@ -629,28 +699,33 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  /// Returns up to [limit] most recent transactions in O(n) without sorting
-  /// the entire transaction history on every dashboard rebuild.
+  /// Returns up to [limit] unique most recent transactions in O(n) without
+  /// sorting the entire transaction history on every dashboard rebuild.
   static List<ExpenseTransaction> _topRecentTransactions(
     List<ExpenseTransaction> items, {
     required int limit,
   }) {
     if (items.isEmpty || limit <= 0) return const <ExpenseTransaction>[];
+    final List<ExpenseTransaction> deduped = deduplicateExpenseTransactions(
+      items,
+    );
     final List<ExpenseTransaction> top = <ExpenseTransaction>[];
-    for (final ExpenseTransaction item in items) {
+    for (final ExpenseTransaction item in deduped) {
       if (top.length < limit) {
         top.add(item);
         int i = top.length - 1;
-        while (i > 0 && top[i].occurredAt.isAfter(top[i - 1].occurredAt)) {
+        while (i > 0 &&
+            compareTransactionsChronological(top[i], top[i - 1]) < 0) {
           final ExpenseTransaction swap = top[i - 1];
           top[i - 1] = top[i];
           top[i] = swap;
           i--;
         }
-      } else if (item.occurredAt.isAfter(top.last.occurredAt)) {
+      } else if (compareTransactionsChronological(item, top.last) < 0) {
         top[top.length - 1] = item;
         int i = top.length - 1;
-        while (i > 0 && top[i].occurredAt.isAfter(top[i - 1].occurredAt)) {
+        while (i > 0 &&
+            compareTransactionsChronological(top[i], top[i - 1]) < 0) {
           final ExpenseTransaction swap = top[i - 1];
           top[i - 1] = top[i];
           top[i] = swap;
@@ -658,7 +733,26 @@ class HomeScreen extends ConsumerWidget {
         }
       }
     }
-    return top;
+    return List<ExpenseTransaction>.unmodifiable(top);
+  }
+
+  static List<int> _computeMonthlyTrajectory(
+    List<ExpenseTransaction> items,
+    DateTime now,
+  ) {
+    final DateTime firstMonth = DateTime(now.year, now.month - 5);
+    final int baseMonthIndex = firstMonth.year * 12 + firstMonth.month - 1;
+    final List<int> values = List<int>.filled(6, 0);
+    for (final ExpenseTransaction item in items) {
+      if (item.type != TransactionType.expense) continue;
+      final int offset =
+          (item.occurredAt.year * 12 + item.occurredAt.month - 1) -
+          baseMonthIndex;
+      if (offset >= 0 && offset < 6) {
+        values[offset] += item.amountMinor;
+      }
+    }
+    return List<int>.unmodifiable(values);
   }
 
   static Map<String, int> _categoryTotalsForMonth(
@@ -719,10 +813,15 @@ class HomeScreen extends ConsumerWidget {
 }
 
 class _MonthlyTrajectory extends StatelessWidget {
-  const _MonthlyTrajectory({required this.items, required this.now});
+  const _MonthlyTrajectory({
+    required this.values,
+    required this.now,
+    required this.currency,
+  });
 
-  final List<ExpenseTransaction> items;
+  final List<int> values;
   final DateTime now;
+  final String currency;
 
   @override
   Widget build(BuildContext context) {
@@ -730,17 +829,6 @@ class _MonthlyTrajectory extends StatelessWidget {
       6,
       (int index) => DateTime(now.year, now.month - 5 + index),
     );
-    final List<int> values = List<int>.filled(6, 0);
-    final int baseMonthIndex = months.first.year * 12 + months.first.month - 1;
-    for (final ExpenseTransaction item in items) {
-      if (item.type != TransactionType.expense) continue;
-      final int offset =
-          (item.occurredAt.year * 12 + item.occurredAt.month - 1) -
-          baseMonthIndex;
-      if (offset >= 0 && offset < 6) {
-        values[offset] += item.amountMinor;
-      }
-    }
     final int maxValue = values.fold<int>(
       0,
       (int max, int value) => value > max ? value : max,
@@ -871,7 +959,10 @@ class _MonthlyTrajectory extends StatelessWidget {
                   ),
                   const Spacer(),
                   Text(
-                    formatMoney(values.isEmpty ? 0 : values.last),
+                    formatMoney(
+                      values.isEmpty ? 0 : values.last,
+                      currency: currency,
+                    ),
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
                       color: AppColors.textPrimary,
                       fontWeight: FontWeight.w700,
@@ -1011,8 +1102,14 @@ class _CategorySummary extends StatelessWidget {
 }
 
 class _TransactionTile extends StatelessWidget {
-  const _TransactionTile({required this.item, required this.onTap});
+  const _TransactionTile({
+    super.key,
+    required this.item,
+    required this.currency,
+    required this.onTap,
+  });
   final ExpenseTransaction item;
+  final String currency;
   final VoidCallback onTap;
 
   @override
@@ -1073,7 +1170,7 @@ class _TransactionTile extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
                 child: Text(
-                  '${isIncome ? '+' : '−'}${formatMoney(item.amountMinor)}',
+                  '${isIncome ? '+' : '−'}${formatMoney(item.amountMinor, currency: currency)}',
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     color: isIncome ? AppColors.income : AppColors.brandStart,
                     fontWeight: FontWeight.w700,

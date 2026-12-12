@@ -174,16 +174,26 @@ class ExpenseRepository {
     );
     final google_auth.AuthClient client = await _auth.authorizedClient();
     try {
-      await _sheets.appendRow(client, id, 'Transactions!A:K', <Object?>[
+      final List<Object?> row = <Object?>[
         ...item.toSheetRow(),
         '',
         item.updatedAt,
-      ]);
-      return ExpenseTransaction.fromSheetRow(<Object?>[
-        ...item.toSheetRow(),
-        '',
-        item.updatedAt,
-      ]);
+      ];
+      await appendWithIdempotencyCheck(
+        append: () => _sheets.appendRow(client, id, 'Transactions!A:K', row),
+        alreadyExists: () async {
+          final List<List<Object?>> existing = await _sheets.readRows(
+            client,
+            id,
+            'Transactions',
+            'A:K',
+          );
+          return existing
+              .skip(1)
+              .any((List<Object?> r) => r.isNotEmpty && '${r[0]}'.trim() == item.id);
+        },
+      );
+      return ExpenseTransaction.fromSheetRow(row);
     } finally {
       client.close();
     }

@@ -42,7 +42,7 @@ class ExpenseTransaction {
   factory ExpenseTransaction.fromSheetRow(List<Object?> row) {
     String text(int index) => index < row.length ? '${row[index] ?? ''}' : '';
     return ExpenseTransaction(
-      id: text(0),
+      id: text(0).trim(),
       type: text(1) == 'income'
           ? TransactionType.income
           : TransactionType.expense,

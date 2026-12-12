@@ -1242,11 +1242,13 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
     if (mounted) {
       setState(() {
-        _isSaving = false;
         _isDirty = false;
       });
       AppFeedback.showSuccess(context, toastMessage);
       _closeAndGoHome();
+      if (isEditing && mounted) {
+        setState(() => _isSaving = false);
+      }
     }
   }
 

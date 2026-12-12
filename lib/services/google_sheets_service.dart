@@ -9,6 +9,7 @@ import 'package:googleapis/sheets/v4.dart' as sheets;
 import 'package:googleapis_auth/googleapis_auth.dart' as google_auth;
 
 import '../core/utils/google_retry.dart';
+import '../core/utils/transaction_deduplicator.dart';
 import '../core/errors/app_failure.dart';
 import '../models/expense_category.dart';
 import '../models/expense_transaction.dart';
@@ -1032,17 +1033,40 @@ class GoogleSheetsService {
 
 List<ExpenseTransaction> parseTransactions(List<List<Object?>> rows) {
   if (rows.length < 2) return const <ExpenseTransaction>[];
-  return rows
-      .skip(1)
-      .where(
-        (List<Object?> row) =>
-            row.isNotEmpty &&
-            row[0] != null &&
-            '${row[0]}' != '' &&
-            (row.length < 10 || row[9] == null || '${row[9]}'.isEmpty),
-      )
-      .map(ExpenseTransaction.fromSheetRow)
-      .toList(growable: false);
+  final List<ExpenseTransaction> parsed = <ExpenseTransaction>[];
+  for (int i = 1; i < rows.length; i++) {
+    final List<Object?> row = rows[i];
+    if (row.isEmpty) continue;
+    // Skip soft-deleted rows.
+    if (row.length >= 10 &&
+        row[9] != null &&
+        '${row[9]}'.trim().isNotEmpty) {
+      continue;
+    }
+
+    final String rawId = row[0] == null ? '' : '${row[0]}'.trim();
+    if (rawId.isNotEmpty) {
+      parsed.add(ExpenseTransaction.fromSheetRow(row));
+      continue;
+    }
+
+    // Legacy sheet row without an ID: preserve only valid financial rows and
+    // give each row a deterministic synthetic ID so identical amounts/dates
+    // on separate rows are never merged together.
+    if (row.length >= 4) {
+      final String rawType = '${row[1] ?? ''}'.trim().toLowerCase();
+      final int? parsedAmount = row[3] is num
+          ? (row[3] as num).round()
+          : int.tryParse('${row[3] ?? ''}'.trim());
+      if ((rawType == 'expense' || rawType == 'income') &&
+          parsedAmount != null) {
+        final List<Object?> normalizedRow = List<Object?>.of(row);
+        normalizedRow[0] = 'legacy-row-${i + 1}';
+        parsed.add(ExpenseTransaction.fromSheetRow(normalizedRow));
+      }
+    }
+  }
+  return deduplicateExpenseTransactions(parsed);
 }
 
 List<ExpenseCategory> parseCategories(List<List<Object?>> rows) {

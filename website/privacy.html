@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Expense Tracker (Kanakupillai)</title>
+  <meta
+    name="description"
+    content="Privacy Policy for Expense Tracker (Kanakupillai) explaining Google Sign-In, Google Drive and Sheets access, on-device cache, local notifications, and Google AdMob banner ads."
+  />
+  <meta name="theme-color" content="#b3260f" />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="apple-touch-icon" href="assets/logo.png" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="js/config.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#policy-content">Skip to privacy policy</a>
+
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a class="brand-link" href="index.html" aria-label="Expense Tracker Home">
+        <img
+          class="brand-logo"
+          src="assets/logo.png"
+          alt="Expense Tracker logo"
+          width="40"
+          height="40"
+        />
+        <span class="brand-text">
+          Expense Tracker
+          <span class="brand-sub">Kanakupillai · Privacy Policy</span>
+        </span>
+      </a>
+
+      <button
+        type="button"
+        class="nav-toggle"
+        aria-expanded="false"
+        aria-controls="primary-nav"
+        aria-label="Toggle navigation menu"
+      >
+        <svg class="icon-menu" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+        <svg class="icon-close" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+
+      <nav aria-label="Primary navigation">
+        <ul id="primary-nav" class="nav-links">
+          <li><a href="index.html">Back to Home</a></li>
+          <li><a href="#google-access">Google Access</a></li>
+          <li><a href="#local-storage">Device Cache</a></li>
+          <li><a href="#advertising">Advertising</a></li>
+          <li><a href="#contact">Support</a></li>
+          <li><a class="nav-cta" href="privacy.html" aria-current="page">Privacy Policy</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="nav-backdrop" aria-hidden="true"></div>
+  </header>
+
+  <section class="policy-hero">
+    <div class="container">
+      <h1>Expense Tracker Privacy Policy</h1>
+      <p>
+        How Expense Tracker (Android app: Kanakupillai) accesses, stores, and lets you
+        control your personal finance records.
+      </p>
+    </div>
+  </section>
+
+  <main id="policy-content" class="container policy-shell">
+    <aside class="policy-toc" aria-label="Privacy policy sections">
+      <h2 class="policy-toc-title">On this page</h2>
+      <ul>
+        <li><a href="#architecture">1. No Developer Server</a></li>
+        <li><a href="#google-access">2. Google Permissions</a></li>
+        <li><a href="#local-storage">3. Device Storage &amp; Tokens</a></li>
+        <li><a href="#advertising">4. AdMob &amp; Consent</a></li>
+        <li><a href="#notifications">5. Notifications</a></li>
+        <li><a href="#retention">6. Retention &amp; Deletion</a></li>
+        <li><a href="#children">7. Children’s Privacy</a></li>
+        <li><a href="#contact">8. Support Contact</a></li>
+      </ul>
+    </aside>
+
+    <article class="policy-article">
+      <div class="policy-meta">
+        <span class="pill-badge">
+          Effective Date: <span data-config="effective-date">December 12, 2026</span>
+        </span>
+        <span class="pill-badge is-green">Public Access · No Login Required</span>
+      </div>
+
+      <p>
+        Expense Tracker (published on Android as <strong>Kanakupillai</strong>,
+        package <code>com.app.tracker.expense_journal_budget</code>, “the App”) is a personal
+        expense, income, and budget tracking application. This Privacy Policy explains what
+        data the App accesses, where it is stored, and how you control and delete your information.
+      </p>
+
+      <h2 id="architecture">1. Architecture &amp; No Developer Backend Server</h2>
+      <p>
+        Expense Tracker has <strong>no developer-owned server, central cloud database, or proprietary user account system</strong>.
+        Your financial ledger lives exclusively inside your own Google Drive and Google Sheets account.
+      </p>
+
+      <h2 id="google-access">2. Google Account &amp; Drive / Sheets Permissions</h2>
+      <ul>
+        <li>
+          <strong>Google Profile Information:</strong> When you sign in with Google, the App reads
+          your basic profile details (display name, email address, Google account identifier, and
+          profile photo URL) solely to display your signed-in profile inside the App and isolate
+          local caches per account.
+        </li>
+        <li>
+          <strong>Minimal Google Drive Access (<code>drive.file</code>):</strong> The App requests only the
+          <code>https://www.googleapis.com/auth/drive.file</code> scope. It can access only the
+          <code>ExpenseTracker</code> folder and Google Sheets workbooks created by the App or explicitly
+          opened/selected by you. It cannot browse or access any unrelated files in your Google Drive.
+        </li>
+        <li>
+          <strong>Google Sheets Data:</strong> Your expenses, income entries, categories, monthly budgets,
+          salary configuration, and display currency are read from and written directly to your Google Sheet
+          using the Google Sheets API.
+        </li>
+      </ul>
+
+      <h2 id="local-storage">3. On-Device Storage &amp; Authentication Tokens</h2>
+      <ul>
+        <li>
+          <strong>SharedPreferences Cache:</strong> The App caches non-sensitive connection metadata
+          and a local JSON read copy of your workbook data (transactions, categories, settings, budgets,
+          10-day inactivity session timestamps, and reminder notification preferences) on your device so
+          screens and charts load quickly and remain readable offline.
+        </li>
+        <li>
+          <strong>OAuth Tokens:</strong> Google Sign-In credentials and OAuth tokens are managed by the
+          official Google Sign-In SDK and Android Credential Manager and are never written by the App into
+          <code>SharedPreferences</code> or application logs.
+        </li>
+        <li>
+          <strong>Android Cloud Backup Disabled:</strong> Android cloud auto-backup and device-to-device
+          backup extraction are disabled (<code>allowBackup="false"</code>) for local application files.
+        </li>
+      </ul>
+
+      <h2 id="advertising">4. Advertising &amp; Google Mobile Ads SDK (AdMob + UMP)</h2>
+      <ul>
+        <li>
+          The App displays a single banner advertisement below the bottom navigation bar powered by
+          <strong>Google Mobile Ads SDK (AdMob)</strong>.
+        </li>
+        <li>
+          The App <strong>never sends your financial records, expense titles, transaction amounts,
+          categories, notes, or Google Sheet contents to AdMob</strong> or any advertiser.
+        </li>
+        <li>
+          Depending on your region and consent choices collected through Google’s User Messaging Platform
+          (UMP), the Google Mobile Ads SDK may automatically collect device identifiers (including the
+          Google Advertising ID), approximate location derived from IP address, app interaction events,
+          and diagnostic metrics for ad delivery, measurement, and fraud prevention. You can review Google’s
+          privacy policy at
+          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">policies.google.com/privacy</a>
+          and review consent preferences inside the App under <strong>Settings &rarr; Account Settings &rarr; Privacy</strong>.
+        </li>
+      </ul>
+
+      <h2 id="notifications">5. Notifications</h2>
+      <p>
+        Optional daily expense reminder notifications are scheduled locally on your Android device
+        using pre-bundled reminder messages. Notification payloads contain no personal financial figures.
+      </p>
+
+      <h2 id="retention">6. Data Retention &amp; How to Delete Your Data</h2>
+      <ul>
+        <li>
+          <strong>Delete Spreadsheet:</strong> You can delete an app-created workbook directly from
+          Google Drive or inside the App via <strong>Settings &rarr; Account Settings &rarr; Danger Zone</strong>
+          (move to Google Drive Trash or delete permanently after typing <code>DELETE</code>).
+        </li>
+        <li>
+          <strong>Revoke Access &amp; Clear Device Data:</strong> You can log out or disconnect your Google account
+          inside the App, or revoke access at any time via
+          <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>.
+          Uninstalling the App removes all cached on-device data immediately.
+        </li>
+      </ul>
+
+      <h2 id="children">7. Children’s Privacy</h2>
+      <p>
+        Expense Tracker is intended for general adult personal finance use and is not directed to
+        children under 13 (or the applicable age of digital consent in your jurisdiction).
+      </p>
+
+      <h2 id="contact">8. Support &amp; Contact Information</h2>
+      <p>
+        If you have questions about this Privacy Policy, need support, or have data deletion inquiries,
+        contact the developer at:
+      </p>
+      <p>
+        <strong>Support Email:</strong>
+        <a class="config-pill" data-config="support-email-link" href="mailto:dkcreativesupport@gmail.com">dkcreativesupport@gmail.com</a>
+      </p>
+
+      <div class="policy-footer-bar">
+        <a class="btn btn-brand" href="index.html">&larr; Back to Home</a>
+        <span style="font-size: 0.88rem; color: var(--text-label);">
+          Canonical Policy URL: <code data-config="privacy-policy-url">PRIVACY_POLICY_URL</code>
+        </span>
+      </div>
+    </article>
+  </main>
+
+  <button
+    type="button"
+    class="back-to-top"
+    aria-label="Back to top"
+    title="Back to top"
+  >
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="18 15 12 9 6 15" />
+    </svg>
+  </button>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="footer-brand">
+            <img src="assets/logo.png" alt="Expense Tracker logo" width="34" height="34" />
+            <strong>Expense Tracker (Kanakupillai)</strong>
+          </div>
+          <p class="footer-muted">
+            Personal expense, income, and budget management backed directly by your
+            Google Drive and Google Sheets account.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Navigation</h3>
+          <ul class="footer-list">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="index.html#features">Features</a></li>
+            <li><a href="index.html#integration">Google Integration</a></li>
+            <li><a href="privacy.html">Privacy Policy</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Support &amp; Domain</h3>
+          <ul class="footer-list">
+            <li>
+              Support:
+              <a data-config="support-email-link" href="mailto:dkcreativesupport@gmail.com">dkcreativesupport@gmail.com</a>
+            </li>
+            <li>
+              Domain: <span data-config="website-domain">WEBSITE_DOMAIN</span>
+            </li>
+            <li>
+              Policy URL: <span data-config="privacy-policy-url">PRIVACY_POLICY_URL</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>Expense Tracker · Effective Date: <span data-config="effective-date">December 12, 2026</span></span>
+        <span>
+          <a href="index.html" style="color: #ffffff; text-decoration: underline;">Back to Homepage</a>
+        </span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
