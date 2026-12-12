@@ -71,10 +71,33 @@ class AuthController extends Notifier<AuthState> {
         return;
       }
 
+      // Fresh install or manually signed-out/revoked session: never invoke
+      // Android's lightweight flow automatically at launch because it can
+      // display the Google One-Tap account picker without user action.
+      if (!hasActiveRecord) {
+        state = AuthSignedOut(onboarding: _onboarding);
+        return;
+      }
+
+      final String? savedId = _cacheManager.authenticatedAccountId;
+      final String? savedEmail = _cacheManager.connectedAccountEmail;
+      if (savedId == null ||
+          savedId.isEmpty ||
+          savedEmail == null ||
+          savedEmail.isEmpty) {
+        state = AuthSignedOut(onboarding: _onboarding);
+        return;
+      }
+
       GoogleSignInAccount? user;
       bool offlineRestoreMiss = false;
       try {
-        user = await _service.restore();
+        user = await _service.restoreSavedSession(
+          accountId: savedId,
+          email: savedEmail,
+          displayName: _cacheManager.accountDisplayName,
+          photoUrl: _cacheManager.accountPhotoUrl,
+        );
       } on AuthNetworkFailure {
         offlineRestoreMiss = true;
         user = null;
@@ -88,13 +111,9 @@ class AuthController extends Notifier<AuthState> {
         );
         if (restoredOffline) return;
 
-        // A null v7 lightweight-authentication result is not evidence that the
-        // account or grant was revoked. Android may return null when Credential
-        // Manager has no immediately available credential. Keep the local
-        // session metadata so the 10-day inactivity policy remains authoritative
-        // and the user, not app startup, decides whether to authenticate again.
-        // A confirmed revoked grant is handled below when a restored account's
-        // scope authorization returns null/403.
+        // Keep local session metadata intact when online silent restoration
+        // cannot verify tokens yet so the 10-day window and sheet choice stay
+        // consistent until the user explicitly signs in again.
         state = AuthSignedOut(onboarding: _onboarding);
         return;
       }
@@ -186,14 +205,6 @@ class AuthController extends Notifier<AuthState> {
         email.isEmpty) {
       return false;
     }
-    final accountConn =
-        _cacheManager.getAccountConnection(accountId) ??
-        _cacheManager.getAccountConnection(email);
-    final String? savedSheetId =
-        accountConn?.spreadsheetId ?? _cacheManager.spreadsheetId;
-    if (savedSheetId == null || savedSheetId.isEmpty) {
-      return false;
-    }
     final bool offline =
         knownOffline || !(await _service.hasNetworkConnectivity());
     if (!offline) return false;
@@ -201,6 +212,8 @@ class AuthController extends Notifier<AuthState> {
     final CachedGoogleAccount cachedUser = CachedGoogleAccount(
       id: accountId,
       email: email,
+      displayName: _cacheManager.accountDisplayName,
+      photoUrl: _cacheManager.accountPhotoUrl,
     );
     await _persistSignedInAccount(cachedUser, now: now);
     state = AuthSignedIn(
@@ -227,6 +240,9 @@ class AuthController extends Notifier<AuthState> {
 
   Future<void> _handleAccountChanged(GoogleSignInAccount user) async {
     final AuthState current = state;
+    if (current is AuthBusy) {
+      return;
+    }
     if (current is AuthSignedIn && current.user.id == user.id) {
       return;
     }
@@ -274,6 +290,9 @@ class AuthController extends Notifier<AuthState> {
   /// Validates inactivity timeout and Google session status when the
   /// application returns to the foreground. Returns true if session remains valid.
   Future<bool> handleAppResumed() async {
+    if (_isRestoring || state is AuthBusy) {
+      return false;
+    }
     final bool hasActiveRecord =
         _cacheManager.sessionStatus == 'active' ||
         (_cacheManager.authenticatedAccountId?.isNotEmpty ?? false);
@@ -290,8 +309,14 @@ class AuthController extends Notifier<AuthState> {
     }
 
     if (state.account is CachedGoogleAccount) {
+      final CachedGoogleAccount cached = state.account as CachedGoogleAccount;
       try {
-        final GoogleSignInAccount? restored = await _service.restore();
+        final GoogleSignInAccount? restored = await _service.restoreSavedSession(
+          accountId: cached.id,
+          email: cached.email,
+          displayName: cached.displayName,
+          photoUrl: cached.photoUrl,
+        );
         if (restored != null) {
           final authorization = await _service.authorizationForScopes();
           if (authorization == null) {
@@ -395,6 +420,7 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> signIn() async {
+    if (state is AuthBusy) return;
     final AuthState previous = state;
     final bool onboarding = previous.onboardingRequired;
     state = AuthBusy(
@@ -442,6 +468,7 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> authorizeAndContinue() async {
+    if (state is AuthBusy) return;
     final AuthState previous = state;
     final GoogleSignInAccount? user = previous.account;
     if (user == null) return signIn();
@@ -476,6 +503,7 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> reconnect() async {
+    if (state is AuthBusy) return;
     state = const AuthBusy(onboarding: false, step: 'Reconnecting to Google…');
     try {
       final GoogleSignInAccount user = await _service.reconnect();
@@ -530,6 +558,8 @@ class AuthController extends Notifier<AuthState> {
     final DateTime stamp = now ?? _now();
     await _cacheManager.setAuthenticatedAccountId(user.id);
     await _cacheManager.setConnectedAccountEmail(user.email);
+    await _cacheManager.setAccountDisplayName(user.displayName);
+    await _cacheManager.setAccountPhotoUrl(user.photoUrl);
     await _cacheManager.setSessionStatus('active');
     if (isNewLogin || switchedAccount || _cacheManager.loginTimestamp == null) {
       await _cacheManager.setLoginTimestamp(stamp);

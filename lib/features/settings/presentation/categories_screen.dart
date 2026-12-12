@@ -31,12 +31,22 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   @override
   Widget build(BuildContext context) {
     final ExpenseDataState data = ref.watch(expenseDataProvider);
-    final List<ExpenseCategory> categories = data.categories
-        .where(
-          (ExpenseCategory item) =>
-              item.type == _type && (_showInactive || item.isActive),
-        )
-        .toList(growable: false);
+    final Set<String> seenCatIds = <String>{};
+    final List<ExpenseCategory> categories = <ExpenseCategory>[
+      for (final ExpenseCategory item in data.categories)
+        if (item.type == _type &&
+            (_showInactive || item.isActive) &&
+            seenCatIds.add(item.id))
+          item,
+    ];
+    final Map<String, int> usageByCategoryId = <String, int>{};
+    for (final ExpenseTransaction item in data.transactions) {
+      usageByCategoryId.update(
+        item.categoryId,
+        (int count) => count + 1,
+        ifAbsent: () => 1,
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppColors.pageBackground,
@@ -89,12 +99,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                     Builder(
                       builder: (BuildContext context) {
                         final ExpenseCategory cat = categories[index];
-                        final int usage = data.transactions
-                            .where(
-                              (ExpenseTransaction item) =>
-                                  item.categoryId == cat.id,
-                            )
-                            .length;
+                        final int usage = usageByCategoryId[cat.id] ?? 0;
                         return Dismissible(
                           key: ValueKey<String>('cat-dismiss-${cat.id}'),
                           direction: DismissDirection.endToStart,
@@ -190,13 +195,6 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   }
 
   Future<void> _openCategorySheet([ExpenseCategory? category]) async {
-    final TextEditingController nameController = TextEditingController(
-      text: category?.name ?? '',
-    );
-    String type = category?.type ?? _type;
-    bool isActive = category?.isActive ?? true;
-    String? errorText;
-
     final List<CategoryModel> existingModels = ref
         .read(expenseDataProvider)
         .categories
@@ -219,120 +217,12 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (BuildContext sheetContext) {
-        return StatefulBuilder(
-          builder: (BuildContext context, StateSetter setSheetState) {
-            final EdgeInsets viewInsets = MediaQuery.viewInsetsOf(context);
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.x4,
-                AppSpacing.x1,
-                AppSpacing.x4,
-                viewInsets.bottom + AppSpacing.x5,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Text(
-                    category == null ? 'New category' : 'Edit category',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  TextField(
-                    key: const Key('category-sheet-name-field'),
-                    controller: nameController,
-                    autofocus: true,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: InputDecoration(
-                      labelText: 'Category name',
-                      errorText: errorText,
-                    ),
-                    onChanged: (_) {
-                      if (errorText != null) {
-                        setSheetState(() => errorText = null);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  SegmentedButton<String>(
-                    segments: const <ButtonSegment<String>>[
-                      ButtonSegment<String>(
-                        value: 'expense',
-                        label: Text('Expense'),
-                      ),
-                      ButtonSegment<String>(
-                        value: 'income',
-                        label: Text('Income'),
-                      ),
-                    ],
-                    selected: <String>{type},
-                    onSelectionChanged: (Set<String> value) => setSheetState(() {
-                      type = value.single;
-                      errorText = null;
-                    }),
-                  ),
-                  if (category != null) ...<Widget>[
-                    const SizedBox(height: AppSpacing.x2),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Active category'),
-                      subtitle: const Text(
-                        'Archived categories remain linked to past records.',
-                      ),
-                      value: isActive,
-                      onChanged: (bool val) =>
-                          setSheetState(() => isActive = val),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.x4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: <Widget>[
-                      TextButton(
-                        onPressed: () => Navigator.pop(sheetContext),
-                        child: const Text('Cancel'),
-                      ),
-                      const SizedBox(width: AppSpacing.x2),
-                      FilledButton(
-                        key: const Key('category-sheet-save-btn'),
-                        onPressed: () {
-                                final String? validation = validateCategoryName(
-                                  name: nameController.text,
-                                  type: type,
-                                  existing: existingModels,
-                                  excludeCategoryId: category?.id,
-                                );
-                                if (validation != null) {
-                                  setSheetState(() => errorText = validation);
-                                  return;
-                                }
-                                Navigator.pop(
-                                  sheetContext,
-                                  ExpenseCategory(
-                                    id: category?.id ?? const Uuid().v4(),
-                                    name: nameController.text.trim(),
-                                    type: type,
-                                    isActive: isActive,
-                                    monthlyBudgetMinor:
-                                        category?.monthlyBudgetMinor ?? 0,
-                                  ),
-                                );
-                              },
-                        child: const Text('Save'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+      builder: (BuildContext sheetContext) => _CategoryEditorSheet(
+        category: category,
+        initialType: category?.type ?? _type,
+        existingModels: existingModels,
+      ),
     );
-    nameController.dispose();
     if (result == null || !mounted) return;
     try {
       if (category == null) {
@@ -509,7 +399,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                       for (final ExpenseCategory candidate in candidates)
                         DropdownMenuItem<String>(
                           value: candidate.id,
-                          child: Text(candidate.name),
+                          child: Text(TextCapitalizer.label(candidate.name)),
                         ),
                     ],
                     onChanged: running
@@ -700,6 +590,146 @@ class _CategoryTile extends StatelessWidget {
                   ? Icons.archive_outlined
                   : Icons.unarchive_outlined,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryEditorSheet extends StatefulWidget {
+  const _CategoryEditorSheet({
+    required this.category,
+    required this.initialType,
+    required this.existingModels,
+  });
+
+  final ExpenseCategory? category;
+  final String initialType;
+  final List<CategoryModel> existingModels;
+
+  @override
+  State<_CategoryEditorSheet> createState() => _CategoryEditorSheetState();
+}
+
+class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
+  late final TextEditingController _nameController;
+  late String _type;
+  late bool _isActive;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.category?.name ?? '');
+    _type = widget.initialType;
+    _isActive = widget.category?.isActive ?? true;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final String? validation = validateCategoryName(
+      name: _nameController.text,
+      type: _type,
+      existing: widget.existingModels,
+      excludeCategoryId: widget.category?.id,
+    );
+    if (validation != null) {
+      setState(() => _errorText = validation);
+      return;
+    }
+    Navigator.pop(
+      context,
+      ExpenseCategory(
+        id: widget.category?.id ?? const Uuid().v4(),
+        name: _nameController.text.trim(),
+        type: _type,
+        isActive: _isActive,
+        monthlyBudgetMinor: widget.category?.monthlyBudgetMinor ?? 0,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final EdgeInsets viewInsets = MediaQuery.viewInsetsOf(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.x4,
+        AppSpacing.x1,
+        AppSpacing.x4,
+        viewInsets.bottom + AppSpacing.x5,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            widget.category == null ? 'New category' : 'Edit category',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          TextField(
+            key: const Key('category-sheet-name-field'),
+            controller: _nameController,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: InputDecoration(
+              labelText: 'Category name',
+              errorText: _errorText,
+            ),
+            onChanged: (_) {
+              if (_errorText != null) {
+                setState(() => _errorText = null);
+              }
+            },
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          SegmentedButton<String>(
+            segments: const <ButtonSegment<String>>[
+              ButtonSegment<String>(value: 'expense', label: Text('Expense')),
+              ButtonSegment<String>(value: 'income', label: Text('Income')),
+            ],
+            selected: <String>{_type},
+            onSelectionChanged: (Set<String> value) => setState(() {
+              _type = value.single;
+              _errorText = null;
+            }),
+          ),
+          if (widget.category != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.x2),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Active category'),
+              subtitle: const Text(
+                'Archived categories remain linked to past records.',
+              ),
+              value: _isActive,
+              onChanged: (bool val) => setState(() => _isActive = val),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.x4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(width: AppSpacing.x2),
+              FilledButton(
+                key: const Key('category-sheet-save-btn'),
+                onPressed: _save,
+                child: const Text('Save'),
+              ),
+            ],
           ),
         ],
       ),

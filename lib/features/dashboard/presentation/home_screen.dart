@@ -154,7 +154,7 @@ class HomeScreen extends ConsumerWidget {
                                                 else
                                                   Text(
                                                     data.accountName ??
-                                                        'kanakupillai',
+                                                        'Kanakupillai',
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,

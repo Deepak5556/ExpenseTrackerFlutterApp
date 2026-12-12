@@ -92,14 +92,15 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
       );
     }
     final ExpenseTransaction transaction = item;
-    final List<ExpenseCategory> categories = data.categories
-        .where(
-          (ExpenseCategory category) =>
-              category.isActive &&
-              (category.type == transaction.type.name ||
-                  category.id == transaction.categoryId),
-        )
-        .toList(growable: false);
+    final Set<String> seenCategoryIds = <String>{};
+    final List<ExpenseCategory> categories = <ExpenseCategory>[
+      for (final ExpenseCategory category in data.categories)
+        if (category.isActive &&
+            (category.type == transaction.type.name ||
+                category.id == transaction.categoryId) &&
+            seenCategoryIds.add(category.id))
+          category,
+    ];
     return Scaffold(
       backgroundColor: AppColors.pageBackground,
       appBar: AppBar(title: const Text('Edit transaction')),

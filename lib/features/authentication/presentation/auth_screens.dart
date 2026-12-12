@@ -65,7 +65,7 @@ class _SplashScreenState extends State<SplashScreen>
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'kanakupillai',
+                    'Kanakupillai',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: context.responsiveValue(
@@ -419,7 +419,7 @@ class LoginScreen extends ConsumerWidget {
                               const WalletMark(size: 60),
                               const SizedBox(height: 16),
                               Text(
-                                'kanakupillai',
+                                'Kanakupillai',
                                 textAlign: TextAlign.center,
                                 style: Theme.of(context)
                                     .textTheme
@@ -497,7 +497,7 @@ class LoginScreen extends ConsumerWidget {
                                   const WalletMark(size: 70),
                                   const SizedBox(height: 20),
                                   Text(
-                                    'kanakupillai',
+                                    'Kanakupillai',
                                     textAlign: TextAlign.center,
                                     style: Theme.of(context)
                                         .textTheme

@@ -38,7 +38,7 @@ class PrivacyScreen extends StatelessWidget {
               _PrivacyItem(
                 title: 'Cloud data ownership (No app server)',
                 body:
-                    'All financial records—transactions, categories, monthly salary, budgets, and currency preferences—live exclusively inside your own Google Sheet. kanakupillai has no developer server or central database.',
+                    'All financial records—transactions, categories, monthly salary, budgets, and currency preferences—live exclusively inside your own Google Sheet. Kanakupillai has no developer server or central database.',
               ),
               _PrivacyItem(
                 title: 'On-device storage & cache',

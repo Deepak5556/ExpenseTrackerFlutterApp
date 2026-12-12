@@ -96,7 +96,7 @@ class _ExpenseJournalAppState extends ConsumerState<ExpenseJournalApp>
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'kanakupillai',
+      title: 'Kanakupillai',
       debugShowCheckedModeBanner: false,
       theme: buildLightTheme(),
       themeMode: ThemeMode.light,

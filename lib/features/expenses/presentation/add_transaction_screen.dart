@@ -17,6 +17,7 @@ import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/skeleton_loader.dart';
 import '../../../models/category_model.dart';
+import '../../../models/expense_category.dart';
 import '../../../models/expense_transaction.dart' as exp;
 import '../../../models/transaction_model.dart';
 import '../../data/expense_data_provider.dart';
@@ -613,12 +614,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         ref.watch(categoriesListProvider);
     final List<CategoryModel> allCategories =
         categoriesAsync.value ?? const <CategoryModel>[];
-    final List<CategoryModel> activeCategories = allCategories
-        .where(
-          (CategoryModel c) =>
-              c.type.toLowerCase() == _type.name && c.isActive,
-        )
-        .toList(growable: false);
+    final Set<String> seenCategoryIds = <String>{};
+    final List<CategoryModel> activeCategories = <CategoryModel>[
+      for (final CategoryModel c in allCategories)
+        if (c.type.toLowerCase() == _type.name &&
+            c.isActive &&
+            seenCategoryIds.add(c.id))
+          c,
+    ];
 
     final String? validSelectedId =
         activeCategories.any((CategoryModel c) => c.id == _categoryId)
@@ -672,7 +675,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         ? Colors.white
                         : AppColors.income,
                   ),
-                  label: Text(cat.name),
+                  label: Text(TextCapitalizer.label(cat.name)),
                   selected: validSelectedId == cat.id,
                   selectedColor: AppColors.income,
                   labelStyle: TextStyle(
@@ -1123,132 +1126,41 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   }
 
   Future<void> _showAddCategorySheet() async {
-    final TextEditingController nameController = TextEditingController();
-    String? sheetError;
-    bool savingCategory = false;
+    final Set<String> existingIds = <String>{
+      for (final CategoryModel c
+          in ref.read(categoriesListProvider).value ?? const <CategoryModel>[])
+        c.id,
+      for (final ExpenseCategory c
+          in ref.read(expenseDataProvider).categories)
+        c.id,
+    };
 
-    try {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: AppColors.pageBackground,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.sheet),
-          ),
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.pageBackground,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
         ),
-        builder: (BuildContext ctx) {
-          return StatefulBuilder(
-            builder: (BuildContext sheetCtx, StateSetter setSheetState) {
-              return Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.x4,
-                  AppSpacing.x4,
-                  AppSpacing.x4,
-                  MediaQuery.viewInsetsOf(sheetCtx).bottom + AppSpacing.x4,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      'Add ${_type.name} category',
-                      style: Theme.of(sheetCtx).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.x3),
-                    TextField(
-                      controller: nameController,
-                      autofocus: true,
-                      maxLength: 40,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: InputDecoration(
-                        fillColor: AppColors.card,
-                        labelText: 'Category name',
-                        hintText: 'e.g. Subscriptions, Gifts',
-                        errorText: sheetError,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.x3),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: savingCategory
-                            ? null
-                            : () async {
-                                final String name = nameController.text.trim();
-                                if (name.isEmpty) {
-                                  setSheetState(
-                                    () =>
-                                        sheetError = 'Category name is required',
-                                  );
-                                  return;
-                                }
-                                setSheetState(() {
-                                  savingCategory = true;
-                                  sheetError = null;
-                                });
-                                final String slug = name
-                                    .toLowerCase()
-                                    .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-                                    .replaceAll(RegExp(r'^-|-$'), '');
-                                final String newId =
-                                    'cat-${slug.isEmpty ? DateTime.now().millisecondsSinceEpoch : slug}';
-                                final CategoryModel newCat = CategoryModel(
-                                  id: newId,
-                                  name: name,
-                                  type: _type.name,
-                                );
-                                try {
-                                  await ref
-                                      .read(categoriesListProvider.notifier)
-                                      .addCategory(newCat);
-                                  if (mounted) {
-                                    setState(() {
-                                      _categoryId = newCat.id;
-                                      _categoryName = newCat.name;
-                                      _isDirty = true;
-                                    });
-                                  }
-                                  if (sheetCtx.mounted) {
-                                    Navigator.pop(sheetCtx);
-                                  }
-                                } catch (error) {
-                                  if (sheetCtx.mounted) {
-                                    setSheetState(() {
-                                      savingCategory = false;
-                                      sheetError = error
-                                          .toString()
-                                          .replaceFirst('Bad state: ', '')
-                                          .replaceFirst('Exception: ', '');
-                                    });
-                                  }
-                                }
-                              },
-                        child: savingCategory
-                            ? const SizedBox.square(
-                                dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    Colors.white,
-                                  ),
-                                ),
-                              )
-                            : const Text('Add category'),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
+      ),
+      builder: (BuildContext ctx) => _AddCategorySheet(
+        typeName: _type.name,
+        existingIds: existingIds,
+        onSave: (CategoryModel newCat) async {
+          await ref
+              .read(categoriesListProvider.notifier)
+              .addCategory(newCat);
+          if (mounted) {
+            setState(() {
+              _categoryId = newCat.id;
+              _categoryName = newCat.name;
+              _isDirty = true;
+            });
+          }
         },
-      );
-    } finally {
-      nameController.dispose();
-    }
+      ),
+    );
   }
 
   Future<void> _submit() async {
@@ -1502,6 +1414,135 @@ class _TypeOptionButton extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AddCategorySheet extends StatefulWidget {
+  const _AddCategorySheet({
+    required this.typeName,
+    required this.existingIds,
+    required this.onSave,
+  });
+
+  final String typeName;
+  final Set<String> existingIds;
+  final Future<void> Function(CategoryModel category) onSave;
+
+  @override
+  State<_AddCategorySheet> createState() => _AddCategorySheetState();
+}
+
+class _AddCategorySheetState extends State<_AddCategorySheet> {
+  final TextEditingController _nameController = TextEditingController();
+  String? _sheetError;
+  bool _savingCategory = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final String name = _nameController.text.trim();
+    if (name.isEmpty) {
+      setState(() => _sheetError = 'Category name is required');
+      return;
+    }
+    setState(() {
+      _savingCategory = true;
+      _sheetError = null;
+    });
+    final String slug = name
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-|-$'), '');
+    final String baseId =
+        'cat-${slug.isEmpty ? DateTime.now().millisecondsSinceEpoch : slug}';
+    final String newId = widget.existingIds.contains(baseId)
+        ? '$baseId-${const Uuid().v4().substring(0, 6)}'
+        : baseId;
+    final CategoryModel newCat = CategoryModel(
+      id: newId,
+      name: name,
+      type: widget.typeName,
+    );
+    try {
+      await widget.onSave(newCat);
+      if (mounted) {
+        Navigator.pop(context);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _savingCategory = false;
+          _sheetError = error
+              .toString()
+              .replaceFirst('Bad state: ', '')
+              .replaceFirst('Exception: ', '');
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.x4,
+        AppSpacing.x4,
+        AppSpacing.x4,
+        MediaQuery.viewInsetsOf(context).bottom + AppSpacing.x4,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'Add ${widget.typeName} category',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          TextField(
+            key: const Key('inline-add-category-field'),
+            controller: _nameController,
+            autofocus: true,
+            maxLength: 40,
+            textCapitalization: TextCapitalization.words,
+            onChanged: (_) {
+              if (_sheetError != null) {
+                setState(() => _sheetError = null);
+              }
+            },
+            decoration: InputDecoration(
+              fillColor: AppColors.card,
+              labelText: 'Category name',
+              hintText: 'e.g. Subscriptions, Gifts',
+              errorText: _sheetError,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              key: const Key('inline-add-category-save-btn'),
+              onPressed: _savingCategory ? null : _submit,
+              child: _savingCategory
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    )
+                  : const Text('Add category'),
+            ),
+          ),
+        ],
       ),
     );
   }

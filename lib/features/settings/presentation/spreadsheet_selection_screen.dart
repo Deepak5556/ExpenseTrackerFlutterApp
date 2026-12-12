@@ -266,60 +266,11 @@ class _SpreadsheetSelectionScreenState
   }
 
   Future<void> _showSalary() async {
-    final TextEditingController controller = TextEditingController();
     final int? value = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
-      builder: (BuildContext sheetContext) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          24,
-          28,
-          24,
-          24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              'What’s your monthly salary?',
-              style: Theme.of(sheetContext).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'This is used as the default base income for your monthly calculations.',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                prefixText: '₹ ',
-                labelText: 'Monthly salary (INR)',
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () {
-                  final double amount =
-                      double.tryParse(controller.text.trim()) ?? -1;
-                  if (amount < 0) return;
-                  Navigator.pop(sheetContext, amount.round());
-                },
-                child: const Text('Save and continue'),
-              ),
-            ),
-          ],
-        ),
-      ),
+      builder: (BuildContext sheetContext) => const _SalarySetupSheet(),
     );
-    controller.dispose();
     if (value == null || !mounted) {
       if (mounted) context.go('/home');
       return;
@@ -594,6 +545,73 @@ class _SpreadsheetSelectionScreenState
                 ],
                 const SizedBox(height: AppSpacing.x4),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SalarySetupSheet extends StatefulWidget {
+  const _SalarySetupSheet();
+
+  @override
+  State<_SalarySetupSheet> createState() => _SalarySetupSheetState();
+}
+
+class _SalarySetupSheetState extends State<_SalarySetupSheet> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        24,
+        28,
+        24,
+        24 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'What’s your monthly salary?',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'This is used as the default base income for your monthly calculations.',
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              prefixText: '₹ ',
+              labelText: 'Monthly salary (INR)',
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () {
+                final double amount =
+                    double.tryParse(_controller.text.trim()) ?? -1;
+                if (amount < 0) return;
+                Navigator.pop(context, amount.round());
+              },
+              child: const Text('Save and continue'),
             ),
           ),
         ],

@@ -64,7 +64,8 @@ void main() {
       );
       expect(TextCapitalizer.label('upi'), 'UPI');
       expect(TextCapitalizer.label('atm withdrawal'), 'ATM withdrawal');
-      expect(TextCapitalizer.label('kanakupillai'), 'kanakupillai');
+      expect(TextCapitalizer.label('kanakupillai'), 'Kanakupillai');
+      expect(TextCapitalizer.label('Kanakupillai'), 'Kanakupillai');
       expect(TextCapitalizer.label('Google Sheets'), 'Google Sheets');
       expect(TextCapitalizer.label(''), '');
     });

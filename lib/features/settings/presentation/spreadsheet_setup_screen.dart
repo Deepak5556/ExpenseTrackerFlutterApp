@@ -136,57 +136,75 @@ class _SpreadsheetSetupScreenState
   }
 
   Future<void> _showSalary() async {
-    final controller = TextEditingController();
     final int? value = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          24,
-          28,
-          24,
-          24 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              'What’s your monthly salary?',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                prefixText: '₹ ',
-                labelText: 'Monthly salary (INR)',
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () {
-                  final double amount =
-                      double.tryParse(controller.text.trim()) ?? -1;
-                  if (amount < 0) return;
-                  Navigator.pop(context, amount.round());
-                },
-                child: const Text('Save and continue'),
-              ),
-            ),
-          ],
-        ),
-      ),
+      builder: (BuildContext context) => const _InitialSalarySheet(),
     );
-    controller.dispose();
     if (value == null || !mounted) return;
     await ref.read(spreadsheetConnectionProvider.notifier).completeSetup(value);
     if (mounted) context.go('/home');
+  }
+}
+
+class _InitialSalarySheet extends StatefulWidget {
+  const _InitialSalarySheet();
+
+  @override
+  State<_InitialSalarySheet> createState() => _InitialSalarySheetState();
+}
+
+class _InitialSalarySheetState extends State<_InitialSalarySheet> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        24,
+        28,
+        24,
+        24 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'What’s your monthly salary?',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              prefixText: '₹ ',
+              labelText: 'Monthly salary (INR)',
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () {
+                final double amount =
+                    double.tryParse(_controller.text.trim()) ?? -1;
+                if (amount < 0) return;
+                Navigator.pop(context, amount.round());
+              },
+              child: const Text('Save and continue'),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

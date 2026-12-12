@@ -34,11 +34,12 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
   @override
   Widget build(BuildContext context) {
     final ExpenseDataState data = ref.watch(expenseDataProvider);
-    final List<ExpenseCategory> categories = data.categories
-        .where(
-          (ExpenseCategory item) => item.type == 'expense' && item.isActive,
-        )
-        .toList(growable: false);
+    final Set<String> seenIds = <String>{};
+    final List<ExpenseCategory> categories = <ExpenseCategory>[
+      for (final ExpenseCategory item in data.categories)
+        if (item.type == 'expense' && item.isActive && seenIds.add(item.id))
+          item,
+    ];
     if (_categoryId != null &&
         !categories.any((ExpenseCategory item) => item.id == _categoryId)) {
       _categoryId = null;

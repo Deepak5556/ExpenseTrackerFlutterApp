@@ -48,7 +48,7 @@ void main() {
   group('All App Screens Render & Layout Verification', () {
     testWidgets('SplashScreen renders without error', (tester) async {
       await tester.pumpWidget(createTestApp(const SplashScreen()));
-      expect(find.text('kanakupillai'), findsOneWidget);
+      expect(find.text('Kanakupillai'), findsOneWidget);
     });
 
     testWidgets('OnboardingScreen renders with page indicator and button', (tester) async {

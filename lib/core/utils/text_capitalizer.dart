@@ -44,7 +44,7 @@ abstract final class TextCapitalizer {
     'Google',
     'AdMob',
     'Android',
-    'kanakupillai',
+    'Kanakupillai',
   };
 
   static final Map<String, String> _canonicalByLower = <String, String>{
@@ -56,7 +56,7 @@ abstract final class TextCapitalizer {
   /// Preserves leading/trailing whitespace behavior cleanly by trimming only for
   /// format detection, leaves emails/URLs/IDs untouched, preserves known
   /// uppercase acronyms (such as `UPI`, `ATM`, `INR`) and brand names (`Google`,
-  /// `AdMob`, `kanakupillai`), and uppercases the first alphabetical character of
+  /// `AdMob`, `Kanakupillai`), and uppercases the first alphabetical character of
   /// normal phrases when lowercase.
   static String sentenceCase(String input) {
     if (input.isEmpty) return input;
@@ -71,11 +71,9 @@ abstract final class TextCapitalizer {
       if (canonical != null) {
         if (trimmed == canonical) return canonical;
         // Preserve canonical casing for leading known token like "UPI transfer"
-        // or exact brand name "kanakupillai".
+        // or exact brand name "Kanakupillai".
         if (firstWord == canonical) return trimmed;
-        if (canonical != 'kanakupillai') {
-          return canonical + trimmed.substring(firstWord.length);
-        }
+        return canonical + trimmed.substring(firstWord.length);
       }
     }
 

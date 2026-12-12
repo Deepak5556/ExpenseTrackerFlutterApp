@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sign_in_as_googleapis_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+// Reuses the transitive platform interface already pinned by google_sign_in 7.x.
+// ignore: depend_on_referenced_packages
+import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis_auth/googleapis_auth.dart' as google_auth;
@@ -52,18 +55,58 @@ class CachedGoogleAccount implements GoogleSignInAccount {
       );
 }
 
+/// Non-sensitive Google account identity restored silently via Play Services
+/// authorization without displaying Credential Manager's account chooser.
+///
+/// SECURITY: Contains zero passwords, OAuth access tokens, or refresh tokens.
+class RestoredGoogleAccount implements GoogleSignInAccount {
+  const RestoredGoogleAccount({
+    required this.id,
+    required this.email,
+    this.displayName,
+    this.photoUrl,
+  });
+
+  @override
+  final String id;
+
+  @override
+  final String email;
+
+  @override
+  final String? displayName;
+
+  @override
+  final String? photoUrl;
+
+  @override
+  GoogleSignInAuthentication get authentication =>
+      const GoogleSignInAuthentication(idToken: null);
+
+  @override
+  GoogleSignInAuthorizationClient get authorizationClient =>
+      GoogleSignIn.instance.authorizationClient;
+}
+
 /// Keeps Google credentials in the platform sign-in SDK. No token is persisted
 /// by this app or included in logs, errors, or UI.
 class GoogleAuthService {
-  GoogleAuthService({GoogleSignIn? signIn})
-    : _signIn = signIn ?? GoogleSignIn.instance;
+  GoogleAuthService({GoogleSignIn? signIn, GoogleSignInPlatform? platform})
+    : _signIn = signIn ?? GoogleSignIn.instance,
+      _platformOverride = platform;
 
   final GoogleSignIn _signIn;
+  final GoogleSignInPlatform? _platformOverride;
+  GoogleSignInPlatform get _platform =>
+      _platformOverride ?? GoogleSignInPlatform.instance;
+
   static Future<void>? _initialization;
   static Future<GoogleSignInAccount?>? _lightweightRestore;
   static bool _lightweightRestoreCompleted = false;
   static GoogleSignInAccount? _account;
   static StreamSubscription<GoogleSignInAuthenticationEvent>? _events;
+  static GoogleSignInClientAuthorization? _startupRestoredAuth;
+  static String? _lastAccessToken;
 
   GoogleSignInAccount? get account => _account;
   Stream<GoogleSignInAuthenticationEvent> get authenticationEvents =>
@@ -75,6 +118,8 @@ class GoogleAuthService {
     _lightweightRestore = null;
     _lightweightRestoreCompleted = false;
     _account = null;
+    _startupRestoredAuth = null;
+    _lastAccessToken = null;
     unawaited(_events?.cancel());
     _events = null;
   }
@@ -111,6 +156,78 @@ class GoogleAuthService {
         // credential material. The controller exposes a safe, typed message.
       },
     );
+  }
+
+  /// Restores a previously authenticated session silently via Google Play
+  /// Services scope authorization for [accountId]/[email], avoiding
+  /// `attemptLightweightAuthentication()` which can pop up Credential Manager's
+  /// Google account selection bottom sheet on Android launches.
+  Future<GoogleSignInAccount?> restoreSavedSession({
+    required String accountId,
+    required String email,
+    String? displayName,
+    String? photoUrl,
+  }) async {
+    await initialize();
+    final GoogleSignInAccount? current = _account;
+    if (current != null &&
+        current is! CachedGoogleAccount &&
+        current.email.toLowerCase() == email.toLowerCase()) {
+      return current;
+    }
+
+    final GoogleSignInClientAuthorization? auth =
+        await _clientAuthorizationForIdentity(
+          userId: accountId,
+          email: email,
+          promptIfUnauthorized: false,
+        );
+    if (auth == null) {
+      return null;
+    }
+    _startupRestoredAuth = auth;
+    _lastAccessToken = auth.accessToken;
+    _account = RestoredGoogleAccount(
+      id: accountId,
+      email: email,
+      displayName: displayName,
+      photoUrl: photoUrl,
+    );
+    return _account;
+  }
+
+  Future<GoogleSignInClientAuthorization?> _clientAuthorizationForIdentity({
+    required String? userId,
+    required String? email,
+    required bool promptIfUnauthorized,
+  }) async {
+    try {
+      final ClientAuthorizationTokenData? tokens = await _platform
+          .clientAuthorizationTokensForScopes(
+            ClientAuthorizationTokensForScopesParameters(
+              request: AuthorizationRequestDetails(
+                scopes: googleDriveFileScopes,
+                userId: userId,
+                email: email,
+                promptIfUnauthorized: promptIfUnauthorized,
+              ),
+            ),
+          );
+      if (tokens == null || tokens.accessToken.isEmpty) {
+        return null;
+      }
+      _lastAccessToken = tokens.accessToken;
+      return GoogleSignInClientAuthorization(accessToken: tokens.accessToken);
+    } on GoogleSignInException catch (error) {
+      if (promptIfUnauthorized && _isCancellation(error)) {
+        throw const AuthScopeDenied();
+      }
+      throw _mapFailure(error);
+    } on SocketException {
+      throw const AuthNetworkFailure();
+    } catch (error) {
+      throw _mapFailure(error);
+    }
   }
 
   Future<GoogleSignInAccount?> restore() async {
@@ -181,6 +298,7 @@ class GoogleAuthService {
     }
 
     try {
+      _startupRestoredAuth = null;
       _account = await _signIn.authenticate();
       return _account!;
     } on GoogleSignInException catch (error) {
@@ -211,13 +329,35 @@ class GoogleAuthService {
     await initialize();
     GoogleSignInAccount? user = _account;
     if (user is CachedGoogleAccount) {
-      user = await restore();
+      user = await restoreSavedSession(
+        accountId: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        photoUrl: user.photoUrl,
+      );
     }
     if (user == null) return null;
-    try {
-      return await user.authorizationClient.authorizationForScopes(
-        googleDriveFileScopes,
+    if (user is RestoredGoogleAccount) {
+      final GoogleSignInClientAuthorization? startupCached =
+          _startupRestoredAuth;
+      if (startupCached != null) {
+        _startupRestoredAuth = null;
+        return startupCached;
+      }
+      return _clientAuthorizationForIdentity(
+        userId: user.id,
+        email: user.email,
+        promptIfUnauthorized: false,
       );
+    }
+    try {
+      final GoogleSignInClientAuthorization? auth = await user
+          .authorizationClient
+          .authorizationForScopes(googleDriveFileScopes);
+      if (auth != null) {
+        _lastAccessToken = auth.accessToken;
+      }
+      return auth;
     } on GoogleSignInException catch (error) {
       throw _mapFailure(error);
     } on SocketException {
@@ -232,17 +372,52 @@ class GoogleAuthService {
     await initialize();
     GoogleSignInAccount? user = _account;
     if (user is CachedGoogleAccount) {
-      user = await restore();
+      user =
+          await restoreSavedSession(
+            accountId: user.id,
+            email: user.email,
+            displayName: user.displayName,
+            photoUrl: user.photoUrl,
+          ) ??
+          RestoredGoogleAccount(
+            id: user.id,
+            email: user.email,
+            displayName: user.displayName,
+            photoUrl: user.photoUrl,
+          );
+      _account = user;
     }
     if (user == null) {
       throw const AuthUnknownFailure('Choose a Google account first.');
+    }
+    if (user is RestoredGoogleAccount) {
+      final GoogleSignInClientAuthorization? existing =
+          await _clientAuthorizationForIdentity(
+            userId: user.id,
+            email: user.email,
+            promptIfUnauthorized: false,
+          );
+      if (existing != null) return existing;
+      final GoogleSignInClientAuthorization? prompted =
+          await _clientAuthorizationForIdentity(
+            userId: user.id,
+            email: user.email,
+            promptIfUnauthorized: true,
+          );
+      if (prompted == null) {
+        throw const AuthScopeDenied();
+      }
+      return prompted;
     }
     try {
       final GoogleSignInClientAuthorization? existing = await user
           .authorizationClient
           .authorizationForScopes(googleDriveFileScopes);
-      return existing ??
+      final GoogleSignInClientAuthorization resolved =
+          existing ??
           await user.authorizationClient.authorizeScopes(googleDriveFileScopes);
+      _lastAccessToken = resolved.accessToken;
+      return resolved;
     } on GoogleSignInException catch (error) {
       if (_isCancellation(error)) throw const AuthScopeDenied();
       throw _mapFailure(error);
@@ -291,7 +466,18 @@ class GoogleAuthService {
           throw const AuthPermissionRevoked();
         }
         if (message.contains('401') || message.contains('unauthenticated')) {
-          if (attempt == 0) continue; // Re-request a fresh token silently once.
+          if (attempt == 0) {
+            final String? staleToken = _lastAccessToken;
+            if (staleToken != null && staleToken.isNotEmpty) {
+              _lastAccessToken = null;
+              try {
+                await _platform.clearAuthorizationToken(
+                  ClearAuthorizationTokenParams(accessToken: staleToken),
+                );
+              } catch (_) {}
+            }
+            continue; // Re-request a fresh token silently once.
+          }
           throw const AuthTokenExpired();
         }
         if (error is SocketException ||
@@ -323,6 +509,10 @@ class GoogleAuthService {
       throw _mapFailure(error);
     } finally {
       _account = null;
+      _startupRestoredAuth = null;
+      _lastAccessToken = null;
+      _lightweightRestore = null;
+      _lightweightRestoreCompleted = false;
     }
   }
 
@@ -345,6 +535,10 @@ class GoogleAuthService {
     try {
       await _signIn.disconnect();
       _account = null;
+      _startupRestoredAuth = null;
+      _lastAccessToken = null;
+      _lightweightRestore = null;
+      _lightweightRestoreCompleted = false;
     } catch (error) {
       throw _mapFailure(error);
     }

@@ -82,6 +82,14 @@ class _FakeGoogleAuthService extends GoogleAuthService {
   }
 
   @override
+  Future<GoogleSignInAccount?> restoreSavedSession({
+    required String accountId,
+    required String email,
+    String? displayName,
+    String? photoUrl,
+  }) => restore();
+
+  @override
   Future<GoogleSignInAccount?> restore() async {
     restoreCalls++;
     if (restoreThrowsNetwork) {

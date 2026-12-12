@@ -119,7 +119,7 @@ class _DesignPreviewScreenState extends State<DesignPreviewScreen> {
                           const SizedBox(width: AppSpacing.x2),
                           Expanded(
                             child: Text(
-                              'kanakupillai',
+                              'Kanakupillai',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.titleMedium

@@ -269,6 +269,8 @@ abstract interface class CacheManager {
   String? get connectedAccountEmail;
   String? get connectedAccountId;
   String? get authenticatedAccountId;
+  String? get accountDisplayName;
+  String? get accountPhotoUrl;
   int? get selectedFinancialYear;
   DateTime? get lastActiveTimestamp;
   DateTime? get loginTimestamp;
@@ -286,6 +288,8 @@ abstract interface class CacheManager {
   Future<void> setConnectedAccountEmail(String? email);
   Future<void> setConnectedAccountId(String? id);
   Future<void> setAuthenticatedAccountId(String? id);
+  Future<void> setAccountDisplayName(String? name);
+  Future<void> setAccountPhotoUrl(String? url);
   Future<void> setSelectedFinancialYear(int? year);
   Future<void> setLastActiveTimestamp(DateTime? timestamp);
   Future<void> setLoginTimestamp(DateTime? timestamp);
@@ -335,6 +339,8 @@ class SharedPreferencesCacheManager implements CacheManager {
   static const String _keyAccountEmail = 'connected_account_email';
   static const String _keyAccountId = 'connected_account_id';
   static const String _keyAuthenticatedAccountId = 'authenticated_account_id';
+  static const String _keyAccountDisplayName = 'connected_account_display_name';
+  static const String _keyAccountPhotoUrl = 'connected_account_photo_url';
   static const String _keyLastActiveTimestamp = 'last_active_timestamp';
   static const String _keyLoginTimestamp = 'login_timestamp';
   static const String _keySessionStatus = 'session_status';
@@ -373,6 +379,12 @@ class SharedPreferencesCacheManager implements CacheManager {
   String? get authenticatedAccountId =>
       _prefs.getString(_keyAuthenticatedAccountId) ??
       _prefs.getString(_keyAccountId);
+
+  @override
+  String? get accountDisplayName => _prefs.getString(_keyAccountDisplayName);
+
+  @override
+  String? get accountPhotoUrl => _prefs.getString(_keyAccountPhotoUrl);
 
   @override
   int? get selectedFinancialYear => _prefs.getInt(_keySelectedFinancialYear);
@@ -474,6 +486,28 @@ class SharedPreferencesCacheManager implements CacheManager {
   @override
   Future<void> setAuthenticatedAccountId(String? id) =>
       setConnectedAccountId(id);
+
+  @override
+  Future<void> setAccountDisplayName(String? name) async {
+    if (name == null || name.isEmpty) {
+      if (_prefs.containsKey(_keyAccountDisplayName)) {
+        await _prefs.remove(_keyAccountDisplayName);
+      }
+    } else if (_prefs.getString(_keyAccountDisplayName) != name) {
+      await _prefs.setString(_keyAccountDisplayName, name);
+    }
+  }
+
+  @override
+  Future<void> setAccountPhotoUrl(String? url) async {
+    if (url == null || url.isEmpty) {
+      if (_prefs.containsKey(_keyAccountPhotoUrl)) {
+        await _prefs.remove(_keyAccountPhotoUrl);
+      }
+    } else if (_prefs.getString(_keyAccountPhotoUrl) != url) {
+      await _prefs.setString(_keyAccountPhotoUrl, url);
+    }
+  }
 
   @override
   Future<void> setSelectedFinancialYear(int? year) async {
@@ -613,6 +647,8 @@ class SharedPreferencesCacheManager implements CacheManager {
     await _prefs.remove(_keyAccountEmail);
     await _prefs.remove(_keyAccountId);
     await _prefs.remove(_keyAuthenticatedAccountId);
+    await _prefs.remove(_keyAccountDisplayName);
+    await _prefs.remove(_keyAccountPhotoUrl);
     await _prefs.remove(_keySelectedFinancialYear);
     await _prefs.remove(_keyLastSyncMillis);
   }
@@ -736,6 +772,8 @@ class InMemoryCacheManager implements CacheManager {
   String? _spreadsheetName;
   String? _accountEmail;
   String? _accountId;
+  String? _accountDisplayName;
+  String? _accountPhotoUrl;
   int? _selectedFinancialYear;
   DateTime? _lastActiveTimestamp;
   DateTime? _loginTimestamp;
@@ -767,6 +805,12 @@ class InMemoryCacheManager implements CacheManager {
 
   @override
   String? get authenticatedAccountId => _accountId;
+
+  @override
+  String? get accountDisplayName => _accountDisplayName;
+
+  @override
+  String? get accountPhotoUrl => _accountPhotoUrl;
 
   @override
   int? get selectedFinancialYear => _selectedFinancialYear;
@@ -824,6 +868,16 @@ class InMemoryCacheManager implements CacheManager {
   @override
   Future<void> setAuthenticatedAccountId(String? id) =>
       setConnectedAccountId(id);
+
+  @override
+  Future<void> setAccountDisplayName(String? name) async {
+    _accountDisplayName = (name == null || name.isEmpty) ? null : name;
+  }
+
+  @override
+  Future<void> setAccountPhotoUrl(String? url) async {
+    _accountPhotoUrl = (url == null || url.isEmpty) ? null : url;
+  }
 
   @override
   Future<void> setSelectedFinancialYear(int? year) async {
@@ -927,6 +981,8 @@ class InMemoryCacheManager implements CacheManager {
     _spreadsheetName = null;
     _accountEmail = null;
     _accountId = null;
+    _accountDisplayName = null;
+    _accountPhotoUrl = null;
     _selectedFinancialYear = null;
     _lastSyncTime = null;
   }

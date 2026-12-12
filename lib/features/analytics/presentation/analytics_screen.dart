@@ -29,6 +29,16 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   late int _selectedYear;
   late int _selectedMonth;
 
+  List<ExpenseTransaction>? _cachedTx;
+  List<ExpenseCategory>? _cachedCategories;
+  int? _cachedSalaryMinor;
+  String? _cachedSetupMonth;
+  Map<String, int>? _cachedBudgets;
+  AnalyticsPeriodMode? _cachedMode;
+  int? _cachedYear;
+  int? _cachedMonth;
+  _AnalyticsComputed? _cachedComputed;
+
   @override
   void initState() {
     super.initState();
@@ -64,10 +74,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final ExpenseDataState data = ref.watch(expenseDataProvider);
-    final DateTime now = DateTime.now();
+  _AnalyticsComputed _computeSnapshot(ExpenseDataState data, DateTime now) {
     final List<int> years = FinanceCalculator.availableYears(
       data.transactions,
       now: now,
@@ -76,6 +83,18 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         ? _selectedYear
         : years.first;
     final int activeMonth = _selectedMonth.clamp(1, 12);
+
+    final bool hit =
+        _cachedComputed != null &&
+        identical(_cachedTx, data.transactions) &&
+        identical(_cachedCategories, data.categories) &&
+        _cachedSalaryMinor == data.salaryMinor &&
+        _cachedSetupMonth == data.setupMonth &&
+        identical(_cachedBudgets, data.budgets) &&
+        _cachedMode == _mode &&
+        _cachedYear == activeYear &&
+        _cachedMonth == activeMonth;
+    if (hit) return _cachedComputed!;
 
     final List<MonthlySpendPoint> yearlyPoints = FinanceCalculator.yearlySeries(
       transactions: data.transactions,
@@ -132,14 +151,61 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           month: activeMonth,
         );
 
-    // Budget card tracks the active month's spend against monthlyBudgetMinor.
     final int budgetMonthSpentMinor = yearlyPoints[activeMonth - 1].expensesMinor;
+    final String monthKey =
+        '${activeYear.toString().padLeft(4, '0')}-${activeMonth.toString().padLeft(2, '0')}';
     final Map<String, int> categoryBudgets = <String, int>{
       for (final ExpenseCategory cat in data.categories)
         cat.id:
-            data.budgets['${activeYear.toString().padLeft(4, '0')}-${activeMonth.toString().padLeft(2, '0')}|${cat.id}'] ??
-            cat.monthlyBudgetMinor,
+            data.budgets['$monthKey|${cat.id}'] ?? cat.monthlyBudgetMinor,
     };
+
+    final _AnalyticsComputed computed = _AnalyticsComputed(
+      years: years,
+      activeYear: activeYear,
+      activeMonth: activeMonth,
+      yearlyPoints: yearlyPoints,
+      heroSpentMinor: heroSpentMinor,
+      delta: delta,
+      breakdown: breakdown,
+      highestCategory: highestCategory,
+      frequentCategory: frequentCategory,
+      dailyStats: dailyStats,
+      comparisonItems: comparisonItems,
+      budgetMonthSpentMinor: budgetMonthSpentMinor,
+      categoryBudgets: categoryBudgets,
+    );
+    _cachedTx = data.transactions;
+    _cachedCategories = data.categories;
+    _cachedSalaryMinor = data.salaryMinor;
+    _cachedSetupMonth = data.setupMonth;
+    _cachedBudgets = data.budgets;
+    _cachedMode = _mode;
+    _cachedYear = activeYear;
+    _cachedMonth = activeMonth;
+    _cachedComputed = computed;
+    return computed;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ExpenseDataState data = ref.watch(expenseDataProvider);
+    final DateTime now = DateTime.now();
+    final _AnalyticsComputed computed = _computeSnapshot(data, now);
+    final List<int> years = computed.years;
+    final int activeYear = computed.activeYear;
+    final int activeMonth = computed.activeMonth;
+    final List<MonthlySpendPoint> yearlyPoints = computed.yearlyPoints;
+    final int heroSpentMinor = computed.heroSpentMinor;
+    final PeriodComparisonDelta delta = computed.delta;
+    final List<CategorySpendSummary> breakdown = computed.breakdown;
+    final CategorySpendSummary? highestCategory = computed.highestCategory;
+    final CategorySpendSummary? frequentCategory = computed.frequentCategory;
+    final DailyAverageStats dailyStats = computed.dailyStats;
+    final List<CategoryMonthlyComparisonItem> comparisonItems =
+        computed.comparisonItems;
+    final int budgetMonthSpentMinor = computed.budgetMonthSpentMinor;
+    final Map<String, int> categoryBudgets = computed.categoryBudgets;
 
     final String heroPeriodName = _mode == AnalyticsPeriodMode.year
         ? '$activeYear'
@@ -617,4 +683,36 @@ class _GradientDropdownPill<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+class _AnalyticsComputed {
+  const _AnalyticsComputed({
+    required this.years,
+    required this.activeYear,
+    required this.activeMonth,
+    required this.yearlyPoints,
+    required this.heroSpentMinor,
+    required this.delta,
+    required this.breakdown,
+    required this.highestCategory,
+    required this.frequentCategory,
+    required this.dailyStats,
+    required this.comparisonItems,
+    required this.budgetMonthSpentMinor,
+    required this.categoryBudgets,
+  });
+
+  final List<int> years;
+  final int activeYear;
+  final int activeMonth;
+  final List<MonthlySpendPoint> yearlyPoints;
+  final int heroSpentMinor;
+  final PeriodComparisonDelta delta;
+  final List<CategorySpendSummary> breakdown;
+  final CategorySpendSummary? highestCategory;
+  final CategorySpendSummary? frequentCategory;
+  final DailyAverageStats dailyStats;
+  final List<CategoryMonthlyComparisonItem> comparisonItems;
+  final int budgetMonthSpentMinor;
+  final Map<String, int> categoryBudgets;
 }

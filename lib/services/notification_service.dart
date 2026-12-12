@@ -36,7 +36,7 @@ class NotificationService implements NotificationBackend {
   final FlutterLocalNotificationsPlugin _plugin;
   final Future<String> Function()? _timezoneResolver;
 
-  static const String appNotificationName = 'kanakupillai';
+  static const String appNotificationName = 'Kanakupillai';
 
   bool _initialized = false;
   bool _tzInitialized = false;
