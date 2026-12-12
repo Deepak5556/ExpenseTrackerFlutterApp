@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Kanakupillai</title>
+  <style>
+    :root {
+      --bg: #f5f1ef;
+      --card: #ffffff;
+      --brand: #b3260f;
+      --text: #1c1917;
+      --muted: #57534e;
+      --border: #ede6e3;
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    header {
+      background: linear-gradient(135deg, #b3260f, #c93b12);
+      color: #ffffff;
+      padding: 40px 20px;
+      text-align: center;
+    }
+    header h1 {
+      margin: 0 0 8px;
+      font-size: 1.9rem;
+    }
+    header p {
+      margin: 0;
+      opacity: 0.94;
+      font-size: 0.95rem;
+    }
+    main {
+      max-width: 780px;
+      margin: -20px auto 48px;
+      padding: 0 16px;
+    }
+    article {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 6px 24px rgba(28, 25, 23, 0.06);
+    }
+    h2 {
+      color: var(--brand);
+      font-size: 1.15rem;
+      margin-top: 28px;
+    }
+    p, li {
+      color: var(--muted);
+    }
+    ul {
+      padding-left: 20px;
+    }
+    .badge {
+      display: inline-block;
+      background: #ffeadd;
+      color: #b53b08;
+      font-weight: 600;
+      font-size: 0.85rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Kanakupillai Privacy Policy</h1>
+    <p>Personal Expense Tracker backed by your own Google Sheet</p>
+  </header>
+  <main>
+    <article>
+      <div class="badge">Effective Date: 2026-12-12 &middot; Zero Developer App Server</div>
+
+      <p>
+        Kanakupillai (“the App”) is a personal expense, income, and budget tracking application
+        for Android (`com.app.tracker.expense_journal_budget`). This Privacy Policy explains what
+        data the App accesses, where it is stored, and how you control and delete your information.
+      </p>
+
+      <h2>1. Architecture &amp; No Developer Backend Server</h2>
+      <p>
+        Kanakupillai has <strong>no developer-owned server, cloud database, or user accounts system</strong>.
+        Your financial ledger lives exclusively inside your own Google Drive / Google Sheets account.
+      </p>
+
+      <h2>2. Google Account &amp; Drive/Sheets Permissions</h2>
+      <ul>
+        <li>
+          <strong>Google Profile Information:</strong> When you sign in with Google, the App reads
+          your basic profile details (display name, email address, Google account identifier, and
+          profile photo URL) solely to display your signed-in profile and isolate local caches per account.
+        </li>
+        <li>
+          <strong>Minimal Google Drive Access (<code>drive.file</code>):</strong> The App requests only the
+          <code>https://www.googleapis.com/auth/drive.file</code> permission. It can access only the
+          <code>ExpenseTracker</code> folder and Google Sheets files created by the App or explicitly
+          selected/opened by you. It cannot browse or access any unrelated files in your Google Drive.
+        </li>
+        <li>
+          <strong>Google Sheets Data:</strong> Your expenses, income entries, categories, monthly budgets,
+          salary configuration, and display currency are read from and written directly to your Google Sheet
+          using the Google Sheets API.
+        </li>
+      </ul>
+
+      <h2>3. On-Device Storage &amp; Authentication Tokens</h2>
+      <ul>
+        <li>
+          <strong>SharedPreferences Cache:</strong> The App caches non-sensitive metadata and a local copy
+          of your workbook data (transactions, categories, settings, budgets, 10-day inactivity timestamp,
+          and local reminder preferences) on your device so charts and screens load quickly and remain
+          readable offline.
+        </li>
+        <li>
+          <strong>OAuth Tokens:</strong> Google Sign-In credentials and OAuth tokens are managed by the
+          official Google Sign-In SDK / Android Credential Manager and are never stored by Kanakupillai
+          in <code>SharedPreferences</code> or app logs.
+        </li>
+        <li>
+          <strong>No Android Cloud Backup:</strong> Android cloud auto-backup and device-to-device data
+          extraction are disabled (<code>allowBackup="false"</code>) for local app files.
+        </li>
+      </ul>
+
+      <h2>4. Advertising &amp; Google Mobile Ads SDK (AdMob + UMP)</h2>
+      <ul>
+        <li>
+          Kanakupillai displays a single banner advertisement below the bottom navigation bar powered by
+          <strong>Google Mobile Ads SDK (AdMob)</strong>.
+        </li>
+        <li>
+          The App <strong>never sends your financial records, expense titles, transaction amounts, categories,
+          notes, or Google Sheet contents to AdMob</strong> or any advertiser.
+        </li>
+        <li>
+          Depending on your region and consent choices collected via Google’s User Messaging Platform (UMP),
+          the Google Mobile Ads SDK may automatically collect device identifiers (including Google Advertising ID),
+          approximate location derived from IP address, app interaction events, and diagnostic metrics for
+          ad delivery, measurement, and fraud prevention. You can review Google’s privacy policy at
+          <a href="https://policies.google.com/privacy" rel="noopener noreferrer">policies.google.com/privacy</a>
+          and manage ad consent in Settings &rarr; Navigation Settings &rarr; Privacy.
+        </li>
+      </ul>
+
+      <h2>5. Notifications</h2>
+      <p>
+        Optional breakfast, lunch, and dinner reminders are scheduled locally on your Android device
+        using pre-bundled reminder messages. Notification payloads contain no personal financial figures.
+      </p>
+
+      <h2>6. Data Retention &amp; How to Delete Your Data</h2>
+      <ul>
+        <li>
+          <strong>Delete Spreadsheet:</strong> You can delete an app-created workbook directly from
+          Google Drive or inside the App via Settings &rarr; Navigation Settings &rarr; Danger Zone
+          (Move to Google Drive Trash or Delete Permanently after typing <code>DELETE</code>).
+        </li>
+        <li>
+          <strong>Revoke Access &amp; Clear Device Data:</strong> You can disconnect your Google account
+          in the App or revoke access anytime at
+          <a href="https://myaccount.google.com/permissions" rel="noopener noreferrer">myaccount.google.com/permissions</a>.
+          Uninstalling Kanakupillai removes all cached on-device data immediately.
+        </li>
+      </ul>
+
+      <h2>7. Children’s Privacy</h2>
+      <p>
+        Kanakupillai is intended for general adult personal finance use and is not directed to children
+        under 13 (or the applicable age of digital consent in your jurisdiction).
+      </p>
+
+      <h2>8. Contact</h2>
+      <p>
+        If you have privacy questions or data deletion inquiries, contact the developer at:
+        <br />
+        <strong>Email:</strong> <code>REPLACE_WITH_SUPPORT_EMAIL@example.com</code>
+      </p>
+    </article>
+  </main>
+</body>
+</html>

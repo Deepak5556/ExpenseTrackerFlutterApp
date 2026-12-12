@@ -2,6 +2,7 @@
 // ignore_for_file: curly_braces_in_flow_control_structures
 
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis/sheets/v4.dart' as sheets;
@@ -61,121 +62,314 @@ const List<String> budgetHeaders = <String>[
 class GoogleSheetsService {
   const GoogleSheetsService();
 
-  /// Creates the Phase 3 workbook structure in one Sheets batchUpdate, then
-  /// writes all initial values with RAW input so no cell is interpreted as a formula.
+  /// Idempotently initializes all required worksheets, column headers, default
+  /// settings, and default categories, then verifies the schema before returning.
   Future<void> initialiseWorkbook(
     String spreadsheetId, {
     required google_auth.AuthClient client,
     required String displayName,
     DateTime? now,
+    bool closeClient = true,
   }) async {
+    if (spreadsheetId.trim().isEmpty) {
+      throw const AppFailure(
+        AppFailureKind.invalid,
+        'Invalid spreadsheet ID. Cannot initialize worksheets.',
+      );
+    }
     final DateTime date = now ?? DateTime.now();
     final String month =
         '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}';
     try {
       final sheets.SheetsApi api = sheets.SheetsApi(client);
-      final sheets.Spreadsheet current = await api.spreadsheets
-          .get(spreadsheetId, $fields: 'sheets(properties(sheetId,title))')
-          .timeout(const Duration(seconds: 20));
-      final sheets.Sheet? first = current.sheets?.firstOrNull;
-      final int? firstId = first?.properties?.sheetId;
-      if (firstId == null) {
-        throw StateError('The new spreadsheet has no first worksheet.');
+      final sheets.Spreadsheet current = await retryGoogleRequest(
+        () => api.spreadsheets.get(
+          spreadsheetId,
+          $fields: 'sheets(properties(sheetId,title))',
+        ),
+      );
+      final List<sheets.Sheet> existingSheets =
+          current.sheets ?? <sheets.Sheet>[];
+      final Map<String, int> sheetIdsByTitle = <String, int>{};
+      for (final sheets.Sheet s in existingSheets) {
+        final String? title = s.properties?.title;
+        final int? sheetId = s.properties?.sheetId;
+        if (title != null && sheetId != null) {
+          sheetIdsByTitle[title] = sheetId;
+        }
       }
-      const int settingsId = 873421;
-      const int categoriesId = 873422;
-      const int budgetsId = 873423;
-      await api.spreadsheets
-          .batchUpdate(
-            sheets.BatchUpdateSpreadsheetRequest(
-              requests: <sheets.Request>[
-                sheets.Request(
-                  updateSheetProperties: sheets.UpdateSheetPropertiesRequest(
-                    properties: sheets.SheetProperties(
-                      sheetId: firstId,
-                      title: 'Transactions',
-                      gridProperties: sheets.GridProperties(frozenRowCount: 1),
-                    ),
-                    fields: 'title,gridProperties.frozenRowCount',
-                  ),
+
+      const Set<String> requiredTabs = <String>{
+        'Transactions',
+        'Settings',
+        'Categories',
+        'Budgets',
+      };
+      final List<sheets.Request> structuralRequests = <sheets.Request>[];
+      final Set<int> usedIds = sheetIdsByTitle.values.toSet();
+      int nextUnusedId(int seed) {
+        int candidate = seed;
+        while (usedIds.contains(candidate)) {
+          candidate++;
+        }
+        usedIds.add(candidate);
+        return candidate;
+      }
+
+      // Ensure Transactions exists (rename initial default blank tab if present).
+      int? transactionsId = sheetIdsByTitle['Transactions'];
+      if (transactionsId == null) {
+        final sheets.Sheet? renameCandidate = existingSheets
+            .where((sheets.Sheet s) {
+              final String t = s.properties?.title ?? '';
+              return !requiredTabs.contains(t) && s.properties?.sheetId != null;
+            })
+            .firstOrNull;
+        if (renameCandidate?.properties?.sheetId != null) {
+          transactionsId = renameCandidate!.properties!.sheetId!;
+          structuralRequests.add(
+            sheets.Request(
+              updateSheetProperties: sheets.UpdateSheetPropertiesRequest(
+                properties: sheets.SheetProperties(
+                  sheetId: transactionsId,
+                  title: 'Transactions',
+                  gridProperties: sheets.GridProperties(frozenRowCount: 1),
                 ),
-                sheets.Request(
-                  addSheet: sheets.AddSheetRequest(
-                    properties: sheets.SheetProperties(
-                      sheetId: settingsId,
-                      title: 'Settings',
-                      gridProperties: sheets.GridProperties(frozenRowCount: 1),
-                    ),
-                  ),
-                ),
-                sheets.Request(
-                  addSheet: sheets.AddSheetRequest(
-                    properties: sheets.SheetProperties(
-                      sheetId: categoriesId,
-                      title: 'Categories',
-                      gridProperties: sheets.GridProperties(frozenRowCount: 1),
-                    ),
-                  ),
-                ),
-                sheets.Request(
-                  addSheet: sheets.AddSheetRequest(
-                    properties: sheets.SheetProperties(
-                      sheetId: budgetsId,
-                      title: 'Budgets',
-                      gridProperties: sheets.GridProperties(frozenRowCount: 1),
-                    ),
-                  ),
-                ),
-                _headerCells(firstId, transactionHeaders),
-                _headerCells(settingsId, settingsHeaders),
-                _headerCells(categoriesId, categoryHeaders),
-                _headerCells(budgetsId, budgetHeaders),
-                _formatColumn(firstId, 3, 'NUMBER'),
-                _formatColumn(firstId, 6, 'TEXT'),
-                _formatColumn(firstId, 9, 'TEXT'),
-                _formatColumn(categoriesId, 4, 'NUMBER'),
-                _formatColumn(budgetsId, 2, 'NUMBER'),
-              ],
+                fields: 'title,gridProperties.frozenRowCount',
+              ),
             ),
+          );
+          structuralRequests.addAll(<sheets.Request>[
+            _headerCells(transactionsId, transactionHeaders),
+            _formatColumn(transactionsId, 3, 'NUMBER'),
+            _formatColumn(transactionsId, 6, 'TEXT'),
+            _formatColumn(transactionsId, 9, 'TEXT'),
+          ]);
+        } else {
+          transactionsId = nextUnusedId(873420);
+          structuralRequests.add(
+            sheets.Request(
+              addSheet: sheets.AddSheetRequest(
+                properties: sheets.SheetProperties(
+                  sheetId: transactionsId,
+                  title: 'Transactions',
+                  gridProperties: sheets.GridProperties(frozenRowCount: 1),
+                ),
+              ),
+            ),
+          );
+          structuralRequests.addAll(<sheets.Request>[
+            _headerCells(transactionsId, transactionHeaders),
+            _formatColumn(transactionsId, 3, 'NUMBER'),
+            _formatColumn(transactionsId, 6, 'TEXT'),
+            _formatColumn(transactionsId, 9, 'TEXT'),
+          ]);
+        }
+      }
+
+      if (!sheetIdsByTitle.containsKey('Settings')) {
+        final int settingsId = nextUnusedId(873421);
+        structuralRequests.addAll(<sheets.Request>[
+          sheets.Request(
+            addSheet: sheets.AddSheetRequest(
+              properties: sheets.SheetProperties(
+                sheetId: settingsId,
+                title: 'Settings',
+                gridProperties: sheets.GridProperties(frozenRowCount: 1),
+              ),
+            ),
+          ),
+          _headerCells(settingsId, settingsHeaders),
+        ]);
+      }
+
+      if (!sheetIdsByTitle.containsKey('Categories')) {
+        final int categoriesId = nextUnusedId(873422);
+        structuralRequests.addAll(<sheets.Request>[
+          sheets.Request(
+            addSheet: sheets.AddSheetRequest(
+              properties: sheets.SheetProperties(
+                sheetId: categoriesId,
+                title: 'Categories',
+                gridProperties: sheets.GridProperties(frozenRowCount: 1),
+              ),
+            ),
+          ),
+          _headerCells(categoriesId, categoryHeaders),
+          _formatColumn(categoriesId, 4, 'NUMBER'),
+        ]);
+      }
+
+      if (!sheetIdsByTitle.containsKey('Budgets')) {
+        final int budgetsId = nextUnusedId(873423);
+        structuralRequests.addAll(<sheets.Request>[
+          sheets.Request(
+            addSheet: sheets.AddSheetRequest(
+              properties: sheets.SheetProperties(
+                sheetId: budgetsId,
+                title: 'Budgets',
+                gridProperties: sheets.GridProperties(frozenRowCount: 1),
+              ),
+            ),
+          ),
+          _headerCells(budgetsId, budgetHeaders),
+          _formatColumn(budgetsId, 2, 'NUMBER'),
+        ]);
+      }
+
+      if (structuralRequests.isNotEmpty) {
+        await retryGoogleRequest(
+          () => api.spreadsheets.batchUpdate(
+            sheets.BatchUpdateSpreadsheetRequest(requests: structuralRequests),
             spreadsheetId,
-          )
-          .timeout(const Duration(seconds: 20));
-      final List<List<Object?>> settings = <List<Object?>>[
-        <Object?>['key', 'value'],
-        <Object?>['schemaVersion', 1],
-        <Object?>['setupCompleted', false],
-        <Object?>['setupMonth', month],
-        <Object?>['monthlySalary', 0],
-        <Object?>['monthlyBudget', 0],
-        <Object?>['currency', 'INR'],
-        <Object?>['displayName', displayName],
-        <Object?>['defaultMonth', month],
-      ];
-      final List<List<Object?>> categories = <List<Object?>>[
-        categoryHeaders,
-        for (final ExpenseCategory category in defaultExpenseCategories)
-          category.toSheetRow(),
-      ];
-      await api.spreadsheets.values
-          .batchUpdate(
+          ),
+        );
+      }
+
+      // Inspect current cell contents so retries never duplicate headers or categories.
+      final List<List<List<Object?>>> existingData = await readMultipleRanges(
+        client,
+        spreadsheetId,
+        const <String>[
+          'Transactions!A1:K1',
+          'Settings!A:B',
+          'Categories!A:E',
+          'Budgets!A1:C1',
+        ],
+      );
+      final List<List<Object?>> txRows = existingData[0];
+      final List<List<Object?>> settingsRows = existingData[1];
+      final List<List<Object?>> categoryRows = existingData[2];
+      final List<List<Object?>> budgetRows = existingData[3];
+
+      final List<sheets.ValueRange> valueUpdates = <sheets.ValueRange>[];
+      if (txRows.isEmpty || txRows.first.isEmpty) {
+        valueUpdates.add(
+          sheets.ValueRange(
+            range: 'Transactions!A1:K1',
+            values: <List<Object?>>[
+              <Object?>[...transactionHeaders],
+            ],
+          ),
+        );
+      }
+      if (budgetRows.isEmpty || budgetRows.first.isEmpty) {
+        valueUpdates.add(
+          sheets.ValueRange(
+            range: 'Budgets!A1:C1',
+            values: <List<Object?>>[
+              <Object?>[...budgetHeaders],
+            ],
+          ),
+        );
+      }
+
+      final Map<String, Object?> existingSettings = <String, Object?>{};
+      for (final List<Object?> row in settingsRows.skip(1)) {
+        if (row.isNotEmpty && row[0] != null) {
+          existingSettings['${row[0]}'.trim()] = row.length > 1 ? row[1] : '';
+        }
+      }
+      final Map<String, Object?> defaultSettingsMap = <String, Object?>{
+        'schemaVersion': 1,
+        'setupCompleted': false,
+        'setupMonth': month,
+        'monthlySalary': 0,
+        'monthlyBudget': 0,
+        'currency': 'INR',
+        'displayName': displayName,
+        'defaultMonth': month,
+      };
+      if (settingsRows.isEmpty || settingsRows.first.isEmpty) {
+        final List<List<Object?>> settingsValues = <List<Object?>>[
+          settingsHeaders,
+          for (final MapEntry<String, Object?> entry
+              in defaultSettingsMap.entries)
+            <Object?>[entry.key, existingSettings[entry.key] ?? entry.value],
+        ];
+        valueUpdates.add(
+          sheets.ValueRange(
+            range: 'Settings!A1:B${settingsValues.length}',
+            values: settingsValues,
+          ),
+        );
+      } else {
+        final int baseRow = settingsRows.length + 1;
+        final List<List<Object?>> missingSettings = <List<Object?>>[
+          for (final MapEntry<String, Object?> entry
+              in defaultSettingsMap.entries)
+            if (!existingSettings.containsKey(entry.key))
+              <Object?>[entry.key, entry.value],
+        ];
+        if (missingSettings.isNotEmpty) {
+          valueUpdates.add(
+            sheets.ValueRange(
+              range:
+                  'Settings!A$baseRow:B${baseRow + missingSettings.length - 1}',
+              values: missingSettings,
+            ),
+          );
+        }
+      }
+
+      final bool hasCategoryDataRows = categoryRows.skip(1).any(
+        (List<Object?> row) =>
+            row.any((Object? cell) => cell != null && '$cell'.trim().isNotEmpty),
+      );
+      if (categoryRows.isEmpty || categoryRows.first.isEmpty) {
+        final List<List<Object?>> categories = <List<Object?>>[
+          categoryHeaders,
+          if (!hasCategoryDataRows)
+            for (final ExpenseCategory category in defaultExpenseCategories)
+              category.toSheetRow(),
+        ];
+        valueUpdates.add(
+          sheets.ValueRange(
+            range: 'Categories!A1:E${categories.length}',
+            values: categories,
+          ),
+        );
+      } else if (!hasCategoryDataRows) {
+        final List<List<Object?>> defaults = <List<Object?>>[
+          for (final ExpenseCategory category in defaultExpenseCategories)
+            category.toSheetRow(),
+        ];
+        valueUpdates.add(
+          sheets.ValueRange(
+            range: 'Categories!A2:E${defaults.length + 1}',
+            values: defaults,
+          ),
+        );
+      }
+
+      if (valueUpdates.isNotEmpty) {
+        await retryGoogleRequest(
+          () => api.spreadsheets.values.batchUpdate(
             sheets.BatchUpdateValuesRequest(
               valueInputOption: 'RAW',
-              data: <sheets.ValueRange>[
-                sheets.ValueRange(
-                  range: 'Settings!A1:B${settings.length}',
-                  values: settings,
-                ),
-                sheets.ValueRange(
-                  range: 'Categories!A1:E${categories.length}',
-                  values: categories,
-                ),
-              ],
+              data: valueUpdates,
             ),
             spreadsheetId,
-          )
-          .timeout(const Duration(seconds: 20));
+          ),
+        );
+      }
+
+      // Verify required tabs & headers are readable before returning.
+      final WorkbookInspectionResult verification = await inspectWorkbook(
+        client,
+        spreadsheetId,
+      );
+      if (verification.missingWorksheets.isNotEmpty ||
+          verification.missingHeaders.isNotEmpty) {
+        throw StateError(
+          'Spreadsheet verification failed after initialization: missing ${verification.missingWorksheets.join(', ')} ${verification.missingHeaders.join(', ')}.'
+              .trim(),
+        );
+      }
     } finally {
-      client.close();
+      if (closeClient) {
+        client.close();
+      }
     }
   }
 
@@ -189,28 +383,19 @@ class GoogleSheetsService {
       final DateTime now = DateTime.now();
       final String month =
           '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}';
-      await retryGoogleRequest(
-        () => sheets.SheetsApi(client).spreadsheets.values.batchUpdate(
-          sheets.BatchUpdateValuesRequest(
-            valueInputOption: 'RAW',
-            data: <sheets.ValueRange>[
-              sheets.ValueRange(
-                range: 'Settings!A2:B9',
-                values: <List<Object?>>[
-                  <Object?>['schemaVersion', 1],
-                  <Object?>['setupCompleted', true],
-                  <Object?>['setupMonth', month],
-                  <Object?>['monthlySalary', salaryRupees],
-                  <Object?>['monthlyBudget', 0],
-                  <Object?>['currency', 'INR'],
-                  <Object?>['displayName', displayName],
-                  <Object?>['defaultMonth', month],
-                ],
-              ),
-            ],
-          ),
-          spreadsheetId,
-        ),
+      await updateSettings(
+        spreadsheetId,
+        <String, Object?>{
+          'schemaVersion': 1,
+          'setupCompleted': true,
+          'setupMonth': month,
+          'monthlySalary': salaryRupees,
+          'monthlyBudget': 0,
+          'currency': 'INR',
+          'displayName': displayName,
+          'defaultMonth': month,
+        },
+        client: client,
       );
     } finally {
       client.close();
@@ -833,6 +1018,16 @@ class GoogleSheetsService {
       ),
     );
   }
+  /// Parses transaction rows on a background isolate when row count is large
+  /// (250+ rows) so 2,000+ transaction spreadsheets never jank the UI isolate.
+  Future<List<ExpenseTransaction>> parseTransactionsIsolated(
+    List<List<Object?>> rows,
+  ) async {
+    if (rows.length < 250) {
+      return parseTransactions(rows);
+    }
+    return Isolate.run(() => parseTransactions(rows));
+  }
 }
 
 List<ExpenseTransaction> parseTransactions(List<List<Object?>> rows) {
@@ -1163,9 +1358,19 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     Map<String, Object?> values, {
     required google_auth.AuthClient client,
   }) async {
-    final rows = await readSettings(id, client: client);
+    final List<List<Object?>> rows = await readSettings(id, client: client);
     final List<sheets.ValueRange> batchUpdates = <sheets.ValueRange>[];
     final List<List<Object?>> toAppend = <List<Object?>>[];
+    if (rows.isEmpty || rows.first.isEmpty) {
+      batchUpdates.add(
+        sheets.ValueRange(
+          range: 'Settings!A1:B1',
+          values: <List<Object?>>[
+            <Object?>[...settingsHeaders],
+          ],
+        ),
+      );
+    }
     for (final entry in values.entries) {
       final int index = rows.indexWhere(
         (r) => r.isNotEmpty && '${r[0]}' == entry.key,
@@ -1184,18 +1389,32 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
       }
     }
     if (batchUpdates.isNotEmpty) {
-      await sheets.SheetsApi(client).spreadsheets.values
-          .batchUpdate(
-            sheets.BatchUpdateValuesRequest(
-              valueInputOption: 'RAW',
-              data: batchUpdates,
-            ),
-            id,
-          )
-          .timeout(const Duration(seconds: 20));
+      await retryGoogleRequest(
+        () => sheets.SheetsApi(client).spreadsheets.values.batchUpdate(
+          sheets.BatchUpdateValuesRequest(
+            valueInputOption: 'RAW',
+            data: batchUpdates,
+          ),
+          id,
+        ),
+      );
     }
-    for (final List<Object?> row in toAppend) {
-      await appendRow(client, id, 'Settings!A:B', row);
+    if (toAppend.isNotEmpty) {
+      final int startRow = rows.isEmpty ? 2 : rows.length + 1;
+      await retryGoogleRequest(
+        () => sheets.SheetsApi(client).spreadsheets.values.batchUpdate(
+          sheets.BatchUpdateValuesRequest(
+            valueInputOption: 'RAW',
+            data: <sheets.ValueRange>[
+              sheets.ValueRange(
+                range: 'Settings!A$startRow:B${startRow + toAppend.length - 1}',
+                values: toAppend,
+              ),
+            ],
+          ),
+          id,
+        ),
+      );
     }
   }
 
@@ -1361,7 +1580,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
           ),
           id,
         )
-        .timeout(const Duration(seconds: 25));
+        .timeout(const Duration(seconds: 20));
 
     onProgress?.call(changes.length, changes.length);
     return changes.length;

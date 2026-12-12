@@ -468,8 +468,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const Key('settings-navigation-tile')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Navigation Settings'), findsOneWidget);
       expect(find.text('Profile'), findsOneWidget);
-      expect(find.text('Finance'), findsOneWidget);
+      expect(find.text('Categories & Budgets'), findsOneWidget);
       expect(find.text('Google Sheets'), findsOneWidget);
       expect(find.text('Privacy'), findsOneWidget);
       expect(find.text('Account'), findsOneWidget);

@@ -153,7 +153,9 @@ class GradientMonthlyBarChart extends StatelessWidget {
                       ),
                   ],
                 ),
-                duration: kChartAnimDuration,
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : kChartAnimDuration,
                 curve: Curves.easeOutCubic,
               ),
             ),
@@ -516,7 +518,9 @@ class IncomeVsExpensesCard extends StatelessWidget {
                           ),
                       ],
                     ),
-                    duration: kChartAnimDuration,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : kChartAnimDuration,
                     curve: Curves.easeOutCubic,
                   ),
                 ),
@@ -695,7 +699,9 @@ class SavingsTrendCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    duration: kChartAnimDuration,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : kChartAnimDuration,
                     curve: Curves.easeOutCubic,
                   ),
                 ),
@@ -803,7 +809,9 @@ class _CategorySpendingCardState extends State<CategorySpendingCard> {
                               ),
                           ],
                         ),
-                        duration: kChartAnimDuration,
+                        duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : kChartAnimDuration,
                         curve: Curves.easeOutCubic,
                       ),
                       Builder(
@@ -1122,7 +1130,9 @@ class DailyAverageCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    duration: kChartAnimDuration,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : kChartAnimDuration,
                     curve: Curves.easeOutCubic,
                   ),
                 ),

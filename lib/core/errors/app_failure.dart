@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import 'auth_failure.dart';
 
 enum AppFailureKind {
@@ -33,10 +35,77 @@ final class AppFailure implements Exception {
   String toString() => message;
 }
 
-AppFailure mapGoogleFailure(Object error) {
+String sanitizeLogMessage(Object raw) => raw
+    .toString()
+    .replaceAll(
+      RegExp(r'Bearer\s+[A-Za-z0-9\-._~+/]+=*', caseSensitive: false),
+      'Bearer [REDACTED]',
+    )
+    .replaceAll(
+      RegExp(
+        r'(?:access|id|refresh|api)?_?token[=:]\s*[^\s,;]+',
+        caseSensitive: false,
+      ),
+      'token=[REDACTED]',
+    )
+    .replaceAll(
+      RegExp(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'),
+      '[EMAIL_REDACTED]',
+    )
+    .replaceAll(
+      RegExp(r'\b[A-Za-z0-9_-]{28,}\b'),
+      '[ID_REDACTED]',
+    );
+
+void _logFailureDebug(Object error, {String? stage}) {
+  if (!kDebugMode) return;
+  final String stageLabel = stage == null ? '' : ' [$stage]';
+  debugPrint(
+    'GoogleAPIError$stageLabel (${error.runtimeType}): ${sanitizeLogMessage(error)}',
+  );
+}
+
+/// Logs uncaught framework or platform errors in debug mode after stripping
+/// tokens, email addresses, and long identifiers so personal data never logs.
+void reportUncaughtError(
+  Object error,
+  StackTrace? stack, {
+  String source = 'Platform',
+}) {
+  if (!kDebugMode) return;
+  final String sanitized = sanitizeLogMessage(error);
+  debugPrint('UncaughtError[$source] (${error.runtimeType}): $sanitized');
+}
+
+int? _extractHttpStatus(String text) {
+  final Match? specific = RegExp(
+    r'(?:status|statusCode|HTTP(?:\s+status)?|response(?:\s+code)?)\s*[:= ]\s*(\d{3})\b|\((\d{3})\)',
+    caseSensitive: false,
+  ).firstMatch(text);
+  if (specific != null) {
+    return int.tryParse(specific.group(1) ?? specific.group(2) ?? '');
+  }
+  return null;
+}
+
+String _stageFailurePrefix(String? stage) => switch (stage) {
+  'folder_creation' => 'Could not create the ExpenseTracker folder in Google Drive.',
+  'folder_lookup' => 'Could not open your ExpenseTracker folder in Google Drive.',
+  'spreadsheet_creation' => 'Could not create your Google Spreadsheet.',
+  'worksheet_initialization' =>
+    'Created the spreadsheet, but could not initialize its worksheets.',
+  'setup_verification' =>
+    'Could not verify the spreadsheet worksheets and headers.',
+  'setup_completion' => 'Could not save initial settings to your spreadsheet.',
+  _ => 'Google request failed.',
+};
+
+AppFailure mapGoogleFailure(Object error, {String? stage}) {
   if (error is AppFailure) {
     return error;
   }
+  _logFailureDebug(error, stage: stage);
+
   if (error is AuthNetworkFailure) {
     return AppFailure(
       AppFailureKind.network,
@@ -83,6 +152,22 @@ AppFailure mapGoogleFailure(Object error) {
       cause: error,
     );
   }
+  if (error is FormatException) {
+    return AppFailure(
+      AppFailureKind.invalid,
+      error.message.isNotEmpty
+          ? error.message
+          : 'The spreadsheet structure does not match the expected format.',
+      cause: error,
+    );
+  }
+  if (error is StateError) {
+    final String msg = error.message.trim();
+    if (msg.isNotEmpty) {
+      return AppFailure(AppFailureKind.invalid, msg, cause: error);
+    }
+  }
+
   final String text = error.toString();
   final String lower = text.toLowerCase();
 
@@ -110,15 +195,13 @@ AppFailure mapGoogleFailure(Object error) {
     );
   }
 
-  final Match? match = RegExp(
-    r'(?:status|code|response)\D{0,8}(\d{3})|\b(\d{3})\b',
-    caseSensitive: false,
-  ).firstMatch(text);
-  final int? status = int.tryParse(match?.group(1) ?? match?.group(2) ?? '');
+  final int? status = _extractHttpStatus(text);
   if (status == 400) {
     return AppFailure(
       AppFailureKind.invalid,
-      'The spreadsheet structure does not match the expected format.',
+      stage == 'spreadsheet_creation' || stage == 'worksheet_initialization'
+          ? '${_stageFailurePrefix(stage)} Please retry setup.'
+          : 'The spreadsheet structure or ID is invalid.',
       statusCode: status,
       cause: error,
     );
@@ -133,12 +216,43 @@ AppFailure mapGoogleFailure(Object error) {
   }
   if (status == 403) {
     final bool quota =
-        lower.contains('quota') || lower.contains('rate limit');
+        lower.contains('quota') ||
+        lower.contains('rate limit') ||
+        lower.contains('userratelimitexceeded') ||
+        lower.contains('storagequotaexceeded');
+    if (quota) {
+      return AppFailure(
+        AppFailureKind.quota,
+        lower.contains('storage')
+            ? 'Your Google Drive storage is full. Free up space and retry.'
+            : 'Google API quota reached. Please wait a moment and retry.',
+        statusCode: status,
+        cause: error,
+      );
+    }
+    final bool sheetsDisabled =
+        lower.contains('sheets.googleapis.com') ||
+        lower.contains('google sheets api');
+    if (sheetsDisabled) {
+      return AppFailure(
+        AppFailureKind.permission,
+        'Google Sheets API is unavailable or disabled for this app configuration.',
+        statusCode: status,
+        cause: error,
+      );
+    }
+    final bool driveDenied =
+        lower.contains('drive') ||
+        lower.contains('insufficientpermissions') ||
+        lower.contains('insufficient authentication scopes') ||
+        stage == 'folder_creation' ||
+        stage == 'folder_lookup' ||
+        stage == 'spreadsheet_creation';
     return AppFailure(
-      quota ? AppFailureKind.quota : AppFailureKind.permission,
-      quota
-          ? 'Google API quota reached.'
-          : 'Google denied access to this file.',
+      AppFailureKind.permission,
+      driveDenied
+          ? 'Google Drive permission was denied. Grant Drive access and retry.'
+          : 'Google denied access to this spreadsheet.',
       statusCode: status,
       cause: error,
     );
@@ -154,22 +268,29 @@ AppFailure mapGoogleFailure(Object error) {
   if (status == 429) {
     return AppFailure(
       AppFailureKind.rateLimit,
-      'Google is receiving too many requests.',
+      'Google is receiving too many requests. Please wait a moment and retry.',
       statusCode: status,
       cause: error,
     );
   }
   if (status != null && status >= 500) {
+    final bool sheetsStage =
+        stage == 'worksheet_initialization' ||
+        stage == 'setup_verification' ||
+        stage == 'setup_completion' ||
+        lower.contains('sheets');
     return AppFailure(
       AppFailureKind.server,
-      'Google services are temporarily unavailable.',
+      sheetsStage
+          ? 'Google Sheets service is temporarily unavailable. Retry setup.'
+          : 'Google services are temporarily unavailable. Please retry.',
       statusCode: status,
       cause: error,
     );
   }
   return AppFailure(
     AppFailureKind.unknown,
-    'Google request failed. Please try again.',
+    '${_stageFailurePrefix(stage)} Please try again.',
     statusCode: status,
     cause: error,
   );

@@ -15,6 +15,7 @@ import '../../repositories/expense_repository.dart';
 import '../../repositories/expense_repository_v4.dart';
 import '../../repositories/settings_repository.dart';
 import '../../repositories/sheets_repositories.dart';
+import '../../services/connectivity_monitor.dart';
 import '../../services/google_sheets_service.dart';
 import '../authentication/auth_controller.dart'
     show authControllerProvider, googleAuthServiceProvider;
@@ -99,6 +100,7 @@ class ExpenseDataState {
     this.lastSyncTime,
     this.cachedCurrency,
     this.error,
+    this.failure,
   });
 
   final bool initialized;
@@ -122,6 +124,7 @@ class ExpenseDataState {
   final DateTime? lastSyncTime;
   final String? cachedCurrency;
   final String? error;
+  final AppFailure? failure;
 
   bool get isConnected => spreadsheetId != null && spreadsheetId!.isNotEmpty;
 
@@ -180,6 +183,7 @@ class ExpenseDataState {
     DateTime? lastSyncTime,
     String? cachedCurrency,
     String? error,
+    AppFailure? failure,
     bool clearError = false,
     bool clearAccount = false,
     bool clearLastSync = false,
@@ -213,12 +217,14 @@ class ExpenseDataState {
     lastSyncTime: clearLastSync ? null : lastSyncTime ?? this.lastSyncTime,
     cachedCurrency: cachedCurrency ?? this.cachedCurrency,
     error: clearError ? null : error ?? this.error,
+    failure: clearError ? null : failure ?? this.failure,
   );
 }
 
 class ExpenseDataController extends Notifier<ExpenseDataState> {
   late ExpenseRepository _repository;
   late CacheManager _cacheManager;
+  late ConnectivityMonitor _connectivityMonitor;
   bool _initializationStarted = false;
   bool _isRefreshing = false;
   Future<void>? _inFlightRefresh;
@@ -227,6 +233,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
   ExpenseDataState build() {
     _repository = ref.watch(expenseRepositoryProvider);
     _cacheManager = ref.watch(cacheManagerProvider);
+    _connectivityMonitor = ref.watch(connectivityMonitorProvider);
     final String? cachedAccountKey =
         _cacheManager.connectedAccountId ?? _cacheManager.connectedAccountEmail;
     final AccountSpreadsheetConnection? scopedConn = cachedAccountKey != null
@@ -377,6 +384,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       state = state.copyWith(
         initialized: true,
         syncStatus: SyncStatus.error,
+        failure: mapGoogleFailure(error),
         error: _message(error),
       );
     } finally {
@@ -412,13 +420,16 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     } catch (error) {
       if (state.isConnected) {
         final AppFailure failure = mapGoogleFailure(error);
+        final bool offline =
+            failure.kind == AppFailureKind.network ||
+            failure.kind == AppFailureKind.timeout;
+        if (offline) {
+          _watchConnectivityForRetry();
+        }
         state = state.copyWith(
           loading: false,
-          syncStatus:
-              (failure.kind == AppFailureKind.network ||
-                  failure.kind == AppFailureKind.timeout)
-              ? SyncStatus.offline
-              : SyncStatus.error,
+          syncStatus: offline ? SyncStatus.offline : SyncStatus.error,
+          failure: failure,
           error: _message(error),
         );
       }
@@ -563,6 +574,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         syncStatus: SyncStatus.synced,
         clearError: true,
       );
+      _connectivityMonitor.stop();
 
       await _persistFinancialCache(now: now);
     } catch (error) {
@@ -592,18 +604,22 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
           loading: false,
           clearSpreadsheetId: true,
           syncStatus: SyncStatus.error,
+          failure: failure,
           error: _message(error),
         );
         return;
       }
       // Preserve cached / previously loaded financial data on network failure!
+      final bool offline =
+          failure.kind == AppFailureKind.network ||
+          failure.kind == AppFailureKind.timeout;
+      if (offline) {
+        _watchConnectivityForRetry();
+      }
       state = state.copyWith(
         loading: false,
-        syncStatus:
-            (failure.kind == AppFailureKind.network ||
-                failure.kind == AppFailureKind.timeout)
-            ? SyncStatus.offline
-            : SyncStatus.error,
+        syncStatus: offline ? SyncStatus.offline : SyncStatus.error,
+        failure: failure,
         error: _message(error),
       );
     } finally {
@@ -1213,9 +1229,23 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       await action();
       state = state.copyWith(saving: false, clearError: true);
     } catch (error) {
-      state = state.copyWith(saving: false, error: _message(error));
+      state = state.copyWith(
+        saving: false,
+        failure: mapGoogleFailure(error),
+        error: _message(error),
+      );
       rethrow;
     }
+  }
+
+  void _watchConnectivityForRetry() {
+    _connectivityMonitor.watchUntilOnline(
+      onReconnected: () {
+        if (state.isConnected && state.syncStatus == SyncStatus.offline) {
+          unawaited(refresh(force: true));
+        }
+      },
+    );
   }
 
   String _message(Object error) {
@@ -1227,8 +1257,6 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         value.contains('MissingPluginException')) {
       return 'Google sign-in is unavailable. Check the Android OAuth setup and retry.';
     }
-    return value
-        .replaceFirst('Exception: ', '')
-        .replaceFirst('Bad state: ', '');
+    return mapGoogleFailure(error).message;
   }
 }

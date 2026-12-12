@@ -10,6 +10,7 @@ import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/utils/window_size_class.dart';
 import '../../data/expense_data_provider.dart';
+import '../../data/spreadsheet_connection_provider.dart';
 import '../auth_controller.dart';
 import '../auth_state.dart';
 
@@ -21,10 +22,20 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _animation.value = 1;
+    } else if (_animation.status == AnimationStatus.dismissed) {
+      _animation.forward();
+    }
+  }
+
   late final AnimationController _animation = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 600),
-  )..forward();
+  );
   late final Animation<double> _fade = CurvedAnimation(
     parent: _animation,
     curve: Curves.easeOutCubic,
@@ -202,7 +213,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 children: List<Widget>.generate(
                   _slides.length,
                   (int index) => AnimatedContainer(
-                    duration: AppMotion.stateChange,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : AppMotion.stateChange,
                     margin: const EdgeInsets.symmetric(horizontal: 4),
                     width: _page == index ? 24 : 8,
                     height: 8,
@@ -229,7 +242,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     onPressed: _page == _slides.length - 1
                         ? _finish
                         : () => _pages.nextPage(
-                            duration: AppMotion.page,
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : AppMotion.page,
                             curve: Curves.easeOutCubic,
                           ),
                     child: Text(
@@ -776,13 +791,22 @@ class ConnectedScreen extends ConsumerWidget {
 }
 
 enum ReconnectReason {
+  offline,
+  sessionExpired,
   revokedPermission,
   trashedOrDeletedFile,
+  quotaExceeded,
+  schemaMismatch,
   differentAccount;
 
   static ReconnectReason? fromQuery(String? raw) => switch (raw) {
-    'revoked' => ReconnectReason.revokedPermission,
+    'offline' || 'network' => ReconnectReason.offline,
+    'session' || 'expired' || 'session_expired' =>
+      ReconnectReason.sessionExpired,
+    'revoked' || 'permission' => ReconnectReason.revokedPermission,
     'missing' || 'trashed' => ReconnectReason.trashedOrDeletedFile,
+    'quota' || 'rate_limit' => ReconnectReason.quotaExceeded,
+    'schema' || 'schema_mismatch' => ReconnectReason.schemaMismatch,
     'account' || 'different_account' => ReconnectReason.differentAccount,
     _ => null,
   };
@@ -799,6 +823,8 @@ class ReconnectScreen extends ConsumerStatefulWidget {
 
 class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
   late ReconnectReason _reason;
+  bool _actionBusy = false;
+  String? _statusMessage;
 
   @override
   void initState() {
@@ -806,10 +832,68 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
     _reason = widget.initialReason ?? ReconnectReason.revokedPermission;
   }
 
+  Future<void> _retrySyncAndReturn() async {
+    setState(() {
+      _actionBusy = true;
+      _statusMessage = null;
+    });
+    try {
+      await ref.read(expenseDataProvider.notifier).refresh(force: true);
+      final data = ref.read(expenseDataProvider);
+      if (!mounted) return;
+      if (data.error == null) {
+        if (GoRouter.maybeOf(context) != null) {
+          context.go('/home');
+        }
+      } else {
+        setState(() => _statusMessage = data.error);
+      }
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
+  Future<void> _repairSchema() async {
+    final String? id = ref.read(expenseDataProvider).spreadsheetId;
+    if (id == null || id.isEmpty) {
+      if (GoRouter.maybeOf(context) != null) {
+        context.go('/connect-spreadsheet');
+      }
+      return;
+    }
+    setState(() {
+      _actionBusy = true;
+      _statusMessage = null;
+    });
+    try {
+      final repo = ref.read(spreadsheetConnectionRepositoryProvider);
+      final inspection = await repo.inspectExistingSpreadsheetInput(id);
+      if (inspection.inspection != null && inspection.inspection!.canRepair) {
+        await repo.repairWorkbookWithConsent(id, inspection.inspection!);
+      }
+      await ref.read(expenseDataProvider.notifier).refresh(force: true);
+      if (!mounted) return;
+      if (ref.read(expenseDataProvider).error == null &&
+          GoRouter.maybeOf(context) != null) {
+        context.go('/home');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _statusMessage =
+              'Could not repair automatically. Connect another spreadsheet or retry.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AuthState state = ref.watch(authControllerProvider);
     final data = ref.watch(expenseDataProvider);
+    final bool busy = state.isBusy || _actionBusy;
 
     final (
       IconData heroIcon,
@@ -817,6 +901,20 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
       String detail,
       String primaryLabel,
     ) = switch (_reason) {
+      ReconnectReason.offline => (
+        Icons.wifi_off_rounded,
+        'You are offline',
+        'No internet connection detected. Cached data remains readable and will sync automatically when you reconnect.',
+        'Retry connection',
+      ),
+      ReconnectReason.sessionExpired => (
+        Icons.schedule_rounded,
+        'Your Google session expired',
+        state is AuthReconnectRequired
+            ? state.failure.message
+            : 'Your Google authorization expired or timed out. Reconnect to resume syncing without losing local data.',
+        'Reconnect Google',
+      ),
       ReconnectReason.revokedPermission => (
         Icons.lock_reset_rounded,
         'Restore Google Drive access',
@@ -831,6 +929,18 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
         'Your linked spreadsheet (${data.spreadsheetName ?? 'Expense_Tracker_Data'}) could not be accessed because it was deleted, trashed in Google Drive, or unshared. Your Google account stays signed in.',
         'Choose or create another spreadsheet',
       ),
+      ReconnectReason.quotaExceeded => (
+        Icons.hourglass_top_rounded,
+        'Google quota reached',
+        'Google Drive or Sheets temporarily rate-limited requests (or Drive storage is full). Wait a moment and retry.',
+        'Retry later',
+      ),
+      ReconnectReason.schemaMismatch => (
+        Icons.build_circle_outlined,
+        'Schema mismatch detected',
+        'Your spreadsheet is missing required tabs or column headers (Transactions, Categories, Settings, Budgets). Repair adds only missing tabs/headers and keeps your existing data.',
+        'Repair spreadsheet',
+      ),
       ReconnectReason.differentAccount => (
         Icons.switch_account_outlined,
         'Switch Google account',
@@ -841,10 +951,10 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.pageBackground,
-      appBar: AppBar(title: const Text('Guided Reconnect')),
+      appBar: AppBar(title: const Text('Connection recovery')),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(16),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
@@ -855,26 +965,26 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
                   children: <Widget>[
                     Center(
                       child: Container(
-                        width: 60,
-                        height: 60,
+                        width: 48,
+                        height: 48,
                         decoration: const BoxDecoration(
                           color: AppColors.orangePillSurface,
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
                           heroIcon,
-                          size: 30,
+                          size: 24,
                           color: AppColors.brandStart,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Text(
                       headline,
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     Text(
                       detail,
                       textAlign: TextAlign.center,
@@ -882,11 +992,23 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
                         color: AppColors.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    if (_statusMessage != null) ...<Widget>[
+                      const SizedBox(height: 10),
+                      Text(
+                        _statusMessage!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: AppColors.brandStart,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
                     Wrap(
                       alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
+                      spacing: 6,
+                      runSpacing: 6,
                       children: <Widget>[
                         ChoiceChip(
                           key: const Key('reconnect-tab-revoked'),
@@ -916,38 +1038,79 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
                             () => _reason = ReconnectReason.differentAccount,
                           ),
                         ),
+                        ChoiceChip(
+                          key: const Key('reconnect-tab-offline'),
+                          label: const Text('Offline'),
+                          selected: _reason == ReconnectReason.offline,
+                          onSelected: (_) => setState(
+                            () => _reason = ReconnectReason.offline,
+                          ),
+                        ),
+                        ChoiceChip(
+                          key: const Key('reconnect-tab-session'),
+                          label: const Text('Session expired'),
+                          selected: _reason == ReconnectReason.sessionExpired,
+                          onSelected: (_) => setState(
+                            () => _reason = ReconnectReason.sessionExpired,
+                          ),
+                        ),
+                        ChoiceChip(
+                          key: const Key('reconnect-tab-quota'),
+                          label: const Text('Quota limit'),
+                          selected: _reason == ReconnectReason.quotaExceeded,
+                          onSelected: (_) => setState(
+                            () => _reason = ReconnectReason.quotaExceeded,
+                          ),
+                        ),
+                        ChoiceChip(
+                          key: const Key('reconnect-tab-schema'),
+                          label: const Text('Schema mismatch'),
+                          selected: _reason == ReconnectReason.schemaMismatch,
+                          onSelected: (_) => setState(
+                            () => _reason = ReconnectReason.schemaMismatch,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 20),
                     FilledButton(
                       key: const Key('reconnect-primary-btn'),
-                      onPressed: state.isBusy
+                      onPressed: busy
                           ? null
                           : () async {
                               switch (_reason) {
+                                case ReconnectReason.offline:
+                                case ReconnectReason.quotaExceeded:
+                                  await _retrySyncAndReturn();
+                                case ReconnectReason.schemaMismatch:
+                                  await _repairSchema();
+                                case ReconnectReason.sessionExpired:
                                 case ReconnectReason.revokedPermission:
                                   await ref
                                       .read(authControllerProvider.notifier)
                                       .reconnect();
                                   if (context.mounted &&
                                       ref.read(authControllerProvider)
-                                          is AuthSignedIn) {
+                                          is AuthSignedIn &&
+                                      GoRouter.maybeOf(context) != null) {
                                     context.go('/home');
                                   }
                                 case ReconnectReason.trashedOrDeletedFile:
-                                  if (context.mounted) {
+                                  if (context.mounted &&
+                                      GoRouter.maybeOf(context) != null) {
                                     context.go('/select-spreadsheet');
                                   }
                                 case ReconnectReason.differentAccount:
                                   await ref
                                       .read(authControllerProvider.notifier)
                                       .signOut();
-                                  if (context.mounted) {
+                                  if (context.mounted &&
+                                      GoRouter.maybeOf(context) != null) {
                                     context.go('/login');
                                   }
                               }
                             },
-                      child: state.isBusy
+                      child: busy
                           ? const SizedBox.square(
                               dimension: 18,
                               child: CircularProgressIndicator(
@@ -957,15 +1120,21 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
                             )
                           : Text(primaryLabel),
                     ),
-                    if (_reason == ReconnectReason.trashedOrDeletedFile) ...<Widget>[
+                    if (_reason == ReconnectReason.trashedOrDeletedFile ||
+                        _reason == ReconnectReason.schemaMismatch) ...<Widget>[
                       const SizedBox(height: 8),
                       OutlinedButton(
                         key: const Key('reconnect-paste-url-btn'),
-                        onPressed: () => context.go('/connect-spreadsheet'),
+                        onPressed: () {
+                          if (GoRouter.maybeOf(context) != null) {
+                            context.go('/connect-spreadsheet');
+                          }
+                        },
                         child: const Text('Connect existing spreadsheet URL'),
                       ),
                     ],
-                    if (_reason == ReconnectReason.revokedPermission) ...<Widget>[
+                    if (_reason == ReconnectReason.revokedPermission ||
+                        _reason == ReconnectReason.sessionExpired) ...<Widget>[
                       const SizedBox(height: 8),
                       TextButton(
                         onPressed: () =>

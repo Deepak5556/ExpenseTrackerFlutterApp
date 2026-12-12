@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Wallet body inside 108dp adaptive safezone (28..80) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M30,40 C30,35.58 33.58,32 38,32 L70,32 C74.42,32 78,35.58 78,40 L78,68 C78,72.42 74.42,76 70,76 L38,76 C33.58,76 30,72.42 30,68 Z" />
+    <!-- Top card flap accent -->
+    <path
+        android:fillColor="#FFFFF1D6"
+        android:pathData="M36,36 L68,36 C70.21,36 72,37.79 72,40 L72,43 L34,43 L34,38 C34,36.9 34.9,36 36,36 Z" />
+    <!-- Wallet clasp pill -->
+    <path
+        android:fillColor="#FFB3260F"
+        android:pathData="M62,50 L79,50 L79,60 L62,60 C59.24,60 57,57.76 57,55 C57,52.24 59.24,50 62,50 Z" />
+    <path
+        android:fillColor="#FFFFF1D6"
+        android:pathData="M62,55 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0" />
+    <!-- Bold Rupee / chart accent lines inside wallet -->
+    <path
+        android:fillColor="#FFB3260F"
+        android:pathData="M37,49 L51,49 L51,52 L45.5,52 C46.6,53 47.2,54.3 47.3,56 L51,56 L51,58.5 L47.2,58.5 C46.6,61.6 44.3,63.2 41,63.5 L48,70 L43.5,70 L37,63.5 L37,61 L40.5,61 C42.8,61 44,59.8 44.3,58.5 L37,58.5 L37,56 L44.3,56 C43.9,53.9 42.5,52.2 40.2,52 L37,52 Z" />
+</vector>

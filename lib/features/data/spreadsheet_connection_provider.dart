@@ -40,9 +40,18 @@ class SpreadsheetConnectionController
     return result;
   }
 
-  Future<List<drive.File>> listCurrentYearSpreadsheets({int? year}) async {
-    return await _repository.listCurrentYearSpreadsheets(year: year);
+  Future<List<drive.File>> listCurrentYearSpreadsheets({
+    int? year,
+    String? folderId,
+  }) async {
+    return await _repository.listCurrentYearSpreadsheets(
+      year: year,
+      folderId: folderId,
+    );
   }
+
+  Future<String?> loadPendingSetupSpreadsheetId() =>
+      _repository.loadPendingSetupSpreadsheetId();
 
   Future<drive.File> getOrCreateYearFolder({int? year}) async {
     return await _repository.getOrCreateYearFolder(year: year);

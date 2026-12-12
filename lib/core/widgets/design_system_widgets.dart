@@ -392,6 +392,7 @@ class AmountText extends StatelessWidget {
     this.duration = AppMotion.chart,
     this.textAlign = TextAlign.start,
     this.currency = 'INR',
+    this.semanticsPrefix,
     super.key,
   });
 
@@ -402,6 +403,7 @@ class AmountText extends StatelessWidget {
   final Duration duration;
   final TextAlign textAlign;
   final String currency;
+  final String? semanticsPrefix;
 
   @override
   Widget build(BuildContext context) {
@@ -410,6 +412,14 @@ class AmountText extends StatelessWidget {
         (style ?? Theme.of(context).textTheme.displayLarge!).copyWith(
           fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
         );
+    final String spokenAmount = formatMoney(
+      minorUnits,
+      compact: compact,
+      currency: currency,
+    );
+    final String semanticsLabel = semanticsPrefix == null
+        ? spokenAmount
+        : '$semanticsPrefix $spokenAmount';
 
     Widget textFor(int value) => Text(
       formatMoney(value, compact: compact, currency: currency),
@@ -419,13 +429,20 @@ class AmountText extends StatelessWidget {
       style: amountStyle,
     );
 
-    if (!animate || reducedMotion) return textFor(minorUnits);
-    return TweenAnimationBuilder<int>(
-      tween: IntTween(begin: 0, end: minorUnits),
-      duration: duration,
-      curve: AppMotion.curve,
-      builder: (BuildContext context, int value, Widget? child) =>
-          textFor(value),
+    final Widget child = (!animate || reducedMotion)
+        ? textFor(minorUnits)
+        : TweenAnimationBuilder<int>(
+            tween: IntTween(begin: 0, end: minorUnits),
+            duration: duration,
+            curve: AppMotion.curve,
+            builder: (BuildContext context, int value, Widget? _) =>
+                textFor(value),
+          );
+
+    return Semantics(
+      label: semanticsLabel,
+      excludeSemantics: true,
+      child: child,
     );
   }
 }

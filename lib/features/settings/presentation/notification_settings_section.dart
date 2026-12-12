@@ -189,11 +189,34 @@ class _MealChip extends StatelessWidget {
   }
 }
 
-class NotificationSettingsSection extends ConsumerWidget {
-  const NotificationSettingsSection({super.key});
+class NotificationSettingsSection extends ConsumerStatefulWidget {
+  const NotificationSettingsSection({
+    this.collapsible = false,
+    this.initiallyExpanded = true,
+    this.title = 'Notification Settings',
+    super.key,
+  });
+
+  final bool collapsible;
+  final bool initiallyExpanded;
+  final String title;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NotificationSettingsSection> createState() =>
+      _NotificationSettingsSectionState();
+}
+
+class _NotificationSettingsSectionState
+    extends ConsumerState<NotificationSettingsSection> {
+  late bool _expanded = widget.collapsible ? widget.initiallyExpanded : true;
+
+  void _toggleExpanded() {
+    if (!widget.collapsible) return;
+    setState(() => _expanded = !_expanded);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final NotificationSettingsState state = ref.watch(
       notificationSettingsControllerProvider,
     );
@@ -211,101 +234,183 @@ class NotificationSettingsSection extends ConsumerWidget {
               ? 'No meal slots selected'
               : '$activeSlotsCount daily reminder${activeSlotsCount == 1 ? '' : 's'} active');
 
+    final bool reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final Duration animDuration = reducedMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+
+    final Widget controlsBody = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const SizedBox(height: AppSpacing.x3),
+        _PermissionStatusCard(
+          permissionState: state.permissionState,
+          onRequestPermission: () =>
+              controller.requestNotificationPermission(),
+          onOpenSettings: controller.openSystemNotificationSettings,
+        ),
+        const SizedBox(height: AppSpacing.x2),
+        SwitchListTile.adaptive(
+          key: const Key('notif-master-switch'),
+          contentPadding: EdgeInsets.zero,
+          value: prefs.masterEnabled,
+          onChanged: state.saving ? null : controller.setMasterEnabled,
+          title: const Text(
+            'Enable Notifications',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: const Text(
+            'Daily breakfast, lunch, and dinner reminders with 30 unique messages',
+          ),
+        ),
+        const Divider(),
+        _ReminderSlotTile(
+          slot: ReminderSlot.morning,
+          title: 'Morning Reminder',
+          subtitlePrefix: 'Breakfast expense',
+          icon: Icons.free_breakfast_outlined,
+          enabled: prefs.morningEnabled,
+          time: prefs.morningTime,
+          masterEnabled: prefs.masterEnabled,
+          busy: state.saving,
+          switchKey: const Key('notif-morning-switch'),
+          timeKey: const Key('notif-morning-time'),
+          onToggle: (bool val) =>
+              controller.setSlotEnabled(ReminderSlot.morning, val),
+          onPickTime: (TimeOfDay picked) =>
+              controller.setSlotTime(ReminderSlot.morning, picked),
+        ),
+        const Divider(height: 1),
+        _ReminderSlotTile(
+          slot: ReminderSlot.afternoon,
+          title: 'Afternoon Reminder',
+          subtitlePrefix: 'Lunch expense',
+          icon: Icons.lunch_dining_outlined,
+          enabled: prefs.afternoonEnabled,
+          time: prefs.afternoonTime,
+          masterEnabled: prefs.masterEnabled,
+          busy: state.saving,
+          switchKey: const Key('notif-afternoon-switch'),
+          timeKey: const Key('notif-afternoon-time'),
+          onToggle: (bool val) =>
+              controller.setSlotEnabled(ReminderSlot.afternoon, val),
+          onPickTime: (TimeOfDay picked) =>
+              controller.setSlotTime(ReminderSlot.afternoon, picked),
+        ),
+        const Divider(height: 1),
+        _ReminderSlotTile(
+          slot: ReminderSlot.night,
+          title: 'Night Reminder',
+          subtitlePrefix: 'Dinner expense',
+          icon: Icons.dinner_dining_outlined,
+          enabled: prefs.nightEnabled,
+          time: prefs.nightTime,
+          masterEnabled: prefs.masterEnabled,
+          busy: state.saving,
+          switchKey: const Key('notif-night-switch'),
+          timeKey: const Key('notif-night-time'),
+          onToggle: (bool val) =>
+              controller.setSlotEnabled(ReminderSlot.night, val),
+          onPickTime: (TimeOfDay picked) =>
+              controller.setSlotTime(ReminderSlot.night, picked),
+        ),
+        if (state.saving) ...<Widget>[
+          const SizedBox(height: AppSpacing.x2),
+          const LinearProgressIndicator(),
+        ],
+        if (state.error != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.x2),
+          Text(
+            state.error!,
+            style: const TextStyle(color: AppColors.brandStart, fontSize: 12),
+          ),
+        ],
+      ],
+    );
+
+    if (!widget.collapsible) {
+      return SurfaceCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SectionHeader(
+              title: widget.title,
+              subtitle: summary,
+              leading: const Icon(
+                Icons.notifications_active_outlined,
+                color: AppColors.brandStart,
+              ),
+            ),
+            controlsBody,
+          ],
+        ),
+      );
+    }
+
     return SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          SectionHeader(
-            title: 'Notification Settings',
-            subtitle: summary,
-            leading: const Icon(
-              Icons.notifications_active_outlined,
-              color: AppColors.brandStart,
+          Semantics(
+            button: true,
+            expanded: _expanded,
+            label: widget.title,
+            child: InkWell(
+              key: const Key('settings-notifications-toggle'),
+              onTap: _toggleExpanded,
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: <Widget>[
+                    const Icon(
+                      Icons.notifications_outlined,
+                      color: AppColors.brandStart,
+                    ),
+                    const SizedBox(width: AppSpacing.x3),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            widget.title,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            summary,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    AnimatedRotation(
+                      turns: _expanded ? 0.5 : 0.0,
+                      duration: animDuration,
+                      child: const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: AppSpacing.x3),
-          _PermissionStatusCard(
-            permissionState: state.permissionState,
-            onRequestPermission: () =>
-                controller.requestNotificationPermission(),
-            onOpenSettings: controller.openSystemNotificationSettings,
+          AnimatedSize(
+            duration: animDuration,
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _expanded
+                ? controlsBody
+                : const SizedBox(width: double.infinity),
           ),
-          const SizedBox(height: AppSpacing.x2),
-          SwitchListTile.adaptive(
-            key: const Key('notif-master-switch'),
-            contentPadding: EdgeInsets.zero,
-            value: prefs.masterEnabled,
-            onChanged: state.saving ? null : controller.setMasterEnabled,
-            title: const Text(
-              'Enable Notifications',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: const Text(
-              'Daily breakfast, lunch, and dinner reminders with 30 unique messages',
-            ),
-          ),
-          const Divider(),
-          _ReminderSlotTile(
-            slot: ReminderSlot.morning,
-            title: 'Morning Reminder',
-            subtitlePrefix: 'Breakfast expense',
-            icon: Icons.free_breakfast_outlined,
-            enabled: prefs.morningEnabled,
-            time: prefs.morningTime,
-            masterEnabled: prefs.masterEnabled,
-            busy: state.saving,
-            switchKey: const Key('notif-morning-switch'),
-            timeKey: const Key('notif-morning-time'),
-            onToggle: (bool val) =>
-                controller.setSlotEnabled(ReminderSlot.morning, val),
-            onPickTime: (TimeOfDay picked) =>
-                controller.setSlotTime(ReminderSlot.morning, picked),
-          ),
-          const Divider(height: 1),
-          _ReminderSlotTile(
-            slot: ReminderSlot.afternoon,
-            title: 'Afternoon Reminder',
-            subtitlePrefix: 'Lunch expense',
-            icon: Icons.lunch_dining_outlined,
-            enabled: prefs.afternoonEnabled,
-            time: prefs.afternoonTime,
-            masterEnabled: prefs.masterEnabled,
-            busy: state.saving,
-            switchKey: const Key('notif-afternoon-switch'),
-            timeKey: const Key('notif-afternoon-time'),
-            onToggle: (bool val) =>
-                controller.setSlotEnabled(ReminderSlot.afternoon, val),
-            onPickTime: (TimeOfDay picked) =>
-                controller.setSlotTime(ReminderSlot.afternoon, picked),
-          ),
-          const Divider(height: 1),
-          _ReminderSlotTile(
-            slot: ReminderSlot.night,
-            title: 'Night Reminder',
-            subtitlePrefix: 'Dinner expense',
-            icon: Icons.dinner_dining_outlined,
-            enabled: prefs.nightEnabled,
-            time: prefs.nightTime,
-            masterEnabled: prefs.masterEnabled,
-            busy: state.saving,
-            switchKey: const Key('notif-night-switch'),
-            timeKey: const Key('notif-night-time'),
-            onToggle: (bool val) =>
-                controller.setSlotEnabled(ReminderSlot.night, val),
-            onPickTime: (TimeOfDay picked) =>
-                controller.setSlotTime(ReminderSlot.night, picked),
-          ),
-          if (state.saving) ...<Widget>[
-            const SizedBox(height: AppSpacing.x2),
-            const LinearProgressIndicator(),
-          ],
-          if (state.error != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.x2),
-            Text(
-              state.error!,
-              style: const TextStyle(color: AppColors.brandStart, fontSize: 12),
-            ),
-          ],
         ],
       ),
     );

@@ -290,21 +290,28 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                             ),
                             const SizedBox(height: 4),
                             AnimatedSwitcher(
-                              duration: kChartAnimDuration,
-                              child: Text(
-                                formatMoney(
-                                  heroSpentMinor,
-                                  currency: data.currency,
-                                ),
-                                key: ValueKey<String>(
-                                  '$heroPeriodName-$heroSpentMinor-${data.currency}',
-                                ),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: compact320 ? 28 : 34,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.6,
+                              duration: MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : kChartAnimDuration,
+                              child: Semantics(
+                                label:
+                                    'Spent in $heroPeriodName ${formatMoney(heroSpentMinor, currency: data.currency)}',
+                                excludeSemantics: true,
+                                child: Text(
+                                  formatMoney(
+                                    heroSpentMinor,
+                                    currency: data.currency,
+                                  ),
+                                  key: ValueKey<String>(
+                                    '$heroPeriodName-$heroSpentMinor-${data.currency}',
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: compact320 ? 28 : 34,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.6,
+                                  ),
                                 ),
                               ),
                             ),
@@ -352,6 +359,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                             if (data.error != null) ...<Widget>[
                               OfflineBanner(
                                 message: data.error!,
+                                failure: data.failure,
                                 onRetry: () => ref
                                     .read(expenseDataProvider.notifier)
                                     .refresh(),
@@ -569,19 +577,24 @@ class _AnalyticsHeaderBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: <Widget>[
-        Material(
-          color: Colors.white.withValues(alpha: 0.16),
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: const Key('analytics-back-btn'),
-            onTap: onBack,
-            child: Padding(
-              padding: EdgeInsets.all(compact ? 7 : 8),
-              child: const Icon(
-                Icons.arrow_back_rounded,
-                color: Colors.white,
-                size: 20,
+        Semantics(
+          button: true,
+          label: 'Back',
+          child: Material(
+            color: Colors.white.withValues(alpha: 0.16),
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: const Key('analytics-back-btn'),
+              onTap: onBack,
+              child: const SizedBox(
+                width: 48,
+                height: 48,
+                child: Icon(
+                  Icons.arrow_back_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
               ),
             ),
           ),
@@ -641,9 +654,10 @@ class _GradientDropdownPill<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      alignment: Alignment.center,
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 9 : 12,
-        vertical: compact ? 4 : 5,
       ),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.18),

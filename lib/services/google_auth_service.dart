@@ -455,7 +455,7 @@ class GoogleAuthService {
       try {
         final drive.About about = await drive.DriveApi(client).about
             .get($fields: 'user')
-            .timeout(const Duration(seconds: 15));
+            .timeout(const Duration(seconds: 20));
         final drive.User? user = about.user;
         return user?.emailAddress ??
             user?.displayName ??

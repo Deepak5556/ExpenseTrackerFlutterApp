@@ -2,6 +2,7 @@ import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis_auth/googleapis_auth.dart' as auth;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/errors/app_failure.dart';
 import '../core/utils/google_retry.dart';
 
 const String expenseSpreadsheetName = 'Expense_Tracker_Data';
@@ -33,16 +34,22 @@ class GoogleDriveService {
     }
   }
 
+  static String _escapeQuery(String value) => value.replaceAll("'", "\\'");
+
   Future<drive.File?> findFolder(
     auth.AuthClient client,
     String folderName, {
     String? parentId,
   }) => retryGoogleRequest(() async {
-    final String parentFilter = parentId != null ? " and '$parentId' in parents" : '';
+    final String safeName = _escapeQuery(folderName);
+    final String parentFilter = parentId != null && parentId.isNotEmpty
+        ? " and '${_escapeQuery(parentId)}' in parents"
+        : '';
     final drive.FileList result = await drive.DriveApi(client).files.list(
-      q: "mimeType = '$folderMimeType' and name = '$folderName' and trashed = false$parentFilter",
+      q: "mimeType = '$folderMimeType' and name = '$safeName' and trashed = false$parentFilter",
       spaces: 'drive',
       pageSize: 10,
+      orderBy: 'createdTime asc',
       $fields: 'files(id,name,mimeType,parents,trashed)',
     );
     return result.files?.firstOrNull;
@@ -52,16 +59,28 @@ class GoogleDriveService {
     auth.AuthClient client,
     String folderName, {
     String? parentId,
-  }) => retryGoogleRequest(() async {
-    return await drive.DriveApi(client).files.create(
-      drive.File(
-        name: folderName,
-        mimeType: folderMimeType,
-        parents: parentId != null ? <String>[parentId] : null,
-      ),
-      $fields: 'id,name,mimeType,parents,trashed',
-    );
-  });
+  }) async {
+    final drive.File created = await drive.DriveApi(client).files
+        .create(
+          drive.File(
+            name: folderName,
+            mimeType: folderMimeType,
+            parents: parentId != null && parentId.isNotEmpty
+                ? <String>[parentId]
+                : null,
+          ),
+          $fields: 'id,name,mimeType,parents,trashed',
+        )
+        .timeout(const Duration(seconds: 20));
+    final String? id = created.id;
+    if (id == null || id.isEmpty) {
+      throw const AppFailure(
+        AppFailureKind.invalid,
+        'Google Drive created the folder without returning a folder ID.',
+      );
+    }
+    return created;
+  }
 
   Future<drive.File> getOrCreateFolder(
     auth.AuthClient client,
@@ -73,10 +92,31 @@ class GoogleDriveService {
       folderName,
       parentId: parentId,
     );
-    if (existing != null && existing.id != null) {
+    if (existing != null && existing.id != null && existing.id!.isNotEmpty) {
       return existing;
     }
-    return await createFolder(client, folderName, parentId: parentId);
+    try {
+      return await createFolder(client, folderName, parentId: parentId);
+    } catch (error) {
+      final AppFailure mapped = mapGoogleFailure(
+        error,
+        stage: 'folder_creation',
+      );
+      if (mapped.retryable) {
+        // Check whether the folder was actually created before the timeout/drop.
+        final drive.File? recovered = await findFolder(
+          client,
+          folderName,
+          parentId: parentId,
+        );
+        if (recovered != null &&
+            recovered.id != null &&
+            recovered.id!.isNotEmpty) {
+          return recovered;
+        }
+      }
+      throw mapped;
+    }
   }
 
   Future<drive.File> getOrCreateRootFolder(auth.AuthClient client) async {
@@ -89,10 +129,17 @@ class GoogleDriveService {
   }) async {
     final int targetYear = year ?? DateTime.now().year;
     final drive.File root = await getOrCreateRootFolder(client);
+    final String? rootId = root.id;
+    if (rootId == null || rootId.isEmpty) {
+      throw const AppFailure(
+        AppFailureKind.invalid,
+        'Could not obtain the ExpenseTracker root folder ID from Google Drive.',
+      );
+    }
     return await getOrCreateFolder(
       client,
       targetYear.toString(),
-      parentId: root.id,
+      parentId: rootId,
     );
   }
 
@@ -125,7 +172,13 @@ class GoogleDriveService {
     required String folderId,
     required String name,
   }) async {
-    return await drive.DriveApi(client).files
+    if (folderId.trim().isEmpty) {
+      throw const AppFailure(
+        AppFailureKind.invalid,
+        'Cannot create spreadsheet without a valid Google Drive folder ID.',
+      );
+    }
+    final drive.File created = await drive.DriveApi(client).files
         .create(
           drive.File(
             name: name,
@@ -139,6 +192,14 @@ class GoogleDriveService {
               'id,name,mimeType,appProperties,modifiedTime,webViewLink,parents',
         )
         .timeout(const Duration(seconds: 20));
+    final String? id = created.id;
+    if (id == null || id.isEmpty) {
+      throw const AppFailure(
+        AppFailureKind.invalid,
+        'Google Drive created the spreadsheet without returning a valid ID.',
+      );
+    }
+    return created;
   }
 
   Future<List<drive.File>> findAppSpreadsheet(

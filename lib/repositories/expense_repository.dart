@@ -140,7 +140,7 @@ class ExpenseRepository {
         }
       }
       return ExpenseSnapshot(
-        transactions: parseTransactions(transactionRows),
+        transactions: await _sheets.parseTransactionsIsolated(transactionRows),
         categories: parseCategories(categoryRows),
         settings: settings,
         budgets: budgets,

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_failure.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/window_size_class.dart';
 import '../../../core/widgets/responsive_layout.dart';
@@ -18,6 +19,8 @@ class SpreadsheetSetupScreen extends ConsumerStatefulWidget {
 class _SpreadsheetSetupScreenState
     extends ConsumerState<SpreadsheetSetupScreen> {
   bool _salaryShown = false;
+  String? _salaryError;
+  int? _lastSalaryAttempt;
   @override
   void initState() {
     super.initState();
@@ -95,6 +98,18 @@ class _SpreadsheetSetupScreenState
                     state.warning!,
                     style: const TextStyle(color: AppColors.amber),
                   ),
+                if (_salaryError != null) ...<Widget>[
+                  const SizedBox(height: 12),
+                  Text(
+                    _salaryError!,
+                    style: const TextStyle(color: AppColors.brandStart),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => _completeSalary(_lastSalaryAttempt ?? 0),
+                    child: const Text('Retry finishing setup'),
+                  ),
+                ],
                 if (hasProblem) ...<Widget>[
                   const SizedBox(height: 12),
                   Text(
@@ -141,9 +156,27 @@ class _SpreadsheetSetupScreenState
       isScrollControlled: true,
       builder: (BuildContext context) => const _InitialSalarySheet(),
     );
-    if (value == null || !mounted) return;
-    await ref.read(spreadsheetConnectionProvider.notifier).completeSetup(value);
-    if (mounted) context.go('/home');
+    if (!mounted) return;
+    await _completeSalary(value ?? 0);
+  }
+
+  Future<void> _completeSalary(int salaryMinor) async {
+    setState(() {
+      _salaryError = null;
+      _lastSalaryAttempt = salaryMinor;
+    });
+    try {
+      await ref
+          .read(spreadsheetConnectionProvider.notifier)
+          .completeSetup(salaryMinor);
+      if (mounted) context.go('/home');
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _salaryError = mapGoogleFailure(e, stage: 'settings_update').message;
+        });
+      }
+    }
   }
 }
 

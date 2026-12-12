@@ -300,8 +300,6 @@ class HomeScreen extends ConsumerWidget {
                                             ),
                                             child: IconButton(
                                               tooltip: 'Notifications',
-                                              visualDensity:
-                                                  VisualDensity.compact,
                                               onPressed: () => context.push(
                                                 '/notifications',
                                               ),
@@ -350,6 +348,7 @@ class HomeScreen extends ConsumerWidget {
                                           child: AmountText(
                                             minorUnits: remaining,
                                             currency: data.currency,
+                                            semanticsPrefix: 'Monthly balance',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .displaySmall
@@ -430,6 +429,7 @@ class HomeScreen extends ConsumerWidget {
                               ),
                               child: OfflineBanner(
                                 message: data.error!,
+                                failure: data.failure,
                                 onRetry: () => ref
                                     .read(expenseDataProvider.notifier)
                                     .refresh(),

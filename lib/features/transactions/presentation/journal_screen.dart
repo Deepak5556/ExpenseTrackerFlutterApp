@@ -389,6 +389,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                 padding: const EdgeInsets.only(bottom: AppSpacing.x2),
                 child: OfflineBanner(
                   message: data.error!,
+                  failure: data.failure,
                   onRetry: () =>
                       ref.read(expenseDataProvider.notifier).refresh(),
                 ),

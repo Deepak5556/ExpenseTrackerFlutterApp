@@ -4,11 +4,11 @@ import 'package:material_ui/material_ui.dart';
 /// Keep color values here so future themes can share the same semantic tokens.
 abstract final class AppColors {
   static const Color brandStart = Color(0xFFB3260F);
-  static const Color brandMiddle = Color(0xFFD5401A);
-  static const Color brandEnd = Color(0xFFE85A1C);
+  static const Color brandMiddle = Color(0xFFC23212);
+  static const Color brandEnd = Color(0xFFC93B12);
   static const Color pressed = Color(0xFF8F1A07);
-  static const Color accentOrange = Color(0xFFF26A1B);
-  static const Color amber = Color(0xFFE08A0B);
+  static const Color accentOrange = Color(0xFFCC4608);
+  static const Color amber = Color(0xFF9A4406);
   static const Color activeMonth = Color(0xFFB3260F);
 
   static const Color pageBackground = Color(0xFFF5F1EF);
@@ -19,17 +19,17 @@ abstract final class AppColors {
 
   static const Color textPrimary = Color(0xFF1C1917);
   static const Color textSecondary = Color(0xFF57534E);
-  static const Color labels = Color(0xFF8A817C);
+  static const Color labels = Color(0xFF665E59);
   static const Color onGradient = Color(0xFFFFFFFF);
-  static const Color onGradientSecondary = Color(0xC7FFFFFF);
+  static const Color onGradientSecondary = Color(0xFFFCF2EE);
 
-  static const Color income = Color(0xFF12A150);
+  static const Color income = Color(0xFF0B7A3B);
   static const Color incomeSurface = Color(0xFFE7F6EE);
   static const Color timeChipText = Color(0xFF2D5BD0);
   static const Color timeChipSurface = Color(0xFFE8F0FE);
-  static const Color orangePillText = Color(0xFFC2410C);
+  static const Color orangePillText = Color(0xFFB53B08);
   static const Color orangePillSurface = Color(0xFFFFEADD);
-  static const Color amberPillText = Color(0xFFB45309);
+  static const Color amberPillText = Color(0xFF9A4406);
   static const Color amberPillSurface = Color(0xFFFFF1D6);
 
   static const List<Color> chartPalette = <Color>[

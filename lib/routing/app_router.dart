@@ -3,8 +3,6 @@ import 'package:go_router/go_router.dart';
 
 import '../core/storage/cache_manager.dart';
 import '../core/theme/app_design_tokens.dart';
-import '../dev/design_preview_screen.dart';
-import '../dev/sheet_debug_screen.dart';
 import '../features/authentication/auth_state.dart';
 import '../features/authentication/presentation/auth_screens.dart';
 import '../features/analytics/presentation/analytics_screen.dart';
@@ -13,6 +11,7 @@ import '../features/expenses/presentation/add_transaction_screen.dart';
 import '../features/settings/presentation/budgets_screen.dart';
 import '../features/settings/presentation/categories_screen.dart';
 import '../features/settings/presentation/google_sheets_connection_screen.dart';
+import '../features/settings/presentation/navigation_settings_screen.dart';
 import '../features/settings/presentation/notifications_screen.dart';
 import '../features/settings/presentation/profile_screen.dart';
 import '../features/settings/presentation/privacy_screen.dart';
@@ -248,6 +247,11 @@ GoRouter createAppRouter({
             _fadePage(state, const NotificationsScreen()),
       ),
       GoRoute(
+        path: '/navigation-settings',
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            _fadePage(state, const NavigationSettingsScreen()),
+      ),
+      GoRoute(
         path: '/budgets',
         pageBuilder: (BuildContext context, GoRouterState state) =>
             _fadePage(state, const BudgetsScreen()),
@@ -261,16 +265,6 @@ GoRouter createAppRouter({
         path: '/privacy',
         pageBuilder: (BuildContext context, GoRouterState state) =>
             _fadePage(state, const PrivacyScreen()),
-      ),
-      GoRoute(
-        path: '/dev/preview',
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const DesignPreviewScreen()),
-      ),
-      GoRoute(
-        path: '/dev/sheets',
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const SheetDebugScreen()),
       ),
     ],
   );
@@ -287,5 +281,7 @@ CustomTransitionPage<void> _fadePage(GoRouterState state, Widget child) =>
         Animation<double> animation,
         Animation<double> secondaryAnimation,
         Widget child,
-      ) => FadeTransition(opacity: animation, child: child),
+      ) => MediaQuery.disableAnimationsOf(context)
+          ? child
+          : FadeTransition(opacity: animation, child: child),
     );

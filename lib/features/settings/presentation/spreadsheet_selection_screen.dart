@@ -4,6 +4,7 @@ import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_failure.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/widgets/design_system_widgets.dart';
@@ -26,6 +27,7 @@ class _SpreadsheetSelectionScreenState
     extends ConsumerState<SpreadsheetSelectionScreen> {
   final int _year = DateTime.now().year;
   String? _yearFolderId;
+  String? _pendingSetupId;
   List<drive.File> _spreadsheets = const <drive.File>[];
   bool _loading = true;
   String? _connectingId;
@@ -45,18 +47,23 @@ class _SpreadsheetSelectionScreenState
     });
 
     try {
-      final drive.File yearFolder = await ref
-          .read(spreadsheetConnectionProvider.notifier)
-          .getOrCreateYearFolder(year: _year);
+      final controller = ref.read(spreadsheetConnectionProvider.notifier);
+      final drive.File yearFolder =
+          await controller.getOrCreateYearFolder(year: _year);
       _yearFolderId = yearFolder.id;
 
-      final List<drive.File> files = await ref
-          .read(spreadsheetConnectionProvider.notifier)
-          .listCurrentYearSpreadsheets(year: _year);
+      final List<drive.File> files = await controller
+          .listCurrentYearSpreadsheets(
+            year: _year,
+            folderId: _yearFolderId,
+          );
+      final String? pendingId =
+          await controller.loadPendingSetupSpreadsheetId();
 
       if (mounted) {
         setState(() {
           _spreadsheets = files;
+          _pendingSetupId = pendingId;
           _loading = false;
         });
       }
@@ -64,7 +71,7 @@ class _SpreadsheetSelectionScreenState
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = 'Could not load spreadsheets: $e';
+          _error = mapGoogleFailure(e, stage: 'folder_lookup').message;
         });
       }
     }
@@ -89,24 +96,15 @@ class _SpreadsheetSelectionScreenState
           ref.read(spreadsheetConnectionProvider);
 
       if (state.status == SpreadsheetConnectionStatus.ready) {
-        if (state.id != null) {
-          await ref
-              .read(expenseDataProvider.notifier)
-              .onSpreadsheetSelected(
-                state.id!,
-                spreadsheetName: state.name,
-              );
-        }
-        if (!mounted) return;
-        if (state.setupCompleted) {
-          context.go('/home');
-        } else {
-          await _showSalary();
-        }
+        await _completeSalaryAndFinish(state);
       } else {
+        final String? pendingId = await ref
+            .read(spreadsheetConnectionProvider.notifier)
+            .loadPendingSetupSpreadsheetId();
         if (mounted) {
           setState(() {
             _connectingId = null;
+            _pendingSetupId = pendingId;
             _error = state.failure?.message ??
                 'The selected spreadsheet could not be verified.';
           });
@@ -116,7 +114,7 @@ class _SpreadsheetSelectionScreenState
       if (mounted) {
         setState(() {
           _connectingId = null;
-          _error = 'Failed to connect spreadsheet: $e';
+          _error = mapGoogleFailure(e, stage: 'spreadsheet_verify').message;
         });
       }
     }
@@ -233,50 +231,75 @@ class _SpreadsheetSelectionScreenState
           ref.read(spreadsheetConnectionProvider);
 
       if (state.status == SpreadsheetConnectionStatus.ready) {
-        if (state.id != null) {
-          await ref
-              .read(expenseDataProvider.notifier)
-              .onSpreadsheetSelected(
-                state.id!,
-                spreadsheetName: state.name,
-              );
-        }
-        if (!mounted) return;
-        if (state.setupCompleted) {
-          context.go('/home');
-        } else {
-          await _showSalary();
-        }
+        await _completeSalaryAndFinish(state);
       } else {
+        final String? pendingId = await ref
+            .read(spreadsheetConnectionProvider.notifier)
+            .loadPendingSetupSpreadsheetId();
         if (mounted) {
           setState(() {
             _isCreating = false;
+            _pendingSetupId = pendingId;
             _error = state.failure?.message ?? 'Failed to create spreadsheet.';
           });
         }
       }
     } catch (e) {
+      final String? pendingId = await ref
+          .read(spreadsheetConnectionProvider.notifier)
+          .loadPendingSetupSpreadsheetId();
       if (mounted) {
         setState(() {
           _isCreating = false;
-          _error = 'Error creating spreadsheet: $e';
+          _pendingSetupId = pendingId;
+          _error = mapGoogleFailure(e, stage: 'spreadsheet_create').message;
         });
       }
     }
   }
 
-  Future<void> _showSalary() async {
-    final int? value = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      builder: (BuildContext sheetContext) => const _SalarySetupSheet(),
-    );
-    if (value == null || !mounted) {
-      if (mounted) context.go('/home');
-      return;
+  Future<void> _completeSalaryAndFinish(
+    SpreadsheetConnectionSnapshot state,
+  ) async {
+    if (!mounted) return;
+    setState(() {
+      _connectingId = null;
+      _isCreating = false;
+    });
+    if (!state.setupCompleted) {
+      final int? value = await showModalBottomSheet<int>(
+        context: context,
+        isScrollControlled: true,
+        builder: (BuildContext sheetContext) => const _SalarySetupSheet(),
+      );
+      if (!mounted) return;
+      try {
+        await ref
+            .read(spreadsheetConnectionProvider.notifier)
+            .completeSetup(value ?? 0);
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _connectingId = null;
+            _isCreating = false;
+            _error = mapGoogleFailure(e, stage: 'settings_update').message;
+          });
+        }
+        return;
+      }
     }
-    await ref.read(spreadsheetConnectionProvider.notifier).completeSetup(value);
-    if (mounted) context.go('/home');
+
+    if (state.id != null) {
+      await ref
+          .read(expenseDataProvider.notifier)
+          .onSpreadsheetSelected(
+            state.id!,
+            spreadsheetName: state.name,
+          );
+    }
+    if (mounted) {
+      context.go('/home');
+    }
   }
 
   String _formatDate(DateTime? dateTime) {
@@ -385,6 +408,58 @@ class _SpreadsheetSelectionScreenState
                     ),
                   ),
                   const SizedBox(height: AppSpacing.x3),
+                ],
+
+                if (!_loading &&
+                    !_isCreating &&
+                    _pendingSetupId != null) ...<Widget>[
+                  for (final drive.File pending in _spreadsheets.where(
+                    (drive.File f) => f.id == _pendingSetupId,
+                  ))
+                    Card(
+                      color: AppColors.amber.withAlpha(24),
+                      margin: const EdgeInsets.only(bottom: AppSpacing.x3),
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.x3),
+                        child: Row(
+                          children: <Widget>[
+                            const Icon(
+                              Icons.restore_rounded,
+                              color: AppColors.amber,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    'Resume interrupted setup: ${pending.name ?? 'ExpenseTracker'}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  const Text(
+                                    'This spreadsheet was created earlier. Tap Resume to finish setup without creating a duplicate.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _connectingId == null
+                                  ? () => _selectSpreadsheet(pending)
+                                  : null,
+                              child: const Text('Resume'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
 
                 if (_loading) ...<Widget>[
