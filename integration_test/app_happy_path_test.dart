@@ -250,13 +250,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Analytics'), findsOneWidget);
 
-    // 5. Navigate to Settings and verify main items & Navigation Settings sub-page.
+    // 5. Navigate to Settings and verify main items & Account Settings sub-page.
     await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-4')));
     await tester.pumpAndSettle();
+    expect(find.text('Account Settings'), findsOneWidget);
     expect(find.text('Monthly salary'), findsOneWidget);
     expect(find.text('Monthly budget goal'), findsOneWidget);
     expect(find.text('Notification Preferences'), findsOneWidget);
-    expect(find.text('Navigation Settings'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('settings-navigation-tile')));
     await tester.pumpAndSettle();

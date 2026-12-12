@@ -27,10 +27,10 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  void _openNavigationSettings(BuildContext context) {
+  void _openAccountSettings(BuildContext context) {
     final GoRouter? router = GoRouter.maybeOf(context);
     if (router != null) {
-      router.push('/navigation-settings');
+      router.push('/account-settings');
       return;
     }
     Navigator.of(context).push(
@@ -52,6 +52,17 @@ class SettingsScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            SurfaceCard(
+              margin: const EdgeInsets.only(bottom: AppSpacing.x3),
+              child: SettingsNavigationTile(
+                key: const Key('settings-navigation-tile'),
+                icon: Icons.manage_accounts_outlined,
+                title: 'Account Settings',
+                subtitle:
+                    'Profile, categories, Google Sheets, privacy & account',
+                onTap: () => _openAccountSettings(context),
+              ),
+            ),
             SurfaceCard(
               margin: const EdgeInsets.only(bottom: AppSpacing.x3),
               child: SettingsNavigationTile(
@@ -86,23 +97,12 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
             const Padding(
-              padding: EdgeInsets.only(bottom: AppSpacing.x3),
+              padding: EdgeInsets.only(bottom: AppSpacing.x4),
               child: NotificationSettingsSection(
                 key: Key('settings-notifications-card'),
                 collapsible: true,
                 initiallyExpanded: false,
                 title: 'Notification Preferences',
-              ),
-            ),
-            SurfaceCard(
-              margin: const EdgeInsets.only(bottom: AppSpacing.x4),
-              child: SettingsNavigationTile(
-                key: const Key('settings-navigation-tile'),
-                icon: Icons.explore_outlined,
-                title: 'Navigation Settings',
-                subtitle:
-                    'Profile, categories, Google Sheets, privacy & account',
-                onTap: () => _openNavigationSettings(context),
               ),
             ),
           ],

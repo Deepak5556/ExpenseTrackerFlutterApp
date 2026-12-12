@@ -247,6 +247,11 @@ GoRouter createAppRouter({
             _fadePage(state, const NotificationsScreen()),
       ),
       GoRoute(
+        path: '/account-settings',
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            _fadePage(state, const NavigationSettingsScreen()),
+      ),
+      GoRoute(
         path: '/navigation-settings',
         pageBuilder: (BuildContext context, GoRouterState state) =>
             _fadePage(state, const NavigationSettingsScreen()),

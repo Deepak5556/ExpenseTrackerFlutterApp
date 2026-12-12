@@ -101,20 +101,20 @@ void main() {
       expect(find.text('Categories'), findsOneWidget);
     });
 
-    testWidgets('SettingsScreen renders main Settings groups and NavigationSettingsScreen renders moved groups', (tester) async {
+    testWidgets('SettingsScreen renders main Settings groups and Account Settings page renders moved groups', (tester) async {
       await tester.pumpWidget(createTestApp(const SettingsScreen()));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Account Settings'), findsOneWidget);
       expect(find.text('Monthly salary'), findsOneWidget);
       expect(find.text('Monthly budget goal'), findsOneWidget);
       expect(find.text('Notification Preferences'), findsOneWidget);
-      expect(find.text('Navigation Settings'), findsOneWidget);
 
       await tester.pumpWidget(createTestApp(const NavigationSettingsScreen()));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Navigation Settings'), findsOneWidget);
+      expect(find.text('Account Settings'), findsOneWidget);
       expect(find.text('Profile'), findsOneWidget);
       expect(find.text('Google Sheets'), findsOneWidget);
     });

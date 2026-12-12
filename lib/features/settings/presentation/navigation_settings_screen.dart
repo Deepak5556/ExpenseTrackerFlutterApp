@@ -37,7 +37,7 @@ class NavigationSettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.pageBackground,
-      appBar: AppBar(title: const Text('Navigation Settings')),
+      appBar: AppBar(title: const Text('Account Settings')),
       body: ResponsivePage(
         scrollable: true,
         child: Column(

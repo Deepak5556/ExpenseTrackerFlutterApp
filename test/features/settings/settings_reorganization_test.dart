@@ -160,6 +160,9 @@ void main() {
         expect(dataController.state.setupMonth, '2026-11');
 
         // Exact top-to-bottom layout order of the 4 required sections:
+        final double navY = tester
+            .getTopLeft(find.byKey(const Key('settings-navigation-tile')))
+            .dy;
         final double salaryY = tester
             .getTopLeft(find.byKey(const Key('settings-monthly-salary-tile')))
             .dy;
@@ -169,13 +172,10 @@ void main() {
         final double notifY = tester
             .getTopLeft(find.byKey(const Key('settings-notifications-card')))
             .dy;
-        final double navY = tester
-            .getTopLeft(find.byKey(const Key('settings-navigation-tile')))
-            .dy;
 
+        expect(navY, lessThan(salaryY));
         expect(salaryY, lessThan(budgetY));
         expect(budgetY, lessThan(notifY));
-        expect(notifY, lessThan(navY));
       },
     );
 
@@ -232,7 +232,7 @@ void main() {
     );
 
     testWidgets(
-      'Navigation Settings card opens dedicated page with AppBar back button and returns cleanly; Monthly Budget Goal updates',
+      'Account Settings card opens dedicated page with AppBar back button and returns cleanly; Monthly Budget Goal updates',
       (WidgetTester tester) async {
         final SharedPreferences prefs = await SharedPreferences.getInstance();
         final dataController = _TrackedExpenseDataController(baseData);
@@ -277,11 +277,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(SettingsScreen), findsOneWidget);
 
-        // Open Navigation Settings page and come back.
+        // Open Account Settings page and come back.
         await tester.tap(find.byKey(const Key('settings-navigation-tile')));
         await tester.pumpAndSettle();
         expect(find.byType(NavigationSettingsScreen), findsOneWidget);
-        expect(find.text('Navigation Settings'), findsOneWidget);
+        expect(find.text('Account Settings'), findsOneWidget);
         expect(find.text('Profile'), findsOneWidget);
         expect(find.text('Google Sheets'), findsOneWidget);
 

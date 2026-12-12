@@ -682,6 +682,11 @@ class AppBottomNav extends StatelessWidget {
       selectedIcon: Icons.receipt_long_rounded,
     ),
     AppNavItem(
+      label: 'Add',
+      icon: Icons.add_circle_outline_rounded,
+      selectedIcon: Icons.add_circle_rounded,
+    ),
+    AppNavItem(
       label: 'Analytics',
       icon: Icons.insights_outlined,
       selectedIcon: Icons.insights_rounded,
@@ -697,9 +702,9 @@ class AppBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
     final compact = context.windowSizeClass.isCompact;
-    final double textScale = mediaQuery.textScaler.scale(1.0).clamp(0.9, 1.25);
+    final double textScale = mediaQuery.textScaler.scale(1.0).clamp(0.9, 1.3);
     final double bottomInset = mediaQuery.padding.bottom;
-    final double baseHeight = (compact ? 66.0 : 72.0) * textScale;
+    final double baseHeight = (compact ? 62.0 : 66.0) * textScale;
 
     return Container(
       decoration: const BoxDecoration(
@@ -708,7 +713,7 @@ class AppBottomNav extends StatelessWidget {
       ),
       padding: EdgeInsets.fromLTRB(
         AppSpacing.x2,
-        0,
+        AppSpacing.x1,
         AppSpacing.x2,
         includeBottomSafeArea && bottomInset > 0 ? bottomInset : AppSpacing.x1,
       ),
@@ -716,67 +721,16 @@ class AppBottomNav extends StatelessWidget {
         height: baseHeight,
         child: Row(
           children: <Widget>[
-            _navButton(context, itemIndex: 0, branchIndex: 0),
-            _navButton(context, itemIndex: 1, branchIndex: 1),
-            Expanded(
-              child: Semantics(
-                button: true,
-                label: 'Add expense',
-                child: InkWell(
-                  onTap: onAdd,
-                  key: const ValueKey<String>('bottom-nav-add'),
-                  borderRadius: BorderRadius.circular(AppRadius.tile),
-                  child: Center(
-                    child: Transform.translate(
-                      offset: const Offset(0, -3),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Container(
-                            width: compact ? 42 : 46,
-                            height: compact ? 42 : 46,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: AppColors.brandGradient,
-                              boxShadow: <BoxShadow>[
-                                BoxShadow(
-                                  color: AppColors.brandStart.withValues(
-                                    alpha: 0.24,
-                                  ),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: Icon(
-                              Icons.add_rounded,
-                              color: Colors.white,
-                              size: compact ? 24 : 26,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              'Add',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: AppColors.brandStart,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0,
-                                  ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+            for (int i = 0; i < _items.length; i++)
+              _navButton(
+                context,
+                item: _items[i],
+                selected: selectedIndex == i,
+                buttonKey: i == 2
+                    ? const ValueKey<String>('bottom-nav-add')
+                    : ValueKey<String>('bottom-nav-$i'),
+                onTap: i == 2 ? onAdd : () => onDestinationSelected(i),
               ),
-            ),
-            _navButton(context, itemIndex: 2, branchIndex: 3),
-            _navButton(context, itemIndex: 3, branchIndex: 4),
           ],
         ),
       ),
@@ -785,46 +739,67 @@ class AppBottomNav extends StatelessWidget {
 
   Widget _navButton(
     BuildContext context, {
-    required int itemIndex,
-    required int branchIndex,
+    required AppNavItem item,
+    required bool selected,
+    required Key buttonKey,
+    required VoidCallback onTap,
   }) {
-    final AppNavItem item = _items[itemIndex];
-    final bool selected = selectedIndex == branchIndex;
     final Color color = selected ? AppColors.brandStart : AppColors.labels;
+    final Duration animDuration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : AppMotion.stateChange;
+
     return Expanded(
       child: Semantics(
         button: true,
         selected: selected,
         label: item.label,
         child: InkWell(
-          key: ValueKey<String>('bottom-nav-$branchIndex'),
-          onTap: () => onDestinationSelected(branchIndex),
+          key: buttonKey,
+          onTap: onTap,
           borderRadius: BorderRadius.circular(AppRadius.tile),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.x1),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(
-                  selected ? item.selectedIcon : item.icon,
-                  color: color,
-                  size: context.responsiveValue(compact: 22, medium: 24),
-                ),
-                const SizedBox(height: 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    item.label,
-                    maxLines: 1,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  AnimatedContainer(
+                    duration: animDuration,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? AppColors.orangePillSurface
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Icon(
+                      selected ? item.selectedIcon : item.icon,
                       color: color,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      letterSpacing: 0,
+                      size: context.responsiveValue(compact: 22, medium: 24),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      item.label,
+                      maxLines: 1,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: color,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
