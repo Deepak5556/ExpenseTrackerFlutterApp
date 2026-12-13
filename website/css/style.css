@@ -1404,8 +1404,24 @@ code {
     overflow: hidden;
   }
 
+  .nav-bar {
+    padding-left: 16px;
+    padding-right: 12px;
+    gap: 8px;
+  }
+
+  .nav-bar > nav {
+    position: absolute;
+    width: 0;
+    height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
   .nav-toggle {
     display: inline-flex;
+    margin-left: auto;
   }
 
   .nav-links {
