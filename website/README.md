@@ -23,13 +23,13 @@ Workflow file: `.github/workflows/deploy-website.yml`
 
 ## 1. Replace Configuration Placeholders
 
-Open `website/js/config.js` and update your domain and live policy URL in one place:
+Open `website/js/config.js` to adjust website settings in one place:
 
-- `SUPPORT_EMAIL`: Configured as `dkcreativesupport@gmail.com` (also update HTML `mailto:` fallbacks if changed later).
-- `WEBSITE_DOMAIN`: Your deployed domain or GitHub Pages host (for example `deepak5556.github.io/ExpenseTrackerFlutterApp` or `yourdomain.com`).
-- `PRIVACY_POLICY_URL`: Your live HTTPS Privacy Policy URL (for example `https://deepak5556.github.io/ExpenseTrackerFlutterApp/privacy.html` or `https://yourdomain.com/privacy.html`).
+- `SUPPORT_EMAIL`: `dkcreativesupport@gmail.com`
+- `WEBSITE_DOMAIN`: `kanakupillai.online`
+- `PRIVACY_POLICY_URL`: `https://kanakupillai.online/privacy.html`
 
-> Tip: For crawlers and no-JS browsers, also replace `WEBSITE_DOMAIN` and `PRIVACY_POLICY_URL` directly inside `website/index.html` and `website/privacy.html`.
+> Tip: `index.html`, `privacy.html`, `robots.txt`, and `sitemap.xml` also contain the canonical `https://kanakupillai.online/` URLs and SEO metadata for crawlers and no-JS browsers.
 
 ---
 

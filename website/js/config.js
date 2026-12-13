@@ -7,9 +7,11 @@
 
   var SITE_CONFIG = {
     SUPPORT_EMAIL: 'dkcreativesupport@gmail.com',
-    WEBSITE_DOMAIN: 'WEBSITE_DOMAIN',
-    PRIVACY_POLICY_URL: 'PRIVACY_POLICY_URL',
-    EFFECTIVE_DATE: 'December 12, 2026'
+    WEBSITE_DOMAIN: 'kanakupillai.online',
+    PRIVACY_POLICY_URL: 'https://kanakupillai.online/privacy.html',
+    EFFECTIVE_DATE: 'December 12, 2026',
+    DEVELOPER_NAME: 'Deepak',
+    DEVELOPER_URL: 'https://deepakportfolioo.web.app/'
   };
 
   window.EXPENSE_TRACKER_SITE_CONFIG = SITE_CONFIG;

@@ -1,4 +1,4 @@
-# Expense Journal & Budget
+# Kanakupillai
 
 A serverless Android personal finance application built with **Flutter**, **Riverpod**, and **GoRouter** that uses the user's own **Google Drive** and **Google Sheets** as the authoritative system of record—paired with structured local `SharedPreferences` caching, 10-day session persistence, multi-chart analytics (`fl_chart`), and 30-day rotating daily meal reminders.
 
