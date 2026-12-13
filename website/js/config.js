@@ -58,6 +58,7 @@
     function setOpen(open) {
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       navMenu.classList.toggle('is-open', open);
+      document.body.classList.toggle('nav-open', open);
       if (backdrop) {
         backdrop.classList.toggle('is-open', open);
       }
@@ -80,6 +81,16 @@
         toggle.focus();
       }
     });
+
+    window.addEventListener(
+      'resize',
+      function () {
+        if (window.innerWidth > 820 && navMenu.classList.contains('is-open')) {
+          setOpen(false);
+        }
+      },
+      { passive: true }
+    );
 
     var links = navMenu.querySelectorAll('a');
     for (var i = 0; i < links.length; i++) {
