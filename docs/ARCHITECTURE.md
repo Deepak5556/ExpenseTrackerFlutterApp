@@ -41,5 +41,5 @@ flowchart TB
   2. `/journal` — `JournalScreen` (Search, filters, sort, grouped daily ledger via `SliverList.builder`)
   3. `/add` — `AddTransactionScreen` (Create expense or income)
   4. `/analytics` — `AnalyticsScreen` (Yearly/Monthly `fl_chart` reports)
-  5. `/settings` — `SettingsScreen` (WhatsApp-style header + Account Settings, Salary, Budget Goal, collapsible Notification Preferences)
+  5. `/settings` — `SettingsScreen` (Account Settings, Monthly Salary, Monthly Budget Goal, collapsible Notification Preferences)
 - **Secondary Push Routes**: `/account-settings` (and `/navigation-settings` alias), `/profile`, `/salary`, `/categories`, `/budgets`, `/notifications`, `/privacy`, `/connect-spreadsheet`, `/transaction/:id`, `/transaction/:id/edit`.

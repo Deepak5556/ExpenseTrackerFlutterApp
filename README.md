@@ -75,7 +75,7 @@ All features below are verified in the Dart/Flutter codebase:
 - **Categories & Budgets**: Full category lifecycle (`CategoriesScreen`, `/categories`) supporting custom expense/income creation, edits, safe category reassignment (`reassignAndResolveCategory`), archiving, and deletion blocking when transactions reference a category; monthly per-category budgets (`BudgetsScreen`, `/budgets`).
 - **Salary, Currency & Profile (`SalaryScreen`, `/salary`, `ProfileScreen`, `/profile`)**: Monthly salary configuration, `setupMonth`, display name, and display currency selection (`INR`, `USD`, `EUR`, `GBP`, `AED`, `SGD`, `AUD`, `CAD`, `JPY`).
 - **Google Drive & Sheets Sync**: Per-file `drive.file` folder discovery (`ExpenseTracker/<Year>`), unique workbook naming (`Expense_Tracker_Data`, `_001`, …), interrupted first-time setup recovery (`pending_setup_spreadsheet_id`), paste-URL/ID external sheet connection with `.xlsx` detection and user-consented schema repair (`GoogleSheetsConnectionScreen`), rollback on failed switch (`safeSwitchSpreadsheet`), and typed-`DELETE` removal restricted strictly to app-created spreadsheets.
-- **WhatsApp-Style Settings UI (`SettingsScreen`, `/settings`)**: Top user profile header row + clean flat list for **Account Settings** (`/account-settings`), **Monthly salary**, **Monthly budget goal**, collapsible **Notification Preferences**, and bottom Kanakupillai watermark.
+- **Reorganized Settings UI (`SettingsScreen`, `/settings`)**: Card-based layout featuring **Account Settings** (`/account-settings`), **Monthly salary**, **Monthly budget goal**, and collapsible **Notification Preferences**.
 - **Notifications**: Opt-in first-time permission dialog and local Android scheduling (`flutter_local_notifications` + `timezone` + `flutter_timezone`) across 30 days of non-repeating breakfast, lunch, and dinner reminders (`ReminderScheduler`, `ReminderMessageRepository`).
 - **AdMob**: Google UMP consent initialization (`AdsService`) + single anchored adaptive banner (`AdSlot`) strictly below `AppBottomNav` / content column in `AppShell`.
 
@@ -396,7 +396,7 @@ No `LICENSE` or `LICENSE.md` file exists in this repository. License terms have 
 ## 23. Changelog
 
 ### Unreleased / Current Branch (`main` — `v1.0.0+1`)
-- Redesigned `SettingsScreen` into a clean WhatsApp-style profile header + flat settings rows layout while preserving sub-screens and collapsible notification controls.
+- Reorganized `SettingsScreen` to show Account Settings first followed by Monthly Salary, Monthly Budget Goal, and collapsible Notification Preferences in surface cards.
 - Fixed currency propagation on `BudgetsScreen`, `HomeScreen` category summary, and `TransactionDetailScreen` delete prompts; synced `ProfileScreen` display name/avatar/disconnect with `AuthController`.
 - Fixed duplicate Recent/Journal transaction prevention via shared `TransactionDeduplicator`, `parseTransactions` deduplication + legacy row safety, `ExpenseRepository.addTransaction` idempotency, selective Riverpod watches in `TransactionsController`/`CategoriesController`, and concurrent `refresh()` reconciliation.
 - Built public responsive Ember website (`website/index.html`, `website/privacy.html`), SEO metadata/sitemap/robots for `https://kanakupillai.online/`, `website/app-ads.txt`, and GitHub Actions Pages deployment (`.github/workflows/deploy-website.yml`).

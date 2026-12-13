@@ -193,14 +193,12 @@ class NotificationSettingsSection extends ConsumerStatefulWidget {
   const NotificationSettingsSection({
     this.collapsible = false,
     this.initiallyExpanded = true,
-    this.flat = false,
     this.title = 'Notification Settings',
     super.key,
   });
 
   final bool collapsible;
   final bool initiallyExpanded;
-  final bool flat;
   final String title;
 
   @override
@@ -349,52 +347,36 @@ class _NotificationSettingsSectionState
       );
     }
 
-    final Widget collapsibleContent = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Semantics(
-          button: true,
-          expanded: _expanded,
-          label: widget.title,
-          child: InkWell(
-            key: const Key('settings-notifications-toggle'),
-            onTap: _toggleExpanded,
-            borderRadius: widget.flat
-                ? BorderRadius.zero
-                : BorderRadius.circular(12),
-            child: Padding(
-              padding: widget.flat
-                  ? const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.x4,
-                      vertical: 14,
-                    )
-                  : EdgeInsets.zero,
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Semantics(
+            button: true,
+            expanded: _expanded,
+            label: widget.title,
+            child: InkWell(
+              key: const Key('settings-notifications-toggle'),
+              onTap: _toggleExpanded,
+              borderRadius: BorderRadius.circular(12),
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: widget.flat ? 44 : 48),
+                constraints: const BoxConstraints(minHeight: 48),
                 child: Row(
                   children: <Widget>[
-                    Icon(
+                    const Icon(
                       Icons.notifications_outlined,
-                      size: 24,
-                      color: widget.flat
-                          ? AppColors.textSecondary
-                          : AppColors.brandStart,
+                      color: AppColors.brandStart,
                     ),
-                    SizedBox(
-                      width: widget.flat ? AppSpacing.x4 : AppSpacing.x3,
-                    ),
+                    const SizedBox(width: AppSpacing.x3),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
                             widget.title,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 16,
-                              fontWeight: widget.flat
-                                  ? FontWeight.w500
-                                  : FontWeight.w600,
-                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -413,7 +395,7 @@ class _NotificationSettingsSectionState
                       duration: animDuration,
                       child: const Icon(
                         Icons.keyboard_arrow_down_rounded,
-                        color: AppColors.labels,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
@@ -421,33 +403,17 @@ class _NotificationSettingsSectionState
               ),
             ),
           ),
-        ),
-        AnimatedSize(
-          duration: animDuration,
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: _expanded
-              ? (widget.flat
-                    ? Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.x4,
-                          0,
-                          AppSpacing.x4,
-                          AppSpacing.x4,
-                        ),
-                        child: controlsBody,
-                      )
-                    : controlsBody)
-              : const SizedBox(width: double.infinity),
-        ),
-      ],
+          AnimatedSize(
+            duration: animDuration,
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _expanded
+                ? controlsBody
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
     );
-
-    if (widget.flat) {
-      return Material(color: Colors.transparent, child: collapsibleContent);
-    }
-
-    return SurfaceCard(child: collapsibleContent);
   }
 }
 
