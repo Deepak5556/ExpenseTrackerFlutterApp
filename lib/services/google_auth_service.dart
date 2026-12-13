@@ -20,7 +20,7 @@ const String _defaultGoogleServerClientId =
     '1009502761295-dfhpo72p2i4fupeocufk9l0ke57nc0pv.apps.googleusercontent.com';
 
 /// Lightweight non-sensitive account identity used only when the device starts
-/// offline inside the valid 7-day inactivity window before the platform SDK can
+/// offline inside the valid 10-day inactivity window before the platform SDK can
 /// contact Google Play Services to mint a fresh ID token.
 ///
 /// SECURITY: Contains zero credentials, passwords, or OAuth tokens.

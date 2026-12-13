@@ -152,7 +152,16 @@ class _AdSlotState extends ConsumerState<AdSlot> {
     );
 
     _adHandle = nextHandle;
-    await nextHandle.load();
+    try {
+      await nextHandle.load();
+    } catch (_) {
+      _isLoading = false;
+      if (identical(_adHandle, nextHandle)) {
+        _adHandle = null;
+      }
+      unawaited(nextHandle.dispose());
+      _handleLoadFailure(widthDp);
+    }
   }
 
   void _handleLoadFailure(int widthDp) {

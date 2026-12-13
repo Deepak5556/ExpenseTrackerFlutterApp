@@ -159,7 +159,10 @@ void main() {
         expect(dataController.state.currency, 'INR');
         expect(dataController.state.setupMonth, '2026-11');
 
-        // Exact top-to-bottom layout order of the 4 required sections:
+        // Exact top-to-bottom layout order: WhatsApp-style profile header followed by the 4 sections:
+        final double profileHeaderY = tester
+            .getTopLeft(find.byKey(const Key('settings-profile-header')))
+            .dy;
         final double navY = tester
             .getTopLeft(find.byKey(const Key('settings-navigation-tile')))
             .dy;
@@ -173,9 +176,11 @@ void main() {
             .getTopLeft(find.byKey(const Key('settings-notifications-card')))
             .dy;
 
+        expect(profileHeaderY, lessThan(navY));
         expect(navY, lessThan(salaryY));
         expect(salaryY, lessThan(budgetY));
         expect(budgetY, lessThan(notifY));
+        expect(find.text('deepak@example.com'), findsOneWidget);
       },
     );
 

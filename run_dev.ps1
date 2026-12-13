@@ -1,8 +1,10 @@
-
 $ErrorActionPreference = "Stop"
 
-# Replace this with your actual Google Web OAuth Client ID
-$GoogleClientId = "1009502761295-dfhpo72p2i4fupeocufk9l0ke57nc0pv.apps.googleusercontent.com"
+$ConfigFile = "config/google_oauth.json"
+if (!(Test-Path $ConfigFile)) {
+  Write-Error "Missing $ConfigFile. Copy config/google_oauth.example.json (or create config/google_oauth.json) with your GOOGLE_SERVER_CLIENT_ID and AdMob defines."
+  exit 1
+}
 
 Write-Host "Getting Flutter dependencies..."
 flutter pub get
@@ -20,4 +22,4 @@ flutter test
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "Launching Android application..."
-flutter run --dart-define=GOOGLE_SERVER_CLIENT_ID=$GoogleClientId
+flutter run --dart-define-from-file=$ConfigFile

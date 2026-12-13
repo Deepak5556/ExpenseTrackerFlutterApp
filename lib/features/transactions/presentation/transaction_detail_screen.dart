@@ -358,11 +358,12 @@ class _TransactionDetailScreenState
   }
 
   Future<void> _delete(BuildContext context, ExpenseTransaction item) async {
+    final String currency = ref.read(expenseDataProvider).currency;
     final bool confirmed = await AppFeedback.showConfirmationDialog(
       context,
       title: 'Delete transaction?',
       message:
-          '“${item.title}” (${formatMoney(item.amountMinor)}) will be deleted from your Google Sheet.',
+          '“${item.title}” (${formatMoney(item.amountMinor, currency: currency)}) will be deleted from your Google Sheet.',
       confirmLabel: 'Delete',
       isDestructive: true,
     );

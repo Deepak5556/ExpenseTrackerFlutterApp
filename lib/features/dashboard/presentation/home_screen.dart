@@ -637,6 +637,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   categories: data.categories,
                                   totals: categoryTotals,
                                   total: expenses,
+                                  currency: data.currency,
                                 ),
                               ),
                             ),
@@ -983,11 +984,13 @@ class _CategorySummary extends StatelessWidget {
     required this.categories,
     required this.totals,
     required this.total,
+    required this.currency,
   });
 
   final List<ExpenseCategory> categories;
   final Map<String, int> totals;
   final int total;
+  final String currency;
 
   @override
   Widget build(BuildContext context) {
@@ -1008,7 +1011,8 @@ class _CategorySummary extends StatelessWidget {
         children: <Widget>[
           SectionHeader(
             title: 'Category spend',
-            subtitle: 'Total ${formatMoney(total)} this month',
+            subtitle:
+                'Total ${formatMoney(total, currency: currency)} this month',
             leading: const Icon(
               Icons.donut_large_rounded,
               color: AppColors.accentOrange,
@@ -1050,7 +1054,10 @@ class _CategorySummary extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          formatMoney(totals[category.id] ?? 0),
+                          formatMoney(
+                            totals[category.id] ?? 0,
+                            currency: currency,
+                          ),
                           style: Theme.of(context).textTheme.labelLarge?.copyWith(
                             fontFeatures: const <FontFeature>[
                               FontFeature.tabularFigures(),

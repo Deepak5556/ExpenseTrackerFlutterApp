@@ -180,7 +180,7 @@ class NavigationSettingsScreen extends ConsumerWidget {
                   SettingsNavigationTile(
                     icon: Icons.privacy_tip_outlined,
                     title: 'Privacy Policy & data storage details',
-                    subtitle: 'View full policy & Phase 12 ads disclosure',
+                    subtitle: 'View full policy & ads disclosure',
                     onTap: () => _pushRoute(context, '/privacy'),
                   ),
                 ],

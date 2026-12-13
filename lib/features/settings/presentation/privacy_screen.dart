@@ -51,7 +51,7 @@ class PrivacyScreen extends StatelessWidget {
                     'Logging out clears the local session on this device. Disconnecting revokes this app’s Google authorization without modifying your workbook. Deleting a workbook is permitted only for app-created files after typing DELETE.',
               ),
               _PrivacyItem(
-                title: 'Advertising & third-party sharing (Phase 12)',
+                title: 'Advertising & third-party sharing',
                 body:
                     'Your financial records, amounts, and categories are never sent to AdMob, shared, or sold. The app displays a single banner advertisement below the bottom navigation bar using Google Mobile Ads SDK and Google’s User Messaging Platform (UMP) to honor your consent choices.',
               ),

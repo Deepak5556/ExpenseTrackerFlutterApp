@@ -7,6 +7,8 @@ import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
+import '../../authentication/auth_controller.dart';
+import '../../authentication/auth_state.dart';
 import '../../../features/data/expense_data_provider.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -15,6 +17,13 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ExpenseDataState data = ref.watch(expenseDataProvider);
+    final AuthState auth = ref.watch(authControllerProvider);
+    final String? photoUrl = auth.account?.photoUrl;
+    final bool hasPhoto = photoUrl != null && photoUrl.isNotEmpty;
+    final String name = data.displayName.isNotEmpty
+        ? data.displayName
+        : (data.accountName ?? auth.account?.displayName ?? 'Google account');
+    final String? email = data.accountEmail ?? auth.account?.email;
     return Scaffold(
       backgroundColor: AppColors.pageBackground,
       appBar: AppBar(title: const Text('Profile')),
@@ -26,22 +35,26 @@ class ProfileScreen extends ConsumerWidget {
                 CircleAvatar(
                   radius: 36,
                   backgroundColor: AppColors.orangePillSurface,
-                  child: Text(
-                    (data.accountName?.isNotEmpty ?? false)
-                        ? data.accountName![0].toUpperCase()
-                        : 'G',
-                    style: Theme.of(context).textTheme.headlineMedium
-                        ?.copyWith(color: AppColors.brandStart),
-                  ),
+                  backgroundImage: hasPhoto ? NetworkImage(photoUrl) : null,
+                  onBackgroundImageError: hasPhoto ? (_, _) {} : null,
+                  child: hasPhoto
+                      ? null
+                      : Text(
+                          name.trim().isNotEmpty
+                              ? name.trim().characters.first.toUpperCase()
+                              : 'G',
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(color: AppColors.brandStart),
+                        ),
                 ),
                 const SizedBox(height: AppSpacing.x3),
                 Text(
-                  data.accountName ?? 'Google account',
+                  name,
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: AppSpacing.x1),
                 Text(
-                  data.accountEmail ?? 'Not signed in',
+                  (email != null && email.isNotEmpty) ? email : 'Not signed in',
                   style: Theme.of(context).textTheme.bodyMedium
                       ?.copyWith(color: AppColors.textSecondary),
                 ),
@@ -124,12 +137,12 @@ class ProfileScreen extends ConsumerWidget {
       confirmLabel: 'Disconnect',
       isDestructive: true,
     );
-    if (!confirmed) return;
+    if (!confirmed || !context.mounted) return;
     try {
-      await ref.read(expenseDataProvider.notifier).disconnect();
+      await ref.read(authControllerProvider.notifier).disconnect();
       if (context.mounted) {
-        AppFeedback.showInfo(context, 'Device disconnected');
-        context.go('/home');
+        AppFeedback.showInfo(context, 'Google account disconnected');
+        context.go('/login');
       }
     } catch (error) {
       if (context.mounted) {

@@ -154,9 +154,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     ),
                     inputFormatters: FormValidators.amountInputFormatters(),
                     textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Budget limit',
-                      prefixText: '₹ ',
+                      prefixText: '${currencySymbol(data.currency)} ',
                     ),
                   ),
                   const SizedBox(height: AppSpacing.x3),
@@ -201,6 +201,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                           data.budgets['$monthKey|${category.id}'] ??
                           category.monthlyBudgetMinor,
                       spent: spent[category.id] ?? 0,
+                      currency: data.currency,
                     ),
                   if (categories.isEmpty)
                     const Text(
@@ -248,10 +249,12 @@ class _BudgetProgressRow extends StatelessWidget {
     required this.category,
     required this.amount,
     required this.spent,
+    required this.currency,
   });
   final ExpenseCategory category;
   final int amount;
   final int spent;
+  final String currency;
 
   @override
   Widget build(BuildContext context) {
@@ -272,7 +275,7 @@ class _BudgetProgressRow extends StatelessWidget {
               Text(
                 amount == 0
                     ? 'No limit'
-                    : '${formatMoney(spent)} / ${formatMoney(amount)}',
+                    : '${formatMoney(spent, currency: currency)} / ${formatMoney(amount, currency: currency)}',
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: over ? AppColors.brandStart : AppColors.textSecondary,
                 ),
@@ -291,7 +294,7 @@ class _BudgetProgressRow extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.x1),
               child: Text(
-                '${formatMoney(spent - amount)} over budget',
+                '${formatMoney(spent - amount, currency: currency)} over budget',
                 style: Theme.of(context).textTheme.labelSmall
                     ?.copyWith(color: AppColors.brandStart),
               ),
