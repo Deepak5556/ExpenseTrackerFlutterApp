@@ -50,10 +50,18 @@ android {
             emptyMap()
         }
         val useTestAds = (dartDefines["USE_TEST_ADS"] ?: "true").toBoolean()
-        val admobAppId = (project.findProperty("ADMOB_APP_ID") as String?)
-            ?.takeIf { it.isNotBlank() }
-            ?: (if (!useTestAds) dartDefines["ADMOB_APP_ID"]?.takeIf { it.isNotBlank() } else null)
-            ?: "ca-app-pub-3940256099942544~3347511713"
+        val candidateAppId = (project.findProperty("ADMOB_APP_ID") as String?)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: dartDefines["ADMOB_APP_ID"]?.trim()?.takeIf { it.isNotEmpty() }
+        val admobAppId = if (!useTestAds &&
+            candidateAppId != null &&
+            Regex("""^ca-app-pub-\d{16}~\d{10}$""").matches(candidateAppId)
+        ) {
+            candidateAppId
+        } else {
+            "ca-app-pub-3940256099942544~3347511713"
+        }
         manifestPlaceholders["admobAppId"] = admobAppId
     }
 
@@ -78,6 +86,10 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // Guarantees debug builds can never embed a production AdMob App ID.
+            manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+        }
         release {
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")

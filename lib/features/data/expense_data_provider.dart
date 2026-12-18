@@ -150,9 +150,11 @@ class ExpenseDataState {
   String get setupMonth => settings['setupMonth'] ?? '';
 
   String get displayName {
-    final String configured = (settings['displayName'] ?? '').trim();
-    if (configured.isNotEmpty) return configured;
-    return accountName ?? '';
+    final String profileName = (settings['profile_name'] ?? '').trim();
+    if (profileName.isNotEmpty) return profileName;
+    final String legacyName = (settings['displayName'] ?? '').trim();
+    if (legacyName.isNotEmpty) return legacyName;
+    return (accountName ?? '').trim();
   }
 
   String get currency {
@@ -234,6 +236,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
   final Map<String, exp.ExpenseTransaction> _pendingUpsertsById =
       <String, exp.ExpenseTransaction>{};
   final Set<String> _pendingDeletedIds = <String>{};
+  final Set<String> _seededProfileKeys = <String>{};
   bool _needsFollowUpRefresh = false;
 
   @override
@@ -269,6 +272,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         isAppCreatedSpreadsheet: scopedConn?.isAppCreated ?? false,
         schemaVersion: scopedConn?.schemaVersion ?? _cacheManager.schemaVersion,
         accountId: _cacheManager.connectedAccountId,
+        accountName: _cacheManager.accountDisplayName,
         accountEmail: _cacheManager.connectedAccountEmail,
         transactions: deduplicateExpenseTransactions(
           cachedSnapshot.transactions,
@@ -294,6 +298,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       isAppCreatedSpreadsheet: scopedConn?.isAppCreated ?? false,
       schemaVersion: scopedConn?.schemaVersion ?? _cacheManager.schemaVersion,
       accountId: _cacheManager.connectedAccountId,
+      accountName: _cacheManager.accountDisplayName,
       accountEmail: _cacheManager.connectedAccountEmail,
       cachedCurrency: _cacheManager.selectedCurrency,
       lastSyncTime: _cacheManager.lastSyncTime,
@@ -615,10 +620,39 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       }
       _needsFollowUpRefresh = false;
 
+      Map<String, String> resolvedSettings = <String, String>{
+        ...snapshot.settings,
+      };
+      final String existingSheetName =
+          (resolvedSettings['profile_name'] ?? '').trim().isNotEmpty
+          ? resolvedSettings['profile_name']!.trim()
+          : (resolvedSettings['displayName'] ?? '').trim();
+      final String googleAccountName =
+          (_repository.account?.displayName ??
+                  ref.read(authControllerProvider).account?.displayName ??
+                  state.accountName ??
+                  '')
+              .trim();
+      if (existingSheetName.isEmpty &&
+          googleAccountName.isNotEmpty &&
+          _seededProfileKeys.add('$accountKey::$id')) {
+        try {
+          await _repository.upsertSettings(<String, Object?>{
+            'profile_name': googleAccountName,
+            'displayName': googleAccountName,
+          });
+          resolvedSettings['profile_name'] = googleAccountName;
+          resolvedSettings['displayName'] = googleAccountName;
+        } catch (_) {
+          // Allow another retry later if offline or temporary failure occurred.
+          _seededProfileKeys.remove('$accountKey::$id');
+        }
+      }
+
       state = state.copyWith(
         transactions: syncedTransactions,
         categories: snapshot.categories,
-        settings: snapshot.settings,
+        settings: resolvedSettings,
         budgets: snapshot.budgets,
         cachedCurrency: currencyFromSheet ?? _cacheManager.selectedCurrency,
         lastSyncTime: now,
@@ -1134,7 +1168,9 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     if (displayName != null) {
       final String trimmedName = displayName.trim();
       updates['displayName'] = trimmedName;
+      updates['profile_name'] = trimmedName;
       nextSettings['displayName'] = trimmedName;
+      nextSettings['profile_name'] = trimmedName;
     }
     if (updates.isEmpty) return;
 
@@ -1145,10 +1181,41 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       }
       state = state.copyWith(
         settings: nextSettings,
-        accountName: displayName != null && displayName.trim().isNotEmpty
-            ? displayName.trim()
-            : state.accountName,
         cachedCurrency: updates['currency'] as String? ?? state.cachedCurrency,
+        syncStatus: SyncStatus.synced,
+      );
+      await _persistFinancialCache();
+    });
+  }
+
+  /// Validates and saves the app-specific profile name (`profile_name` + `displayName`)
+  /// directly to the user's Google Sheet, updating local cache only after remote success.
+  Future<void> updateProfileName(String rawName) async {
+    final String trimmed = rawName.trim();
+    if (trimmed.isEmpty) {
+      throw const FormatException('Profile name cannot be empty.');
+    }
+    if (trimmed.length > 60) {
+      throw const FormatException('Profile name must be 60 characters or less.');
+    }
+    if (!state.isConnected) {
+      throw StateError(
+        'Connect your Google Sheet before updating your profile name.',
+      );
+    }
+    final Map<String, Object?> updates = <String, Object?>{
+      'profile_name': trimmed,
+      'displayName': trimmed,
+    };
+    final Map<String, String> nextSettings = <String, String>{
+      ...state.settings,
+      'profile_name': trimmed,
+      'displayName': trimmed,
+    };
+    await _runSaving(() async {
+      await _repository.upsertSettings(updates);
+      state = state.copyWith(
+        settings: nextSettings,
         syncStatus: SyncStatus.synced,
       );
       await _persistFinancialCache();

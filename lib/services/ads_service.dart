@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -139,7 +140,9 @@ class GoogleMobileAdsBackend implements AdsBackend {
 
   @override
   bool get isSupportedPlatform =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      Platform.environment['FLUTTER_TEST'] != 'true';
 
   @override
   Future<bool> requestConsentAndCheckCanRequestAds({
@@ -174,14 +177,31 @@ class GoogleMobileAdsBackend implements AdsBackend {
         try {
           final bool allowed =
               await ConsentInformation.instance.canRequestAds();
-          if (!completer.isCompleted) completer.complete(allowed);
-        } catch (_) {
-          if (!completer.isCompleted) completer.complete(false);
+          if (allowed) {
+            if (!completer.isCompleted) completer.complete(true);
+          } else {
+            if (!completer.isCompleted) {
+              completer.completeError(
+                StateError('UMP consent check unavailable: ${error.message}'),
+              );
+            }
+          }
+        } catch (err) {
+          if (!completer.isCompleted) completer.completeError(err);
         }
       },
     );
 
-    return completer.future;
+    return completer.future.timeout(
+      const Duration(seconds: 20),
+      onTimeout: () async {
+        try {
+          return await ConsentInformation.instance.canRequestAds();
+        } catch (_) {
+          throw TimeoutException('UMP consent check timed out');
+        }
+      },
+    );
   }
 
   @override
@@ -204,7 +224,10 @@ class GoogleMobileAdsBackend implements AdsBackend {
     ConsentForm.showPrivacyOptionsForm((FormError? formError) {
       if (!completer.isCompleted) completer.complete();
     });
-    await completer.future;
+    await completer.future.timeout(
+      const Duration(seconds: 20),
+      onTimeout: () {},
+    );
   }
 
   @override

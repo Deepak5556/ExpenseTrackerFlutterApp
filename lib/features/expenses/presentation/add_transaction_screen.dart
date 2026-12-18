@@ -15,7 +15,10 @@ import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/sound_effects.dart';
 import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/amount_calculator_sheet.dart';
 import '../../../core/widgets/skeleton_loader.dart';
+import '../../../routing/app_shell.dart';
+import '../../../routing/back_navigation_coordinator.dart';
 import '../../../models/category_model.dart';
 import '../../../models/expense_category.dart';
 import '../../../models/expense_transaction.dart' as exp;
@@ -60,6 +63,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   bool _hasSubmitted = false;
   String? _errorMessage;
   bool _isDirty = false;
+  bool _registeredInShell = false;
+  BackNavigationCoordinator? _coordinator;
+  String _lastTitleText = '';
+  String _lastAmountText = '';
+  String _lastNotesText = '';
 
   static const List<String> _paymentMethods = <String>[
     'Cash',
@@ -81,6 +89,40 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
     if (widget.transactionId != null) {
       Future<void>.microtask(_loadExistingTransaction);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool inShell =
+        widget.transactionId == null && AppShell.maybeOf(context) != null;
+    if (inShell && !_registeredInShell) {
+      _coordinator = ref.read(backNavigationCoordinatorProvider);
+      _coordinator!.unsavedAddGuard = _guardShellBack;
+      _coordinator!.resetUnsavedAddForm = _resetIfMounted;
+      _registeredInShell = true;
+    } else if (!inShell && _registeredInShell) {
+      _unregisterShellCoordinator();
+    }
+  }
+
+  void _unregisterShellCoordinator() {
+    if (!_registeredInShell) return;
+    if (identical(_coordinator?.unsavedAddGuard, _guardShellBack)) {
+      _coordinator!.unsavedAddGuard = null;
+    }
+    if (identical(_coordinator?.resetUnsavedAddForm, _resetIfMounted)) {
+      _coordinator!.resetUnsavedAddForm = null;
+    }
+    _registeredInShell = false;
+  }
+
+  Future<bool> _guardShellBack() => _onWillPop();
+
+  void _resetIfMounted() {
+    if (mounted) {
+      _resetForm();
     }
   }
 
@@ -116,6 +158,17 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
   void _onFieldChanged() {
     if (!mounted) return;
+    final String title = _titleController.text;
+    final String amount = _amountController.text;
+    final String notes = _notesController.text;
+    final bool textChanged =
+        title != _lastTitleText ||
+        amount != _lastAmountText ||
+        notes != _lastNotesText;
+    if (!textChanged) return;
+    _lastTitleText = title;
+    _lastAmountText = amount;
+    _lastNotesText = notes;
     if (!_isDirty || _hasSubmitted) {
       setState(() {
         _isDirty = true;
@@ -187,6 +240,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           ? item.paymentMethod
           : 'UPI';
       _notesController.text = item.notes;
+      _lastTitleText = _titleController.text;
+      _lastAmountText = _amountController.text;
+      _lastNotesText = _notesController.text;
       _existingUpdatedAt = item.updatedAt;
 
       final List<String> dateParts = item.date.split('-');
@@ -210,6 +266,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   }
 
   void _resetForm({TransactionType? type}) {
+    _lastTitleText = '';
+    _lastAmountText = '';
+    _lastNotesText = '';
     _titleController.clear();
     _amountController.clear();
     _notesController.clear();
@@ -255,6 +314,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
   @override
   void dispose() {
+    _unregisterShellCoordinator();
     _titleController.dispose();
     _amountController.dispose();
     _notesController.dispose();
@@ -272,7 +332,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       message:
           'You have unconfirmed edits. If you leave now, your changes will not be saved.',
       confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
+      cancelLabel: 'Stay',
       isDestructive: true,
     );
   }
@@ -288,17 +348,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   Widget build(BuildContext context) {
     final bool isCompact = MediaQuery.sizeOf(context).width < 600;
     final bool isEditing = widget.transactionId != null;
+    final bool insideShellAddTab =
+        !isEditing && AppShell.maybeOf(context) != null;
 
-    final Widget content = PopScope(
-      canPop: !_isDirty,
-      onPopInvokedWithResult: (bool didPop, dynamic _) async {
-        if (didPop) return;
-        final bool shouldDiscard = await _onWillPop();
-        if (shouldDiscard && mounted) {
-          _closeAndGoHome();
-        }
-      },
-      child: Scaffold(
+    final Widget scaffoldContent = Scaffold(
         backgroundColor: AppColors.pageBackground,
         resizeToAvoidBottomInset: true,
         body: Column(
@@ -366,8 +419,21 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             _buildStickyBottomBar(isEditing),
           ],
         ),
-      ),
-    );
+      );
+
+    final Widget content = insideShellAddTab
+        ? scaffoldContent
+        : PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (bool didPop, dynamic _) async {
+              if (didPop) return;
+              final bool shouldDiscard = await _onWillPop();
+              if (shouldDiscard && mounted) {
+                _closeAndGoHome();
+              }
+            },
+            child: scaffoldContent,
+          );
 
     if (isCompact) {
       return content;
@@ -568,6 +634,25 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     );
   }
 
+  Future<void> _openAmountCalculator(String currency, Color accentColor) async {
+    FocusScope.of(context).unfocus();
+    final String? result = await showAmountCalculatorModal(
+      context,
+      initialAmount: _amountController.text,
+      currency: currency,
+      accentColor: accentColor,
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _amountController.value = TextEditingValue(
+        text: result,
+        selection: TextSelection.collapsed(offset: result.length),
+      );
+      _isDirty = true;
+      _errorMessage = null;
+    });
+  }
+
   Widget _buildAmountField() {
     final Color accentColor = _type == TransactionType.income
         ? AppColors.income
@@ -603,6 +688,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           ),
         ),
         prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+        suffixIcon: IconButton(
+          key: const Key('amount-calculator-btn'),
+          tooltip: 'Open calculator',
+          onPressed: _isSaving
+              ? null
+              : () => _openAmountCalculator(activeCurrency, accentColor),
+          icon: Icon(Icons.calculate_outlined, color: accentColor),
+        ),
         errorMaxLines: 2,
       ),
       validator: FormValidators.validateAmount,
@@ -634,27 +727,38 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            const Text(
-              'CATEGORY',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: AppColors.labels,
-                letterSpacing: 0.8,
-              ),
-            ),
-            TextButton.icon(
-              onPressed: _isSaving ? null : _showAddCategorySheet,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(48, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.x2,
-                  vertical: 2,
+            const Expanded(
+              child: Text(
+                'CATEGORY',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.labels,
+                  letterSpacing: 0.8,
                 ),
               ),
-              icon: const Icon(Icons.add_rounded, size: 17),
-              label: const Text('New category'),
+            ),
+            const SizedBox(width: AppSpacing.x2),
+            Flexible(
+              child: TextButton.icon(
+                onPressed: _isSaving ? null : _showAddCategorySheet,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x2,
+                    vertical: 2,
+                  ),
+                ),
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text(
+                  'New category',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ),
           ],
         ),

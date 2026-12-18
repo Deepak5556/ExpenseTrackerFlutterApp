@@ -44,14 +44,17 @@ class UserSettingsModel {
     'monthlyBudget': monthlyBudget,
     'currency': currency,
     'displayName': displayName,
+    'profile_name': displayName,
     'defaultMonth': defaultMonth,
   };
   factory UserSettingsModel.fromRows(List<List<Object?>> rows) {
     final values = <String, String>{
       for (final row in rows.skip(1))
-        if (row.length > 1) '${row[0]}': '${row[1] ?? ''}',
+        if (row.length > 1) '${row[0]}'.trim(): '${row[1] ?? ''}',
     };
     int num(String k) => int.tryParse(values[k] ?? '') ?? 0;
+    final String profileName = (values['profile_name'] ?? '').trim();
+    final String legacyDisplayName = (values['displayName'] ?? '').trim();
     return UserSettingsModel(
       schemaVersion: num('schemaVersion'),
       setupCompleted: values['setupCompleted']?.toLowerCase() == 'true',
@@ -59,7 +62,7 @@ class UserSettingsModel {
       monthlySalary: num('monthlySalary'),
       monthlyBudget: num('monthlyBudget'),
       currency: values['currency'] ?? 'INR',
-      displayName: values['displayName'] ?? '',
+      displayName: profileName.isNotEmpty ? profileName : legacyDisplayName,
       defaultMonth: values['defaultMonth'] ?? '',
     );
   }

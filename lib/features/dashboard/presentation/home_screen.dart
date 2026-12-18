@@ -178,12 +178,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                               ),
                                             ),
                                             alignment: Alignment.center,
-                                            child: data.accountName != null &&
-                                                    data.accountName!
-                                                        .trim()
-                                                        .isNotEmpty
+                                            child: data.displayName
+                                                    .trim()
+                                                    .isNotEmpty
                                                 ? Text(
-                                                    data.accountName!
+                                                    data.displayName
                                                         .trim()
                                                         .substring(0, 1)
                                                         .toUpperCase(),
@@ -208,7 +207,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                   CrossAxisAlignment.start,
                                               children: <Widget>[
                                                 if (isInitialLoading &&
-                                                    data.accountName == null)
+                                                    data.displayName
+                                                        .trim()
+                                                        .isEmpty)
                                                   const SkeletonBox(
                                                     width: 160,
                                                     height: 18,
@@ -217,8 +218,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                   )
                                                 else
                                                   Text(
-                                                    data.accountName ??
-                                                        'Kanakupillai',
+                                                    data.displayName
+                                                            .trim()
+                                                            .isNotEmpty
+                                                        ? data.displayName.trim()
+                                                        : 'Kanakupillai',
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,

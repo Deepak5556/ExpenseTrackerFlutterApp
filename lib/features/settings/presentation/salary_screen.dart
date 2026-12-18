@@ -188,6 +188,12 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
       );
       return;
     }
+    final String rawDisplayName = _displayNameController.text;
+    final String trimmedDisplayName = rawDisplayName.trim();
+    if (rawDisplayName.isNotEmpty && trimmedDisplayName.isEmpty) {
+      AppFeedback.showError(context, 'Profile name cannot be only spaces.');
+      return;
+    }
     try {
       await ref
           .read(expenseDataProvider.notifier)
@@ -195,7 +201,7 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
             salaryMinor: amount,
             setupMonth: activeSetupMonth,
             currency: _selectedCurrency,
-            displayName: _displayNameController.text,
+            displayName: trimmedDisplayName.isEmpty ? null : trimmedDisplayName,
           );
       if (mounted) {
         AppFeedback.showSuccess(

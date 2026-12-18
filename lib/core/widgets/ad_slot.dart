@@ -155,6 +155,7 @@ class _AdSlotState extends ConsumerState<AdSlot> {
     try {
       await nextHandle.load();
     } catch (_) {
+      if (_disposed || !mounted) return;
       _isLoading = false;
       if (identical(_adHandle, nextHandle)) {
         _adHandle = null;
@@ -202,6 +203,10 @@ class _AdSlotState extends ConsumerState<AdSlot> {
         }
 
         if (_phase == _AdSlotPhase.loaded && _adHandle != null) {
+          // Guard against temporary horizontal overflow while resizing to a narrower viewport.
+          if (_adHandle!.widthDp > rawWidth + 0.5) {
+            return const SizedBox.shrink();
+          }
           return DecoratedBox(
             key: const Key('ad-slot-loaded'),
             decoration: const BoxDecoration(

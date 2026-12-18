@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/date_formatters.dart';
+import '../../../core/utils/journal_paginator.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/transaction_deduplicator.dart';
@@ -32,6 +33,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
   String? _paymentMethod;
   DateTime? _month = DateTime(DateTime.now().year, DateTime.now().month);
   String _sort = 'newest';
+  int _pageIndex = 0;
+  int _pageSizeDays = JournalPaginator.defaultPageDays;
 
   List<ExpenseTransaction>? _cachedSourceTx;
   String? _cachedQuery;
@@ -41,6 +44,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
   DateTime? _cachedMonth;
   String? _cachedSort;
   String? _cachedCurrency;
+  int? _cachedPageIndex;
+  int? _cachedPageSizeDays;
   _JournalViewData? _cachedViewData;
 
   @override
@@ -59,7 +64,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
         _cachedPaymentMethod == _paymentMethod &&
         _cachedMonth == _month &&
         _cachedSort == _sort &&
-        _cachedCurrency == data.currency;
+        _cachedCurrency == data.currency &&
+        _cachedPageIndex == _pageIndex &&
+        _cachedPageSizeDays == _pageSizeDays;
     if (cacheValid) return _cachedViewData!;
 
     final List<ExpenseTransaction> sourceTransactions =
@@ -123,9 +130,18 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
       }
     });
 
+    final JournalPageSlice pageSlice = JournalPaginator.paginate(
+      filteredTransactions: items,
+      selectedMonth: _month,
+      pageIndex: _pageIndex,
+      pageSizeDays: _pageSizeDays,
+      newestFirst: _sort != 'oldest',
+    );
+    final List<ExpenseTransaction> pageItems = pageSlice.items;
+
     int expenseTotal = 0;
     int incomeTotal = 0;
-    for (final ExpenseTransaction item in items) {
+    for (final ExpenseTransaction item in pageItems) {
       if (item.type == TransactionType.income) {
         incomeTotal += item.amountMinor;
       } else {
@@ -135,7 +151,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
 
     final bool groupByDay = _sort == 'newest' || _sort == 'oldest';
     final List<_DateGroup> groups = _groupTransactions(
-      items,
+      pageItems,
       groupByDay: groupByDay,
     );
 
@@ -162,7 +178,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
 
     final _JournalViewData computed = _JournalViewData(
       paymentMethods: paymentMethods,
-      filteredCount: items.length,
+      filteredCount: pageItems.length,
+      totalFilteredCount: items.length,
+      window: pageSlice.window,
       expenseTotalMinor: expenseTotal,
       incomeTotalMinor: incomeTotal,
       rows: flatRows,
@@ -176,6 +194,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     _cachedMonth = _month;
     _cachedSort = _sort;
     _cachedCurrency = data.currency;
+    _cachedPageIndex = _pageIndex;
+    _cachedPageSizeDays = _pageSizeDays;
     _cachedViewData = computed;
     return computed;
   }
@@ -244,7 +264,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
             SearchBar(
               key: const ValueKey<String>('journal-search'),
               controller: _searchController,
-              onChanged: (String value) => setState(() => _query = value),
+              onChanged: (String value) => setState(() {
+                _query = value;
+                _pageIndex = 0;
+              }),
               hintText: 'Search transactions, categories, or notes',
               elevation: const WidgetStatePropertyAll<double>(0),
               backgroundColor: const WidgetStatePropertyAll<Color>(
@@ -268,14 +291,20 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                     tooltip: 'Clear search',
                     onPressed: () {
                       _searchController.clear();
-                      setState(() => _query = '');
+                      setState(() {
+                        _query = '';
+                        _pageIndex = 0;
+                      });
                     },
                     icon: const Icon(Icons.close_rounded),
                   ),
                 PopupMenuButton<String>(
                   tooltip: 'Sort transactions',
                   initialValue: _sort,
-                  onSelected: (String value) => setState(() => _sort = value),
+                  onSelected: (String value) => setState(() {
+                    _sort = value;
+                    _pageIndex = 0;
+                  }),
                   itemBuilder: (BuildContext context) =>
                       const <PopupMenuEntry<String>>[
                         PopupMenuItem<String>(
@@ -317,30 +346,38 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                     hasDropdown: true,
                     onTap: _chooseMonth,
                     onLongPress: _month != null
-                        ? () => setState(() => _month = null)
+                        ? () => setState(() {
+                            _month = null;
+                            _pageIndex = 0;
+                          })
                         : null,
                   ),
                   const SizedBox(width: AppSpacing.x2),
                   _GPayFilterPill(
                     label: 'All',
                     selected: _type == 'all',
-                    onTap: () => setState(() => _type = 'all'),
+                    onTap: () => setState(() {
+                      _type = 'all';
+                      _pageIndex = 0;
+                    }),
                   ),
                   const SizedBox(width: AppSpacing.x2),
                   _GPayFilterPill(
                     label: 'Expenses',
                     selected: _type == 'expense',
-                    onTap: () => setState(
-                      () => _type = _type == 'expense' ? 'all' : 'expense',
-                    ),
+                    onTap: () => setState(() {
+                      _type = _type == 'expense' ? 'all' : 'expense';
+                      _pageIndex = 0;
+                    }),
                   ),
                   const SizedBox(width: AppSpacing.x2),
                   _GPayFilterPill(
                     label: 'Income',
                     selected: _type == 'income',
-                    onTap: () => setState(
-                      () => _type = _type == 'income' ? 'all' : 'income',
-                    ),
+                    onTap: () => setState(() {
+                      _type = _type == 'income' ? 'all' : 'income';
+                      _pageIndex = 0;
+                    }),
                   ),
                   if (data.categories.isNotEmpty) ...<Widget>[
                     const SizedBox(width: AppSpacing.x2),
@@ -362,8 +399,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                             ),
                           ),
                       ],
-                      onChanged: (String? value) =>
-                          setState(() => _categoryId = value),
+                      onChanged: (String? value) => setState(() {
+                        _categoryId = value;
+                        _pageIndex = 0;
+                      }),
                     ),
                   ],
                   if (paymentMethods.isNotEmpty) ...<Widget>[
@@ -382,8 +421,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                             child: Text(TextCapitalizer.label(method)),
                           ),
                       ],
-                      onChanged: (String? value) =>
-                          setState(() => _paymentMethod = value),
+                      onChanged: (String? value) => setState(() {
+                        _paymentMethod = value;
+                        _pageIndex = 0;
+                      }),
                     ),
                   ],
                 ],
@@ -406,11 +447,38 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                     ? 'All dates'
                     : formatMonthLabel(_month!),
                 count: view.filteredCount,
+                totalFilteredCount: view.totalFilteredCount,
                 expenseTotalMinor: view.expenseTotalMinor,
                 incomeTotalMinor: view.incomeTotalMinor,
                 currency: data.currency,
                 loading: data.isInitialLoading,
               ),
+            if (data.isConnected && !data.isInitialLoading) ...<Widget>[
+              const SizedBox(height: AppSpacing.x2),
+              _JournalPaginationBar(
+                window: view.window,
+                onPrevious: view.window.hasPrevious
+                    ? () => setState(
+                        () => _pageIndex = (view.window.pageIndex - 1).clamp(
+                          0,
+                          view.window.totalPages - 1,
+                        ),
+                      )
+                    : null,
+                onNext: view.window.hasNext
+                    ? () => setState(
+                        () => _pageIndex = (view.window.pageIndex + 1).clamp(
+                          0,
+                          view.window.totalPages - 1,
+                        ),
+                      )
+                    : null,
+                onPageSizeChanged: (int days) => setState(() {
+                  _pageSizeDays = days;
+                  _pageIndex = 0;
+                }),
+              ),
+            ],
             const SizedBox(height: AppSpacing.x3),
             if (!data.isConnected)
               SurfaceCard(
@@ -432,10 +500,14 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                   icon: Icons.search_off_rounded,
                   title: data.transactions.isEmpty
                       ? 'Your journal is ready'
-                      : 'No matching transactions',
+                      : (view.totalFilteredCount > 0
+                            ? 'No entries in ${view.window.formattedRange()}'
+                            : 'No matching transactions'),
                   message: data.transactions.isEmpty
                       ? 'Add your first expense or income.'
-                      : 'Try changing the date, category or search filters.',
+                      : (view.totalFilteredCount > 0
+                            ? '${view.totalFilteredCount} transaction${view.totalFilteredCount == 1 ? '' : 's'} exist in other dates. Use Previous or Next above, or clear filters.'
+                            : 'Try changing the date, category or search filters.'),
                   actionLabel: data.transactions.isEmpty
                       ? 'Add transaction'
                       : 'Clear filters',
@@ -448,6 +520,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                           _categoryId = null;
                           _paymentMethod = null;
                           _month = null;
+                          _pageIndex = 0;
                         }),
                 ),
               ),
@@ -586,7 +659,10 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
       helpText: 'Choose a month (long-press pill for all dates)',
     );
     if (selected != null && mounted) {
-      setState(() => _month = DateTime(selected.year, selected.month));
+      setState(() {
+        _month = DateTime(selected.year, selected.month);
+        _pageIndex = 0;
+      });
     }
   }
 }
@@ -613,6 +689,7 @@ class _GPaySummaryHeader extends StatelessWidget {
   const _GPaySummaryHeader({
     required this.periodLabel,
     required this.count,
+    required this.totalFilteredCount,
     required this.expenseTotalMinor,
     required this.incomeTotalMinor,
     required this.currency,
@@ -621,6 +698,7 @@ class _GPaySummaryHeader extends StatelessWidget {
 
   final String periodLabel;
   final int count;
+  final int totalFilteredCount;
   final int expenseTotalMinor;
   final int incomeTotalMinor;
   final String currency;
@@ -675,6 +753,13 @@ class _GPaySummaryHeader extends StatelessWidget {
                     color: AppColors.textSecondary,
                   ),
                 ),
+                if (totalFilteredCount > count)
+                  Text(
+                    '$totalFilteredCount total in filter',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: AppColors.labels,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -989,10 +1074,136 @@ class _GPayTransactionTile extends StatelessWidget {
   }
 }
 
+class _JournalPaginationBar extends StatelessWidget {
+  const _JournalPaginationBar({
+    required this.window,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onPageSizeChanged,
+  });
+
+  final JournalDateWindow window;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+  final ValueChanged<int> onPageSizeChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('journal-pagination-bar'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.x3,
+        vertical: AppSpacing.x2,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(
+                Icons.date_range_rounded,
+                size: 16,
+                color: AppColors.brandStart,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  window.formattedRange(),
+                  key: const Key('journal-page-range-label'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              PopupMenuButton<int>(
+                key: const Key('journal-page-size-btn'),
+                tooltip: 'Days per page',
+                initialValue: window.pageSizeDays,
+                onSelected: onPageSizeChanged,
+                itemBuilder: (BuildContext context) => <PopupMenuEntry<int>>[
+                  for (final int days in JournalPaginator.allowedPageSizes)
+                    PopupMenuItem<int>(
+                      value: days,
+                      child: Text('$days days per page'),
+                    ),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.orangePillSurface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${window.pageSizeDays}d · Pg ${window.pageIndex + 1}/${window.totalPages}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.orangePillText,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('journal-prev-page-btn'),
+                  onPressed: onPrevious,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                  label: const Text('Previous'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.x2),
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('journal-next-page-btn'),
+                  onPressed: onNext,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text('Next'),
+                      SizedBox(width: 4),
+                      Icon(Icons.chevron_right_rounded, size: 18),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _JournalViewData {
   const _JournalViewData({
     required this.paymentMethods,
     required this.filteredCount,
+    required this.totalFilteredCount,
+    required this.window,
     required this.expenseTotalMinor,
     required this.incomeTotalMinor,
     required this.rows,
@@ -1000,6 +1211,8 @@ class _JournalViewData {
 
   final List<String> paymentMethods;
   final int filteredCount;
+  final int totalFilteredCount;
+  final JournalDateWindow window;
   final int expenseTotalMinor;
   final int incomeTotalMinor;
   final List<_JournalRow> rows;

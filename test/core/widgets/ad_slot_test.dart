@@ -184,6 +184,98 @@ void main() {
       expect(AdsConfig.useTestAds, isTrue);
       expect(AdsConfig.testAndroidAppId, 'ca-app-pub-3940256099942544~3347511713');
       expect(AdsConfig.bannerAdUnitId, 'ca-app-pub-3940256099942544/9214589741');
+      expect(AdsConfig.testStandardBannerId, 'ca-app-pub-3940256099942544/6300978111');
+      expect(AdsConfig.isUsingProductionBanner, isFalse);
+    });
+
+    test('AdsConfig strictly separates development/debug and production IDs and rejects App IDs as units', () {
+      const String prodAppId = 'ca-app-pub-7641497638276280~5031284957';
+      const String prodBannerId = 'ca-app-pub-7641497638276280/1603175837';
+
+      expect(AdsConfig.isValidAppId(prodAppId), isTrue);
+      expect(AdsConfig.isValidAppId(prodBannerId), isFalse);
+      expect(AdsConfig.isValidAdUnitId(prodBannerId), isTrue);
+      expect(AdsConfig.isValidAdUnitId(prodAppId), isFalse);
+
+      // Debug builds can NEVER resolve a production banner unit ID.
+      expect(
+        AdsConfig.resolveBannerAdUnitId(
+          useTestAds: false,
+          productionBannerId: prodBannerId,
+          isDebugBuild: true,
+        ),
+        AdsConfig.testBannerId,
+      );
+
+      // Release builds with USE_TEST_ADS=true still use the official test ID.
+      expect(
+        AdsConfig.resolveBannerAdUnitId(
+          useTestAds: true,
+          productionBannerId: prodBannerId,
+          isDebugBuild: false,
+        ),
+        AdsConfig.testBannerId,
+      );
+
+      // Release builds with USE_TEST_ADS=false and valid banner unit ID select production ID.
+      expect(
+        AdsConfig.resolveBannerAdUnitId(
+          useTestAds: false,
+          productionBannerId: prodBannerId,
+          isDebugBuild: false,
+        ),
+        prodBannerId,
+      );
+
+      // Release builds accidentally given an App ID (~) reject it safely back to test ID.
+      expect(
+        AdsConfig.resolveBannerAdUnitId(
+          useTestAds: false,
+          productionBannerId: prodAppId,
+          isDebugBuild: false,
+        ),
+        AdsConfig.testBannerId,
+      );
+
+      // Production release strips debug test device IDs automatically.
+      expect(
+        AdsConfig.resolveTestDeviceIds(
+          useTestAds: false,
+          rawIds: '33BE2250B43518CCDA7DE426D04EE231',
+          isDebugBuild: false,
+        ),
+        isEmpty,
+      );
+      expect(
+        AdsConfig.resolveTestDeviceIds(
+          useTestAds: true,
+          rawIds: '33BE2250B43518CCDA7DE426D04EE231',
+          isDebugBuild: true,
+        ),
+        <String>['33BE2250B43518CCDA7DE426D04EE231'],
+      );
+    });
+
+    test('AdsService handles unavailable platform and backend exceptions without crashing', () async {
+      final unavailableBackend = _FakeAdsBackend()..consentAllowed = true;
+      final unsupported = _UnsupportedPlatformAdsBackend();
+      final c1 = ProviderContainer(
+        overrides: [adsBackendProvider.overrideWithValue(unsupported)],
+      );
+      addTearDown(c1.dispose);
+      await c1.read(adsServiceProvider.notifier).initialize();
+      expect(c1.read(adsServiceProvider).status, AdsInitializationStatus.unavailable);
+      expect(c1.read(adsServiceProvider).isReadyToLoadAds, isFalse);
+
+      final throwing = _ThrowingInitAdsBackend();
+      final c2 = ProviderContainer(
+        overrides: [adsBackendProvider.overrideWithValue(throwing)],
+      );
+      addTearDown(c2.dispose);
+      await c2.read(adsServiceProvider.notifier).initialize();
+      expect(c2.read(adsServiceProvider).status, AdsInitializationStatus.error);
+      expect(c2.read(adsServiceProvider).canRequestAds, isFalse);
+      expect(unavailableBackend.sdkInitCalls, 0);
     });
 
     test('AdsService skips MobileAds.initialize when UMP consent is denied and deduplicates ready init', () async {
@@ -390,5 +482,60 @@ void main() {
       expect(backend.createBannerCalls, initialCreateCount);
       expect(find.byKey(const Key('ad-slot-loaded')), findsOneWidget);
     });
+
+    testWidgets('11: avoids horizontal overflow if viewport shrinks below loaded banner width', (
+      WidgetTester tester,
+    ) async {
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(412, 720);
+      addTearDown(tester.view.reset);
+
+      final _FakeAdsBackend backend = _FakeAdsBackend(
+        autoSucceed: true,
+        autoComplete: true,
+        adaptiveHeight: 54,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [adsBackendProvider.overrideWithValue(backend)],
+          child: const MaterialApp(
+            home: _TestAdHarness(
+              slot: SizedBox(width: 412, child: AdSlot()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ad-slot-loaded')), findsOneWidget);
+
+      // Shrink container narrower than the loaded 412dp ad handle without overflow error.
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [adsBackendProvider.overrideWithValue(backend)],
+          child: const MaterialApp(
+            home: _TestAdHarness(
+              slot: SizedBox(width: 300, child: AdSlot()),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
   });
+}
+
+class _UnsupportedPlatformAdsBackend extends _FakeAdsBackend {
+  @override
+  bool get isSupportedPlatform => false;
+}
+
+class _ThrowingInitAdsBackend extends _FakeAdsBackend {
+  @override
+  Future<bool> requestConsentAndCheckCanRequestAds({
+    List<String> testDeviceIds = const <String>[],
+  }) async {
+    throw StateError('Consent check failed offline');
+  }
 }

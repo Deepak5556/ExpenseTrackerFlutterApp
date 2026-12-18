@@ -215,13 +215,14 @@ GoRouter createAppRouter({
       GoRoute(
         path: '/categories',
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const CategoriesScreen()),
+            _fadePage(state, const CategoriesScreen(), secondaryBackToHome: true),
       ),
       GoRoute(
         path: '/transaction/:id',
         pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
           state,
           TransactionDetailScreen(transactionId: state.pathParameters['id']!),
+          secondaryBackToHome: true,
         ),
       ),
       GoRoute(
@@ -234,59 +235,84 @@ GoRouter createAppRouter({
       GoRoute(
         path: '/salary',
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const SalaryScreen()),
+            _fadePage(state, const SalaryScreen(), secondaryBackToHome: true),
       ),
       GoRoute(
         path: '/connect-spreadsheet',
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const GoogleSheetsConnectionScreen()),
+            _fadePage(state, const GoogleSheetsConnectionScreen(), secondaryBackToHome: true),
       ),
       GoRoute(
         path: '/notifications',
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const NotificationsScreen()),
+            _fadePage(state, const NotificationsScreen(), secondaryBackToHome: true),
       ),
       GoRoute(
         path: '/account-settings',
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const NavigationSettingsScreen()),
+            _fadePage(state, const NavigationSettingsScreen(), secondaryBackToHome: true),
       ),
       GoRoute(
         path: '/navigation-settings',
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const NavigationSettingsScreen()),
+            _fadePage(state, const NavigationSettingsScreen(), secondaryBackToHome: true),
       ),
       GoRoute(
         path: '/budgets',
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const BudgetsScreen()),
+            _fadePage(state, const BudgetsScreen(), secondaryBackToHome: true),
       ),
       GoRoute(
         path: '/profile',
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const ProfileScreen()),
+            _fadePage(state, const ProfileScreen(), secondaryBackToHome: true),
       ),
       GoRoute(
         path: '/privacy',
         pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const PrivacyScreen()),
+            _fadePage(state, const PrivacyScreen(), secondaryBackToHome: true),
       ),
     ],
   );
 }
 
-CustomTransitionPage<void> _fadePage(GoRouterState state, Widget child) =>
-    CustomTransitionPage<void>(
-      key: state.pageKey,
-      transitionDuration: AppMotion.page,
-      reverseTransitionDuration: AppMotion.page,
+CustomTransitionPage<void> _fadePage(
+  GoRouterState state,
+  Widget child, {
+  bool secondaryBackToHome = false,
+}) => CustomTransitionPage<void>(
+  key: state.pageKey,
+  transitionDuration: AppMotion.page,
+  reverseTransitionDuration: AppMotion.page,
+  child: secondaryBackToHome ? _SecondaryBackGuard(child: child) : child,
+  transitionsBuilder: (
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => MediaQuery.disableAnimationsOf(context)
+      ? child
+      : FadeTransition(opacity: animation, child: child),
+);
+
+/// Prevents unpoppable secondary routes (e.g. deep links) from exiting the app
+/// by sending Android system back directly to `/home` while letting pushed
+/// stacks pop cleanly back toward Home.
+class _SecondaryBackGuard extends StatelessWidget {
+  const _SecondaryBackGuard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool canPop = GoRouter.maybeOf(context)?.canPop() ?? false;
+    return PopScope(
+      canPop: canPop,
+      onPopInvokedWithResult: (bool didPop, dynamic _) {
+        if (didPop) return;
+        GoRouter.maybeOf(context)?.go('/home');
+      },
       child: child,
-      transitionsBuilder: (
-        BuildContext context,
-        Animation<double> animation,
-        Animation<double> secondaryAnimation,
-        Widget child,
-      ) => MediaQuery.disableAnimationsOf(context)
-          ? child
-          : FadeTransition(opacity: animation, child: child),
     );
+  }
+}

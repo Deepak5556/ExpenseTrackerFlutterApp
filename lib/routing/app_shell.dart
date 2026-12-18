@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/storage/cache_config.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/ad_slot.dart';
 import '../core/widgets/design_system_widgets.dart';
@@ -11,18 +14,24 @@ import '../features/data/expense_data_provider.dart';
 import '../features/settings/notification_settings_controller.dart';
 import '../features/settings/presentation/notification_settings_section.dart';
 import '../services/ads_service.dart';
+import 'back_navigation_coordinator.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({required this.navigationShell, super.key});
 
   final StatefulNavigationShell navigationShell;
 
+  static AppShellState? maybeOf(BuildContext context) =>
+      context.findAncestorStateOfType<AppShellState>();
+
   @override
-  ConsumerState<AppShell> createState() => _AppShellState();
+  ConsumerState<AppShell> createState() => AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class AppShellState extends ConsumerState<AppShell> {
   bool _promptShownThisLaunch = false;
+  DateTime? _lastHomeBackPressAt;
+  bool _handlingBack = false;
 
   @override
   void initState() {
@@ -57,8 +66,28 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<SyncStatus>(
+      expenseDataProvider.select((ExpenseDataState s) => s.syncStatus),
+      (SyncStatus? prev, SyncStatus next) {
+        if (prev == SyncStatus.offline && next != SyncStatus.offline) {
+          final AdsServiceState adsState = ref.read(adsServiceProvider);
+          if (adsState.status == AdsInitializationStatus.error) {
+            ref.read(adsServiceProvider.notifier).initialize();
+          }
+        }
+      },
+    );
     final StatefulNavigationShell navigationShell = widget.navigationShell;
-    return ResponsiveBuilder(
+    if (navigationShell.currentIndex != 0) {
+      _lastHomeBackPressAt = null;
+    }
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, dynamic _) {
+        if (didPop) return;
+        unawaited(_handleSystemBack());
+      },
+      child: ResponsiveBuilder(
       builder:
           (
             BuildContext context,
@@ -165,6 +194,52 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             );
           },
+    ),
     );
+  }
+
+  Future<void> _handleSystemBack() async {
+    if (_handlingBack || !mounted) return;
+    _handlingBack = true;
+    try {
+      final int branch = widget.navigationShell.currentIndex;
+      if (branch != 0) {
+        if (branch == 2) {
+          final BackNavigationCoordinator coordinator = ref.read(
+            backNavigationCoordinatorProvider,
+          );
+          final Future<bool> Function()? guard = coordinator.unsavedAddGuard;
+          if (guard != null) {
+            final bool allowLeave = await guard();
+            if (!allowLeave || !mounted) return;
+            coordinator.resetUnsavedAddForm?.call();
+          }
+        }
+        widget.navigationShell.goBranch(0);
+        return;
+      }
+
+      final DateTime now = ref.read(clockProvider)();
+      final DateTime? last = _lastHomeBackPressAt;
+      if (last != null &&
+          now.difference(last) <= const Duration(seconds: 2)) {
+        _lastHomeBackPressAt = null;
+        await ref.read(exitAppHandlerProvider)();
+        return;
+      }
+
+      _lastHomeBackPressAt = now;
+      final ScaffoldMessengerState? messenger =
+          ScaffoldMessenger.maybeOf(context);
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        const SnackBar(
+          content: Text('Press back again to exit'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } finally {
+      _handlingBack = false;
+    }
   }
 }

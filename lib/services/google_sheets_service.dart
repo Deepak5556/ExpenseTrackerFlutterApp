@@ -271,6 +271,13 @@ class GoogleSheetsService {
           existingSettings['${row[0]}'.trim()] = row.length > 1 ? row[1] : '';
         }
       }
+      final String existingConfiguredName =
+          '${existingSettings['profile_name'] ?? ''}'.trim().isNotEmpty
+          ? '${existingSettings['profile_name']}'.trim()
+          : '${existingSettings['displayName'] ?? ''}'.trim();
+      final String initialProfileName = existingConfiguredName.isNotEmpty
+          ? existingConfiguredName
+          : displayName.trim();
       final Map<String, Object?> defaultSettingsMap = <String, Object?>{
         'schemaVersion': 1,
         'setupCompleted': false,
@@ -278,7 +285,8 @@ class GoogleSheetsService {
         'monthlySalary': 0,
         'monthlyBudget': 0,
         'currency': 'INR',
-        'displayName': displayName,
+        'displayName': initialProfileName,
+        'profile_name': initialProfileName,
         'defaultMonth': month,
       };
       if (settingsRows.isEmpty || settingsRows.first.isEmpty) {
@@ -394,6 +402,7 @@ class GoogleSheetsService {
           'monthlyBudget': 0,
           'currency': 'INR',
           'displayName': displayName,
+          'profile_name': displayName,
           'defaultMonth': month,
         },
         client: client,
@@ -1397,7 +1406,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     }
     for (final entry in values.entries) {
       final int index = rows.indexWhere(
-        (r) => r.isNotEmpty && '${r[0]}' == entry.key,
+        (r) => r.isNotEmpty && '${r[0]}'.trim() == entry.key,
       );
       if (index < 1) {
         toAppend.add(<Object?>[entry.key, entry.value]);
