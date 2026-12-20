@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/app_feedback.dart';
+import '../../../core/utils/category_organizer.dart';
 import '../../../core/utils/category_visuals.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
@@ -57,6 +58,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   String? _categoryId;
   String? _categoryName;
   String _paymentMethod = 'UPI';
+  String _paidBy = 'Me';
+  String _paidFor = 'Me';
+  bool _otherCategoriesExpanded = false;
+  String? _addingSuggestedCategory;
   String? _existingUpdatedAt;
 
   bool _isSaving = false;
@@ -218,6 +223,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           paymentMethod: fallback.paymentMethod,
           notes: fallback.notes,
           updatedAt: fallback.updatedAt,
+          paidBy: fallback.paidBy,
+          paidFor: fallback.paidFor,
         );
       }
     }
@@ -239,6 +246,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       _paymentMethod = item.paymentMethod.isNotEmpty
           ? item.paymentMethod
           : 'UPI';
+      _paidBy = item.paidBy.trim().isEmpty ? 'Me' : item.paidBy.trim();
+      _paidFor = item.paidFor.trim().isEmpty ? 'Me' : item.paidFor.trim();
       _notesController.text = item.notes;
       _lastTitleText = _titleController.text;
       _lastAmountText = _amountController.text;
@@ -279,6 +288,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       _categoryId = null;
       _categoryName = null;
       _paymentMethod = 'UPI';
+      _paidBy = 'Me';
+      _paidFor = 'Me';
+      _otherCategoriesExpanded = false;
+      _addingSuggestedCategory = null;
       _existingUpdatedAt = null;
       _isSaving = false;
       _hasSubmitted = false;
@@ -401,6 +414,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                           _buildDateTimeSection(),
                         ],
                       ),
+                      if (_type == TransactionType.expense) ...<Widget>[
+                        const SizedBox(height: AppSpacing.x3),
+                        _FormCard(
+                          children: <Widget>[
+                            _buildPaidByForSection(),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.x3),
                       _FormCard(
                         title: 'ADDITIONAL DETAILS',
@@ -902,69 +923,547 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
               );
             },
           )
-        else
-          DropdownButtonFormField<String>(
-            key: ValueKey<String>(
-              'cat-dropdown-${_type.name}-${activeCategories.length}-${validSelectedId ?? 'none'}',
-            ),
-            initialValue: validSelectedId,
-            isExpanded: true,
-            icon: const Icon(Icons.keyboard_arrow_down_rounded),
-            decoration: InputDecoration(
-              fillColor: AppColors.mutedSurface,
-              hintText: 'Select a ${_type.name} category',
-              prefixIcon: Icon(
-                validSelectedId != null
-                    ? _categoryIcon(_categoryName ?? '')
-                    : Icons.category_outlined,
-                color: validSelectedId != null
-                    ? (_type == TransactionType.income
-                        ? AppColors.income
-                        : AppColors.brandStart)
-                    : AppColors.labels,
-              ),
-            ),
-            items: <DropdownMenuItem<String>>[
-              for (final CategoryModel cat in activeCategories)
-                DropdownMenuItem<String>(
-                  value: cat.id,
-                  child: Row(
-                    children: <Widget>[
-                      Icon(
-                        _categoryIcon(cat.name),
-                        size: 18,
-                        color: _type == TransactionType.income
-                            ? AppColors.income
-                            : AppColors.brandStart,
-                      ),
-                      const SizedBox(width: AppSpacing.x2),
-                      Expanded(
-                        child: Text(
-                          TextCapitalizer.label(cat.name),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w500),
+        else ...<Widget>[
+          Builder(
+            builder: (BuildContext context) {
+              final OrganizedExpenseCategories? organized =
+                  _type == TransactionType.expense
+                  ? CategoryOrganizer.partitionExpenseCategories(activeCategories)
+                  : null;
+              final List<CategoryModel> dropdownCategories = organized == null
+                  ? activeCategories
+                  : <CategoryModel>[
+                      ...(organized.primary.isNotEmpty
+                          ? organized.primary
+                          : organized.otherExisting),
+                      if (validSelectedId != null &&
+                          !(organized.primary.isNotEmpty
+                                  ? organized.primary
+                                  : organized.otherExisting)
+                              .any((CategoryModel c) => c.id == validSelectedId))
+                        ...activeCategories.where(
+                          (CategoryModel c) => c.id == validSelectedId,
                         ),
-                      ),
+                    ];
+              final Color accentColor = _type == TransactionType.income
+                  ? AppColors.income
+                  : AppColors.brandStart;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  DropdownButtonFormField<String>(
+                    key: ValueKey<String>(
+                      'cat-dropdown-${_type.name}-${dropdownCategories.length}-${validSelectedId ?? 'none'}',
+                    ),
+                    initialValue: validSelectedId,
+                    isExpanded: true,
+                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                    hint: Row(
+                      children: <Widget>[
+                        const Icon(
+                          Icons.category_outlined,
+                          size: 18,
+                          color: AppColors.labels,
+                        ),
+                        const SizedBox(width: AppSpacing.x2),
+                        Flexible(
+                          child: Text(
+                            'Select a ${_type.name} category',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    decoration: const InputDecoration(
+                      fillColor: AppColors.mutedSurface,
+                    ),
+                    selectedItemBuilder: (BuildContext context) =>
+                        dropdownCategories
+                            .map(
+                              (CategoryModel cat) => Row(
+                                children: <Widget>[
+                                  Icon(
+                                    _categoryIcon(cat.name, id: cat.id),
+                                    size: 18,
+                                    color: accentColor,
+                                  ),
+                                  const SizedBox(width: AppSpacing.x2),
+                                  Expanded(
+                                    child: Text(
+                                      TextCapitalizer.label(cat.name),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                            .toList(growable: false),
+                    items: <DropdownMenuItem<String>>[
+                      for (final CategoryModel cat in dropdownCategories)
+                        DropdownMenuItem<String>(
+                          value: cat.id,
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                _categoryIcon(cat.name, id: cat.id),
+                                size: 18,
+                                color: accentColor,
+                              ),
+                              const SizedBox(width: AppSpacing.x2),
+                              Expanded(
+                                child: Text(
+                                  TextCapitalizer.label(cat.name),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
+                    onChanged: _isSaving
+                        ? null
+                        : (String? value) {
+                            final CategoryModel? selected = dropdownCategories
+                                .where((CategoryModel c) => c.id == value)
+                                .firstOrNull;
+                            setState(() {
+                              _categoryId = selected?.id;
+                              _categoryName = selected?.name;
+                              _isDirty = true;
+                            });
+                          },
+                    validator: FormValidators.validateCategory,
                   ),
-                ),
-            ],
-            onChanged: _isSaving
+                  if (organized != null && organized.hasOtherOptions) ...<Widget>[
+                    const SizedBox(height: AppSpacing.x2),
+                    _buildOtherCategoriesSection(
+                      organized: organized,
+                      validSelectedId: validSelectedId,
+                      accentColor: accentColor,
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildOtherCategoriesSection({
+    required OrganizedExpenseCategories organized,
+    required String? validSelectedId,
+    required Color accentColor,
+  }) {
+    final int totalOtherCount =
+        organized.otherExisting.length + organized.otherSuggestions.length;
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.mutedSurface,
+        borderRadius: BorderRadius.circular(AppRadius.tile),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          InkWell(
+            key: const Key('expense-other-categories-toggle'),
+            borderRadius: BorderRadius.circular(AppRadius.tile),
+            onTap: _isSaving
                 ? null
-                : (String? value) {
-                    final CategoryModel? selected = activeCategories
-                        .where((CategoryModel c) => c.id == value)
-                        .firstOrNull;
+                : () {
                     setState(() {
-                      _categoryId = selected?.id;
-                      _categoryName = selected?.name;
-                      _isDirty = true;
+                      _otherCategoriesExpanded = !_otherCategoriesExpanded;
                     });
                   },
-            validator: FormValidators.validateCategory,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.x3,
+                vertical: AppSpacing.x2,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.folder_open_rounded,
+                    size: 18,
+                    color: accentColor,
+                  ),
+                  const SizedBox(width: AppSpacing.x2),
+                  Expanded(
+                    child: Text(
+                      'Other categories ($totalOtherCount)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    _otherCategoriesExpanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    color: AppColors.labels,
+                  ),
+                ],
+              ),
+            ),
           ),
+          AnimatedCrossFade(
+            duration: AppMotion.stateChange,
+            firstChild: const SizedBox.shrink(),
+            secondChild: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x3,
+                0,
+                AppSpacing.x3,
+                AppSpacing.x3,
+              ),
+              child: Wrap(
+                spacing: AppSpacing.x2,
+                runSpacing: AppSpacing.x2,
+                children: <Widget>[
+                  for (final CategoryModel cat in organized.otherExisting)
+                    ChoiceChip(
+                      key: Key('other-existing-cat-${cat.id}'),
+                      avatar: Icon(
+                        _categoryIcon(cat.name, id: cat.id),
+                        size: 16,
+                        color: validSelectedId == cat.id
+                            ? Colors.white
+                            : accentColor,
+                      ),
+                      label: Text(TextCapitalizer.label(cat.name)),
+                      selected: validSelectedId == cat.id,
+                      selectedColor: accentColor,
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: validSelectedId == cat.id
+                            ? Colors.white
+                            : AppColors.textPrimary,
+                      ),
+                      onSelected: _isSaving
+                          ? null
+                          : (_) {
+                              setState(() {
+                                _categoryId = cat.id;
+                                _categoryName = cat.name;
+                                _isDirty = true;
+                              });
+                            },
+                    ),
+                  for (final CuratedCategorySuggestion suggestion
+                      in organized.otherSuggestions)
+                    ActionChip(
+                      key: Key('other-suggested-cat-${suggestion.id}'),
+                      avatar: _addingSuggestedCategory == suggestion.id
+                          ? const SizedBox.square(
+                              dimension: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              _categoryIcon(suggestion.name, id: suggestion.id),
+                              size: 16,
+                              color: accentColor,
+                            ),
+                      label: Text(TextCapitalizer.label(suggestion.name)),
+                      onPressed:
+                          (_isSaving || _addingSuggestedCategory != null)
+                          ? null
+                          : () => _selectSuggestedCategory(suggestion),
+                    ),
+                ],
+              ),
+            ),
+            crossFadeState: _otherCategoriesExpanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _selectSuggestedCategory(
+    CuratedCategorySuggestion suggestion,
+  ) async {
+    final List<CategoryModel> current =
+        ref.read(categoriesListProvider).value ?? const <CategoryModel>[];
+    final String lower = suggestion.name.trim().toLowerCase();
+    final CategoryModel? existing = current
+        .where(
+          (CategoryModel c) =>
+              c.type.toLowerCase() == 'expense' &&
+              c.isActive &&
+              (suggestion.matches(c) || c.name.trim().toLowerCase() == lower),
+        )
+        .firstOrNull;
+    if (existing != null) {
+      setState(() {
+        _categoryId = existing.id;
+        _categoryName = existing.name;
+        _isDirty = true;
+      });
+      return;
+    }
+
+    setState(() => _addingSuggestedCategory = suggestion.id);
+    try {
+      final Set<String> existingIds = <String>{
+        for (final CategoryModel c in current) c.id,
+        for (final ExpenseCategory c in ref.read(expenseDataProvider).categories)
+          c.id,
+      };
+      final String baseId = suggestion.id;
+      final String newId = existingIds.contains(baseId)
+          ? '$baseId-${const Uuid().v4().substring(0, 6)}'
+          : baseId;
+      final CategoryModel created = CategoryModel(
+        id: newId,
+        name: suggestion.name.trim(),
+        type: 'expense',
+      );
+      await ref.read(categoriesListProvider.notifier).addCategory(created);
+      if (mounted) {
+        setState(() {
+          _categoryId = created.id;
+          _categoryName = created.name;
+          _isDirty = true;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        AppFeedback.showError(
+          context,
+          error
+              .toString()
+              .replaceFirst('Bad state: ', '')
+              .replaceFirst('Exception: ', ''),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _addingSuggestedCategory = null);
+      }
+    }
+  }
+
+  Widget _buildPaidByForSection() {
+    final List<String> savedPeople = ref.watch(expenseDataProvider).savedPeople;
+    final List<String> options = <String>{
+      'Me',
+      ...savedPeople,
+      if (_paidBy.trim().isNotEmpty) _paidBy.trim(),
+      if (_paidFor.trim().isNotEmpty) _paidFor.trim(),
+    }.toList(growable: false);
+
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool sideBySide = constraints.maxWidth >= 420;
+        final Widget paidByField = _buildPersonSelectorField(
+          fieldKey: const Key('paid-by-selector'),
+          label: 'PAID BY',
+          selectedValue: _paidBy,
+          icon: Icons.account_balance_wallet_outlined,
+          options: options,
+          onSelected: (String value) {
+            setState(() {
+              _paidBy = value;
+              _isDirty = true;
+            });
+          },
+        );
+        final Widget paidForField = _buildPersonSelectorField(
+          fieldKey: const Key('paid-for-selector'),
+          label: 'PAID FOR',
+          selectedValue: _paidFor,
+          icon: Icons.person_outline_rounded,
+          options: options,
+          onSelected: (String value) {
+            setState(() {
+              _paidFor = value;
+              _isDirty = true;
+            });
+          },
+        );
+        if (sideBySide) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(child: paidByField),
+              const SizedBox(width: AppSpacing.x2),
+              Expanded(child: paidForField),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            paidByField,
+            const SizedBox(height: AppSpacing.x3),
+            paidForField,
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildPersonSelectorField({
+    required Key fieldKey,
+    required String label,
+    required String selectedValue,
+    required IconData icon,
+    required List<String> options,
+    required ValueChanged<String> onSelected,
+  }) {
+    const String addSentinel = '__add_person__';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: AppColors.labels,
+            letterSpacing: 0.8,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.x1),
+        PopupMenuButton<String>(
+          key: fieldKey,
+          enabled: !_isSaving,
+          initialValue: selectedValue,
+          onSelected: (String choice) async {
+            if (choice == addSentinel) {
+              final String? added = await _showAddPersonDialog();
+              if (added != null && mounted) {
+                onSelected(added);
+              }
+            } else {
+              onSelected(choice);
+            }
+          },
+          itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+            for (final String person in options)
+              PopupMenuItem<String>(
+                value: person,
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      person.toLowerCase() == 'me'
+                          ? Icons.person_rounded
+                          : Icons.badge_outlined,
+                      size: 18,
+                      color: person == selectedValue
+                          ? AppColors.brandStart
+                          : AppColors.labels,
+                    ),
+                    const SizedBox(width: AppSpacing.x2),
+                    Expanded(
+                      child: Text(
+                        person,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: person == selectedValue
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    if (person == selectedValue)
+                      const Icon(
+                        Icons.check_rounded,
+                        size: 18,
+                        color: AppColors.brandStart,
+                      ),
+                  ],
+                ),
+              ),
+            const PopupMenuDivider(),
+            const PopupMenuItem<String>(
+              value: addSentinel,
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.person_add_alt_1_rounded,
+                    size: 18,
+                    color: AppColors.brandStart,
+                  ),
+                  SizedBox(width: AppSpacing.x2),
+                  Text(
+                    'Add person',
+                    style: TextStyle(
+                      color: AppColors.brandStart,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          child: InputDecorator(
+            decoration: const InputDecoration(
+              fillColor: AppColors.mutedSurface,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: AppSpacing.x3,
+                vertical: 14,
+              ),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(icon, size: 18, color: AppColors.brandStart),
+                const SizedBox(width: AppSpacing.x2),
+                Expanded(
+                  child: Text(
+                    selectedValue,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: AppColors.labels,
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
+    );
+  }
+
+  Future<String?> _showAddPersonDialog() async {
+    final List<String> existingPeople = <String>[
+      'Me',
+      ...ref.read(expenseDataProvider).savedPeople,
+    ];
+    return showDialog<String>(
+      context: context,
+      builder: (BuildContext ctx) => _AddPersonDialog(
+        existingPeople: existingPeople,
+        onSave: (String rawName) =>
+            ref.read(expenseDataProvider.notifier).addPerson(rawName),
+      ),
     );
   }
 
@@ -1230,13 +1729,17 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   }
 
   Future<void> _showAddCategorySheet() async {
+    final List<CategoryModel> currentList =
+        ref.read(categoriesListProvider).value ?? const <CategoryModel>[];
     final Set<String> existingIds = <String>{
-      for (final CategoryModel c
-          in ref.read(categoriesListProvider).value ?? const <CategoryModel>[])
+      for (final CategoryModel c in currentList) c.id,
+      for (final ExpenseCategory c in ref.read(expenseDataProvider).categories)
         c.id,
-      for (final ExpenseCategory c
-          in ref.read(expenseDataProvider).categories)
-        c.id,
+    };
+    final Set<String> existingNames = <String>{
+      for (final CategoryModel c in currentList)
+        if (c.type.toLowerCase() == _type.name && c.isActive)
+          c.name.trim().toLowerCase(),
     };
 
     await showModalBottomSheet<void>(
@@ -1251,10 +1754,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       builder: (BuildContext ctx) => _AddCategorySheet(
         typeName: _type.name,
         existingIds: existingIds,
-        onSave: (CategoryModel newCat) async {
+        existingNames: existingNames,
+        onSave: (CategoryModel newCat, String iconKey) async {
           await ref
               .read(categoriesListProvider.notifier)
               .addCategory(newCat);
+          await ref
+              .read(expenseDataProvider.notifier)
+              .setCategoryIconKey(newCat.id, iconKey);
           if (mounted) {
             setState(() {
               _categoryId = newCat.id;
@@ -1309,6 +1816,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       paymentMethod: _paymentMethod,
       notes: _notesController.text.trim(),
       updatedAt: _existingUpdatedAt ?? DateTime.now().toUtc().toIso8601String(),
+      paidBy: _type == TransactionType.expense ? _paidBy : 'Me',
+      paidFor: _type == TransactionType.expense ? _paidFor : 'Me',
     );
 
     final TransactionsController controller =
@@ -1427,10 +1936,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     }
   }
 
-  IconData _categoryIcon(String name) => CategoryVisuals.forCategory(
+  IconData _categoryIcon(String name, {String? id}) => CategoryVisuals.forCategory(
     name: name,
     type: _type.name,
-    id: _categoryId ?? '',
+    id: id ?? _categoryId ?? '',
   ).icon;
 }
 
@@ -1500,24 +2009,29 @@ class _TypeOptionButton extends StatelessWidget {
           curve: AppMotion.curve,
           height: 44,
           alignment: Alignment.center,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Icon(
-                icon,
-                size: 18,
-                color: selected ? Colors.white : AppColors.textSecondary,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  color: selected ? Colors.white : AppColors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 15,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(
+                  icon,
+                  size: 18,
+                  color: selected ? Colors.white : AppColors.textSecondary,
                 ),
-              ),
-            ],
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: selected ? Colors.white : AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1529,12 +2043,14 @@ class _AddCategorySheet extends StatefulWidget {
   const _AddCategorySheet({
     required this.typeName,
     required this.existingIds,
+    required this.existingNames,
     required this.onSave,
   });
 
   final String typeName;
   final Set<String> existingIds;
-  final Future<void> Function(CategoryModel category) onSave;
+  final Set<String> existingNames;
+  final Future<void> Function(CategoryModel category, String iconKey) onSave;
 
   @override
   State<_AddCategorySheet> createState() => _AddCategorySheetState();
@@ -1542,6 +2058,7 @@ class _AddCategorySheet extends StatefulWidget {
 
 class _AddCategorySheetState extends State<_AddCategorySheet> {
   final TextEditingController _nameController = TextEditingController();
+  String _selectedIconKey = CategoryVisuals.selectableIcons.keys.first;
   String? _sheetError;
   bool _savingCategory = false;
 
@@ -1555,6 +2072,10 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
     final String name = _nameController.text.trim();
     if (name.isEmpty) {
       setState(() => _sheetError = 'Category name is required');
+      return;
+    }
+    if (widget.existingNames.contains(name.toLowerCase())) {
+      setState(() => _sheetError = 'Category "$name" already exists');
       return;
     }
     setState(() {
@@ -1576,7 +2097,7 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
       type: widget.typeName,
     );
     try {
-      await widget.onSave(newCat);
+      await widget.onSave(newCat, _selectedIconKey);
       if (mounted) {
         Navigator.pop(context);
       }
@@ -1595,6 +2116,9 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
 
   @override
   Widget build(BuildContext context) {
+    final Color accentColor = widget.typeName == 'income'
+        ? AppColors.income
+        : AppColors.brandStart;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.x4,
@@ -1602,54 +2126,213 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
         AppSpacing.x4,
         MediaQuery.viewInsetsOf(context).bottom + AppSpacing.x4,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            'Add ${widget.typeName} category',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'Add ${widget.typeName} category',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.x3),
-          TextField(
-            key: const Key('inline-add-category-field'),
-            controller: _nameController,
-            autofocus: true,
-            maxLength: 40,
-            textCapitalization: TextCapitalization.words,
-            onChanged: (_) {
-              if (_sheetError != null) {
-                setState(() => _sheetError = null);
-              }
-            },
-            decoration: InputDecoration(
-              fillColor: AppColors.card,
-              labelText: 'Category name',
-              hintText: 'e.g. Subscriptions, Gifts',
-              errorText: _sheetError,
+            const SizedBox(height: AppSpacing.x3),
+            TextField(
+              key: const Key('inline-add-category-field'),
+              controller: _nameController,
+              autofocus: true,
+              maxLength: 40,
+              textCapitalization: TextCapitalization.words,
+              onChanged: (_) {
+                if (_sheetError != null) {
+                  setState(() => _sheetError = null);
+                }
+              },
+              decoration: InputDecoration(
+                fillColor: AppColors.card,
+                labelText: 'Category name',
+                hintText: 'e.g. Subscriptions, Gifts',
+                errorText: _sheetError,
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.x3),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              key: const Key('inline-add-category-save-btn'),
-              onPressed: _savingCategory ? null : _submit,
-              child: _savingCategory
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+            const SizedBox(height: AppSpacing.x2),
+            Text(
+              'ICON',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: AppColors.labels,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.x2),
+            SizedBox(
+              height: 112,
+              child: SingleChildScrollView(
+                child: Wrap(
+                  spacing: AppSpacing.x2,
+                  runSpacing: AppSpacing.x2,
+                  children: <Widget>[
+                    for (final MapEntry<String, IconData> entry
+                        in CategoryVisuals.selectableIcons.entries)
+                      InkWell(
+                        key: Key('inline-cat-icon-${entry.key}'),
+                        borderRadius: BorderRadius.circular(AppRadius.tile),
+                        onTap: _savingCategory
+                            ? null
+                            : () => setState(() {
+                                _selectedIconKey = entry.key;
+                              }),
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: _selectedIconKey == entry.key
+                                ? accentColor.withValues(alpha: 0.14)
+                                : AppColors.card,
+                            borderRadius: BorderRadius.circular(AppRadius.tile),
+                            border: Border.all(
+                              color: _selectedIconKey == entry.key
+                                  ? accentColor
+                                  : AppColors.border,
+                              width: _selectedIconKey == entry.key ? 1.8 : 1,
+                            ),
+                          ),
+                          child: Icon(
+                            entry.value,
+                            size: 22,
+                            color: _selectedIconKey == entry.key
+                                ? accentColor
+                                : AppColors.textSecondary,
+                          ),
+                        ),
                       ),
-                    )
-                  : const Text('Add category'),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: AppSpacing.x3),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                key: const Key('inline-add-category-save-btn'),
+                onPressed: _savingCategory ? null : _submit,
+                child: _savingCategory
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      )
+                    : const Text('Add category'),
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _AddPersonDialog extends StatefulWidget {
+  const _AddPersonDialog({
+    required this.existingPeople,
+    required this.onSave,
+  });
+
+  final List<String> existingPeople;
+  final Future<String> Function(String rawName) onSave;
+
+  @override
+  State<_AddPersonDialog> createState() => _AddPersonDialogState();
+}
+
+class _AddPersonDialogState extends State<_AddPersonDialog> {
+  final TextEditingController _nameController = TextEditingController();
+  String? _errorText;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final String trimmed = _nameController.text.trim();
+    if (trimmed.isEmpty) {
+      setState(() => _errorText = 'Please enter a name');
+      return;
+    }
+    final bool duplicate = widget.existingPeople.any(
+      (String existing) => existing.trim().toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (duplicate) {
+      setState(() => _errorText = '"$trimmed" already exists');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _errorText = null;
+    });
+    try {
+      final String savedName = await widget.onSave(trimmed);
+      if (mounted) {
+        Navigator.pop(context, savedName);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _errorText = error
+              .toString()
+              .replaceFirst('Bad state: ', '')
+              .replaceFirst('Exception: ', '');
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add person'),
+      content: TextField(
+        key: const Key('add-person-name-field'),
+        controller: _nameController,
+        autofocus: true,
+        maxLength: 40,
+        textCapitalization: TextCapitalization.words,
+        onChanged: (_) {
+          if (_errorText != null) {
+            setState(() => _errorText = null);
+          }
+        },
+        onSubmitted: (_) {
+          if (!_saving) _submit();
+        },
+        decoration: InputDecoration(
+          labelText: 'Person name',
+          hintText: 'e.g. Adithyan',
+          errorText: _errorText,
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          key: const Key('add-person-save-btn'),
+          onPressed: _saving ? null : _submit,
+          child: _saving
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Save'),
+        ),
+      ],
     );
   }
 }

@@ -52,7 +52,9 @@ class _FirstTimeNotificationPermissionDialogState
         state.permissionState == NotificationPermissionState.permanentlyDenied;
 
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
       title: Row(
         children: <Widget>[
           Container(
@@ -60,7 +62,7 @@ class _FirstTimeNotificationPermissionDialogState
             height: 40,
             decoration: BoxDecoration(
               gradient: AppColors.brandGradient,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.tile),
             ),
             child: const Icon(
               Icons.notifications_active_outlined,
@@ -358,7 +360,7 @@ class _NotificationSettingsSectionState
             child: InkWell(
               key: const Key('settings-notifications-toggle'),
               onTap: _toggleExpanded,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.tile),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Row(

@@ -14,6 +14,8 @@ class ExpenseTransaction {
     this.paymentMethod = '',
     this.notes = '',
     this.updatedAt = '',
+    this.paidBy = 'Me',
+    this.paidFor = 'Me',
   });
 
   final String id;
@@ -26,6 +28,8 @@ class ExpenseTransaction {
   final String paymentMethod;
   final String notes;
   final String updatedAt;
+  final String paidBy;
+  final String paidFor;
 
   List<Object?> toSheetRow() => <Object?>[
     id,
@@ -39,8 +43,21 @@ class ExpenseTransaction {
     sanitizeSheetText(notes),
   ];
 
+  List<Object?> toFullSheetRow({
+    String deletedAt = '',
+    String? overrideUpdatedAt,
+  }) => <Object?>[
+    ...toSheetRow(),
+    deletedAt,
+    overrideUpdatedAt ?? updatedAt,
+    sanitizeSheetText(paidBy.trim().isEmpty ? 'Me' : paidBy),
+    sanitizeSheetText(paidFor.trim().isEmpty ? 'Me' : paidFor),
+  ];
+
   factory ExpenseTransaction.fromSheetRow(List<Object?> row) {
     String text(int index) => index < row.length ? '${row[index] ?? ''}' : '';
+    final String rawPaidBy = restoreSheetText(text(11)).trim();
+    final String rawPaidFor = restoreSheetText(text(12)).trim();
     return ExpenseTransaction(
       id: text(0).trim(),
       type: text(1) == 'income'
@@ -55,6 +72,8 @@ class ExpenseTransaction {
       paymentMethod: restoreSheetText(text(7)),
       notes: restoreSheetText(text(8)),
       updatedAt: sheetRowVersion(row),
+      paidBy: rawPaidBy.isEmpty ? 'Me' : rawPaidBy,
+      paidFor: rawPaidFor.isEmpty ? 'Me' : rawPaidFor,
     );
   }
 
@@ -68,6 +87,8 @@ class ExpenseTransaction {
     String? paymentMethod,
     String? notes,
     String? updatedAt,
+    String? paidBy,
+    String? paidFor,
   }) => ExpenseTransaction(
     id: id,
     type: type ?? this.type,
@@ -79,6 +100,8 @@ class ExpenseTransaction {
     paymentMethod: paymentMethod ?? this.paymentMethod,
     notes: notes ?? this.notes,
     updatedAt: updatedAt ?? this.updatedAt,
+    paidBy: paidBy ?? this.paidBy,
+    paidFor: paidFor ?? this.paidFor,
   );
 
   String get monthKey => DateFormat('yyyy-MM').format(occurredAt);
@@ -104,8 +127,10 @@ String restoreSheetText(String value) =>
 String sheetRowVersion(List<Object?> row) {
   final stored = row.length > 10 ? '${row[10] ?? ''}' : '';
   var hash = 0x811c9dc5;
-  final bytes = row
-      .take(10)
+  final bytes = <Object?>[
+    ...row.take(10),
+    if (row.length > 11) ...row.skip(11).take(2),
+  ]
       .map((cell) => '${cell ?? ''}')
       .join('\u0000')
       .codeUnits;

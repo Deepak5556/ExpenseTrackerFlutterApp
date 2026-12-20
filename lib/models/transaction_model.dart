@@ -18,6 +18,8 @@ class TransactionModel {
     required this.updatedAt,
     this.paymentMethod = '',
     this.notes = '',
+    this.paidBy = 'Me',
+    this.paidFor = 'Me',
   });
 
   final String transactionId;
@@ -33,6 +35,8 @@ class TransactionModel {
   final String paymentMethod;
   final String notes;
   final String updatedAt;
+  final String paidBy;
+  final String paidFor;
 
   TransactionModel copyWith({
     String? title,
@@ -44,6 +48,8 @@ class TransactionModel {
     String? paymentMethod,
     String? notes,
     String? updatedAt,
+    String? paidBy,
+    String? paidFor,
   }) => TransactionModel(
     transactionId: transactionId,
     type: type,
@@ -56,6 +62,8 @@ class TransactionModel {
     paymentMethod: paymentMethod ?? this.paymentMethod,
     notes: notes ?? this.notes,
     updatedAt: updatedAt ?? this.updatedAt,
+    paidBy: paidBy ?? this.paidBy,
+    paidFor: paidFor ?? this.paidFor,
   );
 
   List<Object?> toSheetRow() => <Object?>[
@@ -70,6 +78,8 @@ class TransactionModel {
     _safe(notes),
     '',
     updatedAt,
+    _safe(paidBy.trim().isEmpty ? 'Me' : paidBy),
+    _safe(paidFor.trim().isEmpty ? 'Me' : paidFor),
   ];
 
   factory TransactionModel.fromSheetRow(List<Object?> row) {
@@ -87,6 +97,8 @@ class TransactionModel {
         : dateTime.contains('T')
         ? <String>[dateTime.substring(0, 10), dateTime.substring(11, 16)]
         : <String>[dateTime, ''];
+    final String rawPaidBy = _unescape(cell(11)).trim();
+    final String rawPaidFor = _unescape(cell(12)).trim();
     return TransactionModel(
       transactionId: cell(0),
       type: TransactionType.values.byName(cell(1)),
@@ -99,6 +111,8 @@ class TransactionModel {
       paymentMethod: _unescape(cell(7)),
       notes: _unescape(cell(8)),
       updatedAt: sheetRowVersion(row),
+      paidBy: rawPaidBy.isEmpty ? 'Me' : rawPaidBy,
+      paidFor: rawPaidFor.isEmpty ? 'Me' : rawPaidFor,
     );
   }
 
@@ -115,7 +129,9 @@ class TransactionModel {
       time == other.time &&
       paymentMethod == other.paymentMethod &&
       notes == other.notes &&
-      updatedAt == other.updatedAt;
+      updatedAt == other.updatedAt &&
+      paidBy == other.paidBy &&
+      paidFor == other.paidFor;
   @override
   int get hashCode => Object.hash(
     transactionId,
@@ -129,6 +145,8 @@ class TransactionModel {
     paymentMethod,
     notes,
     updatedAt,
+    paidBy,
+    paidFor,
   );
 }
 

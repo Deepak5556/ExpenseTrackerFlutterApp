@@ -16,6 +16,7 @@ import '../../../features/data/expense_data_provider.dart';
 import '../../../models/expense_category.dart';
 import '../../../models/expense_transaction.dart';
 import 'widgets/analytics_charts.dart';
+import 'widgets/paid_by_for_summary_card.dart';
 
 class AnalyticsScreen extends ConsumerStatefulWidget {
   const AnalyticsScreen({super.key});
@@ -429,21 +430,22 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.x3),
-                              _buildChartCards(
-                                context: context,
-                                sizeClass: sizeClass,
-                                compact320: compact320,
-                                yearlyPoints: yearlyPoints,
-                                breakdown: breakdown,
-                                heroSpentMinor: heroSpentMinor,
-                                heroPeriodName: heroPeriodName,
-                                currency: data.currency,
-                                categoryBudgets: categoryBudgets,
-                                dailyStats: dailyStats,
-                                currentShortLabel: currentShortLabel,
-                                previousShortLabel: previousShortLabel,
-                                comparisonItems: comparisonItems,
-                              ),
+                                _buildChartCards(
+                                  context: context,
+                                  sizeClass: sizeClass,
+                                  compact320: compact320,
+                                  transactions: data.transactions,
+                                  yearlyPoints: yearlyPoints,
+                                  breakdown: breakdown,
+                                  heroSpentMinor: heroSpentMinor,
+                                  heroPeriodName: heroPeriodName,
+                                  currency: data.currency,
+                                  categoryBudgets: categoryBudgets,
+                                  dailyStats: dailyStats,
+                                  currentShortLabel: currentShortLabel,
+                                  previousShortLabel: previousShortLabel,
+                                  comparisonItems: comparisonItems,
+                                ),
                             ],
                           ],
                         ),
@@ -463,6 +465,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     required BuildContext context,
     required WindowSizeClass sizeClass,
     required bool compact320,
+    required List<ExpenseTransaction> transactions,
     required List<MonthlySpendPoint> yearlyPoints,
     required List<CategorySpendSummary> breakdown,
     required int heroSpentMinor,
@@ -504,6 +507,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       previousLabel: previousShortLabel,
       currency: currency,
     );
+    final Widget paidByForSummary = PaidByForSummaryCard(
+      transactions: transactions,
+      currency: currency,
+    );
 
     if (sizeClass.isExpanded) {
       return Row(
@@ -530,6 +537,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 savingsTrend,
                 const SizedBox(height: AppSpacing.x3),
                 dailyAverage,
+                const SizedBox(height: AppSpacing.x3),
+                paidByForSummary,
               ],
             ),
           ),
@@ -549,6 +558,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         dailyAverage,
         const SizedBox(height: AppSpacing.x3),
         monthlyComparison,
+        const SizedBox(height: AppSpacing.x3),
+        paidByForSummary,
       ],
     );
   }
@@ -661,7 +672,7 @@ class _GradientDropdownPill<T> extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
       ),
       child: DropdownButtonHideUnderline(

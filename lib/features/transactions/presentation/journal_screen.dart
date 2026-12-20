@@ -102,7 +102,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
             item.title.toLowerCase().contains(query) ||
             item.categoryName.toLowerCase().contains(query) ||
             item.notes.toLowerCase().contains(query) ||
-            item.paymentMethod.toLowerCase().contains(query);
+            item.paymentMethod.toLowerCase().contains(query) ||
+            item.paidBy.toLowerCase().contains(query) ||
+            item.paidFor.toLowerCase().contains(query);
         if (!textHit &&
             (!hasAmountToken ||
                 !formatMoney(
@@ -711,7 +713,7 @@ class _GPaySummaryHeader extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.x4),
         decoration: BoxDecoration(
           color: AppColors.card,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(color: AppColors.border),
         ),
         child: const Row(
@@ -731,7 +733,7 @@ class _GPaySummaryHeader extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
@@ -821,15 +823,15 @@ class _GPayFilterPill extends StatelessWidget {
 
     return Material(
       color: bg,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         onTap: onTap,
         onLongPress: onLongPress,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
             border: Border.all(color: borderColor),
           ),
           child: Row(
@@ -879,7 +881,7 @@ class _GPayDropdownPill<T> extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
         color: selected ? AppColors.orangePillSurface : AppColors.card,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(
           color: selected
               ? AppColors.brandEnd.withValues(alpha: 0.4)
@@ -930,9 +932,15 @@ class _GPayTransactionTile extends StatelessWidget {
     final String timeStr = formatTime24h(item.occurredAt);
     final String catLabel = TextCapitalizer.label(item.categoryName);
     final String methodLabel = TextCapitalizer.label(item.paymentMethod);
+    final String paidBy = item.paidBy.trim().isEmpty ? 'Me' : item.paidBy.trim();
+    final String paidFor =
+        item.paidFor.trim().isEmpty ? 'Me' : item.paidFor.trim();
+    final bool hasCustomPeople =
+        !income && (paidBy.toLowerCase() != 'me' || paidFor.toLowerCase() != 'me');
+    final String peopleTag = hasCustomPeople ? ' · $paidBy → $paidFor' : '';
     final String subtitle = methodLabel.trim().isNotEmpty
-        ? '$timeStr · $catLabel · $methodLabel'
-        : '$timeStr · $catLabel';
+        ? '$timeStr · $catLabel · $methodLabel$peopleTag'
+        : '$timeStr · $catLabel$peopleTag';
 
     return InkWell(
       onTap: () => context.push('/transaction/${item.id}'),

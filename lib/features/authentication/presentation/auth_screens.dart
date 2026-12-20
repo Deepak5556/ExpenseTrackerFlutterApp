@@ -176,10 +176,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                                 medium: 260,
                                 expanded: 300,
                               ),
-                              padding: const EdgeInsets.all(24),
+                              padding: const EdgeInsets.all(AppSpacing.x6),
                               decoration: BoxDecoration(
                                 color: Colors.white,
-                                borderRadius: BorderRadius.circular(28),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.card,
+                                ),
                                 boxShadow: AppShadows.card,
                               ),
                               child: _OnboardingIllustration(index: index),
@@ -304,7 +306,7 @@ class _OnboardingIllustration extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: AppColors.incomeSurface,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(AppRadius.card),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -379,7 +381,7 @@ class _MiniBar extends StatelessWidget {
     height: height,
     decoration: BoxDecoration(
       gradient: AppColors.brandGradient,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.tile),
     ),
   );
 }
@@ -427,7 +429,7 @@ class LoginScreen extends ConsumerWidget {
                     child: SafeArea(
                       child: Center(
                         child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(24),
+                          padding: const EdgeInsets.all(AppSpacing.x6),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: <Widget>[
@@ -505,7 +507,7 @@ class LoginScreen extends ConsumerWidget {
                           bottom: false,
                           child: Center(
                             child: Padding(
-                              padding: const EdgeInsets.all(24),
+                              padding: const EdgeInsets.all(AppSpacing.x6),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[

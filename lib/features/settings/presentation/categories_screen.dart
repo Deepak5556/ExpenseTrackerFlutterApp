@@ -110,7 +110,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                             ),
                             decoration: BoxDecoration(
                               color: AppColors.orangePillSurface,
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.tile,
+                              ),
                             ),
                             child: const Row(
                               mainAxisSize: MainAxisSize.min,
@@ -209,13 +211,16 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
         )
         .toList(growable: false);
 
-    final ExpenseCategory? result = await showModalBottomSheet<ExpenseCategory>(
+    final _CategoryEditorResult? result =
+        await showModalBottomSheet<_CategoryEditorResult>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
       ),
       builder: (BuildContext sheetContext) => _CategoryEditorSheet(
         category: category,
@@ -226,9 +231,18 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     if (result == null || !mounted) return;
     try {
       if (category == null) {
-        await ref.read(expenseDataProvider.notifier).addCategory(result);
+        await ref
+            .read(expenseDataProvider.notifier)
+            .addCategory(result.category);
       } else {
-        await ref.read(expenseDataProvider.notifier).updateCategory(result);
+        await ref
+            .read(expenseDataProvider.notifier)
+            .updateCategory(result.category);
+      }
+      if (result.iconKey != null) {
+        await ref
+            .read(expenseDataProvider.notifier)
+            .setCategoryIconKey(result.category.id, result.iconKey!);
       }
     } catch (error) {
       if (mounted) {
@@ -431,7 +445,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                       padding: const EdgeInsets.all(AppSpacing.x3),
                       decoration: BoxDecoration(
                         color: AppColors.orangePillSurface,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadius.tile),
                       ),
                       child: Row(
                         children: <Widget>[
@@ -597,6 +611,16 @@ class _CategoryTile extends StatelessWidget {
   }
 }
 
+class _CategoryEditorResult {
+  const _CategoryEditorResult({
+    required this.category,
+    this.iconKey,
+  });
+
+  final ExpenseCategory category;
+  final String? iconKey;
+}
+
 class _CategoryEditorSheet extends StatefulWidget {
   const _CategoryEditorSheet({
     required this.category,
@@ -616,6 +640,7 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
   late final TextEditingController _nameController;
   late String _type;
   late bool _isActive;
+  String? _selectedIconKey;
   String? _errorText;
 
   @override
@@ -624,6 +649,9 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
     _nameController = TextEditingController(text: widget.category?.name ?? '');
     _type = widget.initialType;
     _isActive = widget.category?.isActive ?? true;
+    _selectedIconKey = widget.category != null
+        ? CategoryVisuals.customIconKeyFor(widget.category!.id)
+        : CategoryVisuals.selectableIcons.keys.first;
   }
 
   @override
@@ -645,12 +673,15 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
     }
     Navigator.pop(
       context,
-      ExpenseCategory(
-        id: widget.category?.id ?? const Uuid().v4(),
-        name: _nameController.text.trim(),
-        type: _type,
-        isActive: _isActive,
-        monthlyBudgetMinor: widget.category?.monthlyBudgetMinor ?? 0,
+      _CategoryEditorResult(
+        category: ExpenseCategory(
+          id: widget.category?.id ?? const Uuid().v4(),
+          name: _nameController.text.trim(),
+          type: _type,
+          isActive: _isActive,
+          monthlyBudgetMinor: widget.category?.monthlyBudgetMinor ?? 0,
+        ),
+        iconKey: _selectedIconKey,
       ),
     );
   }
@@ -658,6 +689,9 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final EdgeInsets viewInsets = MediaQuery.viewInsetsOf(context);
+    final Color accentColor = _type == 'income'
+        ? AppColors.income
+        : AppColors.brandStart;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.x4,
@@ -665,73 +699,127 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
         AppSpacing.x4,
         viewInsets.bottom + AppSpacing.x5,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            widget.category == null ? 'New category' : 'Edit category',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.x3),
-          TextField(
-            key: const Key('category-sheet-name-field'),
-            controller: _nameController,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(
-              labelText: 'Category name',
-              errorText: _errorText,
-            ),
-            onChanged: (_) {
-              if (_errorText != null) {
-                setState(() => _errorText = null);
-              }
-            },
-          ),
-          const SizedBox(height: AppSpacing.x3),
-          SegmentedButton<String>(
-            segments: const <ButtonSegment<String>>[
-              ButtonSegment<String>(value: 'expense', label: Text('Expense')),
-              ButtonSegment<String>(value: 'income', label: Text('Income')),
-            ],
-            selected: <String>{_type},
-            onSelectionChanged: (Set<String> value) => setState(() {
-              _type = value.single;
-              _errorText = null;
-            }),
-          ),
-          if (widget.category != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.x2),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Active category'),
-              subtitle: const Text(
-                'Archived categories remain linked to past records.',
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              widget.category == null ? 'New category' : 'Edit category',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
-              value: _isActive,
-              onChanged: (bool val) => setState(() => _isActive = val),
+            ),
+            const SizedBox(height: AppSpacing.x3),
+            TextField(
+              key: const Key('category-sheet-name-field'),
+              controller: _nameController,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: 'Category name',
+                errorText: _errorText,
+              ),
+              onChanged: (_) {
+                if (_errorText != null) {
+                  setState(() => _errorText = null);
+                }
+              },
+            ),
+            const SizedBox(height: AppSpacing.x3),
+            SegmentedButton<String>(
+              segments: const <ButtonSegment<String>>[
+                ButtonSegment<String>(value: 'expense', label: Text('Expense')),
+                ButtonSegment<String>(value: 'income', label: Text('Income')),
+              ],
+              selected: <String>{_type},
+              onSelectionChanged: (Set<String> value) => setState(() {
+                _type = value.single;
+                _errorText = null;
+              }),
+            ),
+            const SizedBox(height: AppSpacing.x3),
+            Text(
+              'ICON',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: AppColors.labels,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.x2),
+            SizedBox(
+              height: 112,
+              child: SingleChildScrollView(
+                child: Wrap(
+                  spacing: AppSpacing.x2,
+                  runSpacing: AppSpacing.x2,
+                  children: <Widget>[
+                    for (final MapEntry<String, IconData> entry
+                        in CategoryVisuals.selectableIcons.entries)
+                      InkWell(
+                        key: Key('cat-editor-icon-${entry.key}'),
+                        borderRadius: BorderRadius.circular(AppRadius.tile),
+                        onTap: () => setState(() {
+                          _selectedIconKey = entry.key;
+                        }),
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: _selectedIconKey == entry.key
+                                ? accentColor.withValues(alpha: 0.14)
+                                : AppColors.mutedSurface,
+                            borderRadius: BorderRadius.circular(AppRadius.tile),
+                            border: Border.all(
+                              color: _selectedIconKey == entry.key
+                                  ? accentColor
+                                  : AppColors.border,
+                              width: _selectedIconKey == entry.key ? 1.8 : 1,
+                            ),
+                          ),
+                          child: Icon(
+                            entry.value,
+                            size: 22,
+                            color: _selectedIconKey == entry.key
+                                ? accentColor
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (widget.category != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.x2),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Active category'),
+                subtitle: const Text(
+                  'Archived categories remain linked to past records.',
+                ),
+                value: _isActive,
+                onChanged: (bool val) => setState(() => _isActive = val),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.x4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: AppSpacing.x2),
+                FilledButton(
+                  key: const Key('category-sheet-save-btn'),
+                  onPressed: _save,
+                  child: const Text('Save'),
+                ),
+              ],
             ),
           ],
-          const SizedBox(height: AppSpacing.x4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              const SizedBox(width: AppSpacing.x2),
-              FilledButton(
-                key: const Key('category-sheet-save-btn'),
-                onPressed: _save,
-                child: const Text('Save'),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }

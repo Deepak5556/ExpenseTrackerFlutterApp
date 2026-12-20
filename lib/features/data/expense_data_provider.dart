@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +7,7 @@ import '../../core/errors/app_failure.dart';
 import '../../core/errors/auth_failure.dart';
 import '../../core/storage/cache_config.dart';
 import '../../core/storage/cache_manager.dart';
+import '../../core/utils/category_visuals.dart';
 import '../../core/utils/transaction_deduplicator.dart';
 import '../../models/category_model.dart';
 import '../../models/expense_category.dart';
@@ -161,6 +163,56 @@ class ExpenseDataState {
     final String code = (settings['currency'] ?? cachedCurrency ?? 'INR')
         .trim();
     return code.isEmpty ? 'INR' : code.toUpperCase();
+  }
+
+  /// Saved people isolated to the current workbook/account (excludes `'Me'`,
+  /// which UI dropdowns always include first as the default).
+  List<String> get savedPeople {
+    final Map<String, String> byLower = <String, String>{};
+    void addCandidate(String raw) {
+      final String clean = raw.trim();
+      if (clean.isEmpty) return;
+      final String lower = clean.toLowerCase();
+      if (lower == 'me') return;
+      byLower.putIfAbsent(lower, () => clean);
+    }
+
+    final String rawJson = (settings['saved_people'] ?? '').trim();
+    if (rawJson.isNotEmpty) {
+      try {
+        final Object? decoded = jsonDecode(rawJson);
+        if (decoded is List<dynamic>) {
+          for (final dynamic entry in decoded) {
+            if (entry is String) addCandidate(entry);
+          }
+        }
+      } catch (_) {}
+    }
+
+    for (final exp.ExpenseTransaction tx in transactions) {
+      addCandidate(tx.paidBy);
+      addCandidate(tx.paidFor);
+    }
+
+    final List<String> sorted = byLower.values.toList(growable: false)
+      ..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return sorted;
+  }
+
+  Map<String, String> get categoryIconKeys {
+    final String raw = (settings['category_icons'] ?? '').trim();
+    if (raw.isEmpty) return const <String, String>{};
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return <String, String>{
+          for (final MapEntry<String, dynamic> e in decoded.entries)
+            if (e.value is String && '${e.value}'.trim().isNotEmpty)
+              e.key: '${e.value}'.trim(),
+        };
+      }
+    } catch (_) {}
+    return const <String, String>{};
   }
 
   ExpenseDataState copyWith({
@@ -649,6 +701,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         }
       }
 
+      _hydrateCategoryVisuals(resolvedSettings);
       state = state.copyWith(
         transactions: syncedTransactions,
         categories: snapshot.categories,
@@ -861,6 +914,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       paymentMethod: item.paymentMethod,
       notes: item.notes,
       updatedAt: item.updatedAt,
+      paidBy: item.paidBy,
+      paidFor: item.paidFor,
     );
   }
 
@@ -872,6 +927,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     required DateTime occurredAt,
     String paymentMethod = '',
     String notes = '',
+    String paidBy = 'Me',
+    String paidFor = 'Me',
   }) async {
     await _runSaving(() async {
       _mutationSeq++;
@@ -883,6 +940,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         occurredAt: occurredAt,
         paymentMethod: paymentMethod,
         notes: notes,
+        paidBy: paidBy,
+        paidFor: paidFor,
       );
       state = state.copyWith(
         transactions: upsertExpenseTransaction(state.transactions, item),
@@ -1081,6 +1140,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
                     paymentMethod: t.paymentMethod,
                     notes: t.notes,
                     updatedAt: stamp,
+                    paidBy: t.paidBy,
+                    paidFor: t.paidFor,
                   )
                 : t,
           )
@@ -1220,6 +1281,100 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       );
       await _persistFinancialCache();
     });
+  }
+
+  /// Adds a unique saved person (`saved_people` in Google Sheets `Settings!A:B`),
+  /// rejecting empty or case-insensitive duplicate names and `'Me'`.
+  Future<String> addPerson(String rawName) async {
+    final String trimmed = rawName.trim();
+    if (trimmed.isEmpty) {
+      throw const FormatException('Person name is required.');
+    }
+    if (trimmed.length > 50) {
+      throw const FormatException('Person name must be 50 characters or less.');
+    }
+    final String lower = trimmed.toLowerCase();
+    if (lower == 'me') {
+      throw const FormatException('"Me" is already the default option.');
+    }
+    final List<String> current = state.savedPeople;
+    if (current.any((String p) => p.trim().toLowerCase() == lower)) {
+      throw FormatException('A person named "$trimmed" already exists.');
+    }
+
+    final List<String> nextPeople = <String>[...current, trimmed]
+      ..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final String encoded = jsonEncode(nextPeople);
+    final Map<String, String> nextSettings = <String, String>{
+      ...state.settings,
+      'saved_people': encoded,
+    };
+
+    if (state.isConnected) {
+      await _runSaving(() async {
+        await _repository.upsertSettings(<String, Object?>{
+          'saved_people': encoded,
+        });
+        state = state.copyWith(
+          settings: nextSettings,
+          syncStatus: SyncStatus.synced,
+        );
+        await _persistFinancialCache();
+      });
+    } else {
+      state = state.copyWith(settings: nextSettings);
+    }
+    return trimmed;
+  }
+
+  /// Persists an optional category icon selection in `Settings!A:B` (`category_icons`)
+  /// without modifying the 5-column `Categories!A:E` spreadsheet schema.
+  Future<void> setCategoryIconKey(String categoryId, String iconKey) async {
+    final String cleanId = categoryId.trim();
+    if (cleanId.isEmpty || !CategoryVisuals.selectableIcons.containsKey(iconKey)) {
+      return;
+    }
+    CategoryVisuals.setCustomIconKey(cleanId, iconKey);
+    final Map<String, String> nextMap = <String, String>{
+      ...state.categoryIconKeys,
+      cleanId: iconKey,
+    };
+    final String encoded = jsonEncode(nextMap);
+    final Map<String, String> nextSettings = <String, String>{
+      ...state.settings,
+      'category_icons': encoded,
+    };
+    if (state.isConnected) {
+      try {
+        await _repository.upsertSettings(<String, Object?>{
+          'category_icons': encoded,
+        });
+        state = state.copyWith(settings: nextSettings);
+        await _persistFinancialCache();
+      } catch (_) {
+        state = state.copyWith(settings: nextSettings);
+      }
+    } else {
+      state = state.copyWith(settings: nextSettings);
+    }
+  }
+
+  void _hydrateCategoryVisuals(Map<String, String> settingsMap) {
+    final String raw = (settingsMap['category_icons'] ?? '').trim();
+    if (raw.isEmpty) {
+      CategoryVisuals.hydrateCustomIconKeys(const <String, String>{});
+      return;
+    }
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        CategoryVisuals.hydrateCustomIconKeys(<String, String>{
+          for (final MapEntry<String, dynamic> e in decoded.entries)
+            if (e.value is String && '${e.value}'.trim().isNotEmpty)
+              e.key: '${e.value}'.trim(),
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> setBudget(

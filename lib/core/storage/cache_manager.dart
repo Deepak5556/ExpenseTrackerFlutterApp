@@ -169,6 +169,8 @@ class CachedFinancialSnapshot {
           'paymentMethod': tx.paymentMethod,
           'notes': tx.notes,
           'updatedAt': tx.updatedAt,
+          'paidBy': tx.paidBy,
+          'paidFor': tx.paidFor,
         },
     ],
     'categories': <Map<String, Object?>>[
@@ -238,6 +240,12 @@ class CachedFinancialSnapshot {
                 paymentMethod: '${item['paymentMethod'] ?? ''}',
                 notes: '${item['notes'] ?? ''}',
                 updatedAt: '${item['updatedAt'] ?? ''}',
+                paidBy: '${item['paidBy'] ?? ''}'.trim().isEmpty
+                    ? 'Me'
+                    : '${item['paidBy']}'.trim(),
+                paidFor: '${item['paidFor'] ?? ''}'.trim().isEmpty
+                    ? 'Me'
+                    : '${item['paidFor']}'.trim(),
               ),
         ]),
         categories: <ExpenseCategory>[

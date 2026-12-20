@@ -35,6 +35,52 @@ abstract final class CategoryVisuals {
     (Color(0xFFE0F2FE), Color(0xFF0369A1)),
   ];
 
+  static const Map<String, IconData> selectableIcons = <String, IconData>{
+    'restaurant': Icons.restaurant_rounded,
+    'groceries': Icons.local_grocery_store_rounded,
+    'transport': Icons.directions_car_rounded,
+    'shopping': Icons.shopping_bag_rounded,
+    'bills': Icons.receipt_long_rounded,
+    'rent': Icons.home_rounded,
+    'health': Icons.local_hospital_outlined,
+    'education': Icons.school_outlined,
+    'entertainment': Icons.movie_outlined,
+    'travel': Icons.flight_takeoff_rounded,
+    'personal': Icons.spa_outlined,
+    'fuel': Icons.local_gas_station_rounded,
+    'gifts': Icons.card_giftcard_rounded,
+    'fitness': Icons.fitness_center_rounded,
+    'electronics': Icons.devices_outlined,
+    'insurance': Icons.verified_user_outlined,
+    'pets': Icons.pets_rounded,
+    'donations': Icons.volunteer_activism_outlined,
+    'maintenance': Icons.build_outlined,
+    'subscriptions': Icons.autorenew_rounded,
+    'taxes': Icons.account_balance_outlined,
+    'family': Icons.family_restroom_rounded,
+    'income': Icons.south_west_rounded,
+    'other': Icons.category_outlined,
+  };
+
+  static final Map<String, String> _customIconKeysByCategoryId =
+      <String, String>{};
+
+  static void setCustomIconKey(String categoryId, String iconKey) {
+    final String cleanId = categoryId.trim();
+    if (cleanId.isNotEmpty && selectableIcons.containsKey(iconKey)) {
+      _customIconKeysByCategoryId[cleanId] = iconKey;
+    }
+  }
+
+  static void hydrateCustomIconKeys(Map<String, String> map) {
+    _customIconKeysByCategoryId
+      ..clear()
+      ..addAll(map);
+  }
+
+  static String? customIconKeyFor(String categoryId) =>
+      _customIconKeysByCategoryId[categoryId.trim()];
+
   static const Map<String, IconData> _defaultIcons = <String, IconData>{
     'food': Icons.restaurant_rounded,
     'food & dining': Icons.restaurant_rounded,
@@ -43,11 +89,29 @@ abstract final class CategoryVisuals {
     'fruits': Icons.eco_rounded,
     'groceries': Icons.local_grocery_store_rounded,
     'transport': Icons.directions_car_rounded,
+    'transportation': Icons.directions_car_rounded,
     'shopping': Icons.shopping_bag_rounded,
     'home': Icons.home_rounded,
+    'rent': Icons.home_rounded,
     'bills & utilities': Icons.receipt_long_rounded,
-    'entertainment': Icons.movie_outlined,
+    'healthcare': Icons.local_hospital_outlined,
     'health & medical': Icons.local_hospital_outlined,
+    'education': Icons.school_outlined,
+    'entertainment': Icons.movie_outlined,
+    'travel': Icons.flight_takeoff_rounded,
+    'personal care': Icons.spa_outlined,
+    'fuel': Icons.local_gas_station_rounded,
+    'gifts': Icons.card_giftcard_rounded,
+    'fitness': Icons.fitness_center_rounded,
+    'electronics': Icons.devices_outlined,
+    'insurance': Icons.verified_user_outlined,
+    'pets': Icons.pets_rounded,
+    'donations': Icons.volunteer_activism_outlined,
+    'maintenance': Icons.build_outlined,
+    'subscriptions': Icons.autorenew_rounded,
+    'taxes': Icons.account_balance_outlined,
+    'family expenses': Icons.family_restroom_rounded,
+    'other miscellaneous expenses': Icons.category_rounded,
     'salary': Icons.account_balance_wallet_rounded,
     'freelancing': Icons.laptop_mac_rounded,
     'freelance': Icons.laptop_mac_rounded,
@@ -88,7 +152,10 @@ abstract final class CategoryVisuals {
     final String normalizedId = id.trim().toLowerCase();
     final bool isIncome = type.trim().toLowerCase() == 'income';
 
+    final IconData? overriddenIcon =
+        selectableIcons[_customIconKeysByCategoryId[id.trim()]];
     final IconData icon =
+        overriddenIcon ??
         _defaultIcons[normalizedName] ??
         _defaultIcons[normalizedId] ??
         (isIncome ? Icons.south_west_rounded : Icons.label_outline_rounded);

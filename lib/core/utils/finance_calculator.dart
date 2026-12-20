@@ -1,6 +1,7 @@
 import '../../models/expense_category.dart';
 import '../../models/expense_transaction.dart';
 import 'financial_summary.dart';
+import 'transaction_deduplicator.dart';
 
 enum AnalyticsPeriodMode { month, year }
 
@@ -538,4 +539,140 @@ abstract final class FinanceCalculator {
     final String label = full[idx];
     return shortLetters ? label.substring(0, 1) : label;
   }
+
+  /// Computes separate, non-settlement Paid By and Paid For totals across
+  /// deduplicated expense transactions in the chosen filter window.
+  static PaidByForSummary paidByForSummary({
+    required List<ExpenseTransaction> transactions,
+    required PaidByForFilter filter,
+    DateTime? now,
+    DateTime? customStart,
+    DateTime? customEnd,
+  }) {
+    final DateTime refNow = now ?? DateTime.now();
+    final DateTime currentMonth = DateTime(refNow.year, refNow.month);
+    final DateTime previousMonth = DateTime(refNow.year, refNow.month - 1);
+
+    final List<ExpenseTransaction> deduped =
+        deduplicateExpenseTransactions(transactions);
+    final Map<String, int> paidByTotals = <String, int>{};
+    final Map<String, int> paidByCounts = <String, int>{};
+    final Map<String, String> paidByCanonical = <String, String>{};
+
+    final Map<String, int> paidForTotals = <String, int>{};
+    final Map<String, int> paidForCounts = <String, int>{};
+    final Map<String, String> paidForCanonical = <String, String>{};
+
+    final List<ExpenseTransaction> matchingTransactions =
+        <ExpenseTransaction>[];
+
+    final DateTime? rangeStart = customStart != null
+        ? DateTime(customStart.year, customStart.month, customStart.day)
+        : null;
+    final DateTime? rangeEnd = customEnd != null
+        ? DateTime(customEnd.year, customEnd.month, customEnd.day)
+        : null;
+
+    for (final ExpenseTransaction tx in deduped) {
+      if (tx.type != TransactionType.expense) continue;
+      final DateTime local = tx.occurredAt.isUtc
+          ? tx.occurredAt.toLocal()
+          : tx.occurredAt;
+      final DateTime day = DateTime(local.year, local.month, local.day);
+
+      final bool inFilter = switch (filter) {
+        PaidByForFilter.allTime => true,
+        PaidByForFilter.currentMonth =>
+          day.year == currentMonth.year && day.month == currentMonth.month,
+        PaidByForFilter.previousMonth =>
+          day.year == previousMonth.year && day.month == previousMonth.month,
+        PaidByForFilter.customRange =>
+          (rangeStart == null || !day.isBefore(rangeStart)) &&
+              (rangeEnd == null || !day.isAfter(rangeEnd)),
+      };
+      if (!inFilter) continue;
+
+      matchingTransactions.add(tx);
+
+      final String rawBy = tx.paidBy.trim().isEmpty ? 'Me' : tx.paidBy.trim();
+      final String byKey = rawBy.toLowerCase();
+      paidByCanonical.putIfAbsent(byKey, () => rawBy);
+      paidByTotals.update(
+        byKey,
+        (int v) => v + tx.amountMinor,
+        ifAbsent: () => tx.amountMinor,
+      );
+      paidByCounts.update(byKey, (int v) => v + 1, ifAbsent: () => 1);
+
+      final String rawFor =
+          tx.paidFor.trim().isEmpty ? 'Me' : tx.paidFor.trim();
+      final String forKey = rawFor.toLowerCase();
+      paidForCanonical.putIfAbsent(forKey, () => rawFor);
+      paidForTotals.update(
+        forKey,
+        (int v) => v + tx.amountMinor,
+        ifAbsent: () => tx.amountMinor,
+      );
+      paidForCounts.update(forKey, (int v) => v + 1, ifAbsent: () => 1);
+    }
+
+    List<PersonSpendTotal> buildSorted(
+      Map<String, int> totals,
+      Map<String, int> counts,
+      Map<String, String> names,
+    ) {
+      final List<PersonSpendTotal> list = totals.entries
+          .map(
+            (MapEntry<String, int> e) => PersonSpendTotal(
+              personName: names[e.key] ?? 'Me',
+              totalMinor: e.value,
+              transactionCount: counts[e.key] ?? 0,
+            ),
+          )
+          .toList(growable: false)
+        ..sort((PersonSpendTotal a, PersonSpendTotal b) {
+          final int cmp = b.totalMinor.compareTo(a.totalMinor);
+          if (cmp != 0) return cmp;
+          return a.personName.toLowerCase().compareTo(b.personName.toLowerCase());
+        });
+      return list;
+    }
+
+    matchingTransactions.sort(
+      (ExpenseTransaction a, ExpenseTransaction b) =>
+          b.occurredAt.compareTo(a.occurredAt),
+    );
+
+    return PaidByForSummary(
+      paidByTotals: buildSorted(paidByTotals, paidByCounts, paidByCanonical),
+      paidForTotals: buildSorted(paidForTotals, paidForCounts, paidForCanonical),
+      transactions: matchingTransactions,
+    );
+  }
+}
+
+enum PaidByForFilter { currentMonth, previousMonth, allTime, customRange }
+
+class PersonSpendTotal {
+  const PersonSpendTotal({
+    required this.personName,
+    required this.totalMinor,
+    required this.transactionCount,
+  });
+
+  final String personName;
+  final int totalMinor;
+  final int transactionCount;
+}
+
+class PaidByForSummary {
+  const PaidByForSummary({
+    required this.paidByTotals,
+    required this.paidForTotals,
+    required this.transactions,
+  });
+
+  final List<PersonSpendTotal> paidByTotals;
+  final List<PersonSpendTotal> paidForTotals;
+  final List<ExpenseTransaction> transactions;
 }

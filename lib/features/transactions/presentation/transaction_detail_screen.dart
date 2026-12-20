@@ -165,7 +165,7 @@ class _TransactionDetailScreenState
                         ),
                         decoration: BoxDecoration(
                           color: AppColors.incomeSurface,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -195,7 +195,7 @@ class _TransactionDetailScreenState
                 Container(
                   decoration: BoxDecoration(
                     color: AppColors.card,
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     border: Border.all(color: AppColors.border),
                     boxShadow: AppShadows.card,
                   ),
@@ -214,7 +214,9 @@ class _TransactionDetailScreenState
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
                                 color: AppColors.mutedSurface,
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.tile,
+                                ),
                                 border: Border.all(color: AppColors.border),
                               ),
                               child: Icon(
@@ -280,6 +282,30 @@ class _TransactionDetailScreenState
                                   '${formatDate(item.occurredAt)} · ${formatTime24h(item.occurredAt)}',
                               icon: Icons.schedule_rounded,
                             ),
+                            if (item.type == TransactionType.expense) ...<Widget>[
+                              const Divider(
+                                height: 1,
+                                color: AppColors.divider,
+                              ),
+                              _DetailRow(
+                                label: 'Paid by',
+                                value: item.paidBy.trim().isEmpty
+                                    ? 'Me'
+                                    : item.paidBy.trim(),
+                                icon: Icons.account_balance_wallet_outlined,
+                              ),
+                              const Divider(
+                                height: 1,
+                                color: AppColors.divider,
+                              ),
+                              _DetailRow(
+                                label: 'Paid for',
+                                value: item.paidFor.trim().isEmpty
+                                    ? 'Me'
+                                    : item.paidFor.trim(),
+                                icon: Icons.person_outline_rounded,
+                              ),
+                            ],
                             if (item.notes.isNotEmpty) ...<Widget>[
                               const Divider(height: 1, color: AppColors.divider),
                               _DetailRow(

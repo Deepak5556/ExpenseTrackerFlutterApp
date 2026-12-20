@@ -106,7 +106,7 @@ class ExpenseRepository {
         client,
         id,
         const <String>[
-          'Transactions!A:K',
+          'Transactions!A:M',
           'Categories!A:E',
           'Settings!A:B',
         ],
@@ -158,6 +158,8 @@ class ExpenseRepository {
     required DateTime occurredAt,
     String paymentMethod = '',
     String notes = '',
+    String paidBy = 'Me',
+    String paidFor = 'Me',
   }) async {
     final String id = _requireSpreadsheet();
     final ExpenseTransaction item = ExpenseTransaction(
@@ -171,22 +173,20 @@ class ExpenseRepository {
       paymentMethod: paymentMethod.trim(),
       notes: notes.trim(),
       updatedAt: DateTime.now().toUtc().toIso8601String(),
+      paidBy: paidBy.trim().isEmpty ? 'Me' : paidBy.trim(),
+      paidFor: paidFor.trim().isEmpty ? 'Me' : paidFor.trim(),
     );
     final google_auth.AuthClient client = await _auth.authorizedClient();
     try {
-      final List<Object?> row = <Object?>[
-        ...item.toSheetRow(),
-        '',
-        item.updatedAt,
-      ];
+      final List<Object?> row = item.toFullSheetRow();
       await appendWithIdempotencyCheck(
-        append: () => _sheets.appendRow(client, id, 'Transactions!A:K', row),
+        append: () => _sheets.appendRow(client, id, 'Transactions!A:M', row),
         alreadyExists: () async {
           final List<List<Object?>> existing = await _sheets.readRows(
             client,
             id,
             'Transactions',
-            'A:K',
+            'A:M',
           );
           return existing
               .skip(1)
@@ -207,7 +207,7 @@ class ExpenseRepository {
         client,
         id,
         'Transactions',
-        'A:K',
+        'A:M',
       );
       final int index = rows.indexWhere(
         (List<Object?> row) => row.isNotEmpty && '${row[0]}' == item.id,
@@ -226,17 +226,17 @@ class ExpenseRepository {
       }
       final String deletedAt = oldRow.length > 9 ? '${oldRow[9] ?? ''}' : '';
       final String updatedAt = DateTime.now().toUtc().toIso8601String();
+      final List<Object?> row = item.toFullSheetRow(
+        deletedAt: deletedAt,
+        overrideUpdatedAt: updatedAt,
+      );
       await _sheets.updateRow(
         client,
         id,
-        'Transactions!A${index + 1}:K${index + 1}',
-        <Object?>[...item.toSheetRow(), deletedAt, updatedAt],
+        'Transactions!A${index + 1}:M${index + 1}',
+        row,
       );
-      return ExpenseTransaction.fromSheetRow(<Object?>[
-        ...item.toSheetRow(),
-        deletedAt,
-        updatedAt,
-      ]);
+      return ExpenseTransaction.fromSheetRow(row);
     } finally {
       client.close();
     }
@@ -511,5 +511,7 @@ phase4.TransactionModel _toPhase4(ExpenseTransaction transaction) {
     paymentMethod: transaction.paymentMethod,
     notes: transaction.notes,
     updatedAt: transaction.updatedAt,
+    paidBy: transaction.paidBy,
+    paidFor: transaction.paidFor,
   );
 }
