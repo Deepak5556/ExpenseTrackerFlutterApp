@@ -21,10 +21,7 @@ final class MutationSuccess extends TransactionMutationResult {
 }
 
 final class MutationConflict extends TransactionMutationResult {
-  const MutationConflict({
-    required this.attempted,
-    required this.current,
-  });
+  const MutationConflict({required this.attempted, required this.current});
   final TransactionModel attempted;
   final TransactionModel current;
 }
@@ -41,8 +38,8 @@ final Provider<ExpenseRepositoryV4> v4ExpenseRepositoryProvider =
 final AsyncNotifierProvider<TransactionsController, List<TransactionModel>>
 transactionsControllerProvider =
     AsyncNotifierProvider<TransactionsController, List<TransactionModel>>(
-  TransactionsController.new,
-);
+      TransactionsController.new,
+    );
 
 class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
   late ExpenseRepositoryV4 _repository;
@@ -111,10 +108,7 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
           .syncExternalTransaction(toUpdate, isEdit: true);
       return MutationSuccess(toUpdate);
     } on ConflictFailure catch (conflict) {
-      return MutationConflict(
-        attempted: item,
-        current: conflict.current,
-      );
+      return MutationConflict(attempted: item, current: conflict.current);
     } catch (error) {
       final AppFailure mapped = mapGoogleFailure(error);
       return MutationFailure(error, message: mapped.message);
@@ -127,7 +121,9 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
       final List<TransactionModel> currentList =
           state.value ?? const <TransactionModel>[];
       final List<TransactionModel> updatedList = currentList
-          .where((TransactionModel tx) => tx.transactionId != item.transactionId)
+          .where(
+            (TransactionModel tx) => tx.transactionId != item.transactionId,
+          )
           .toList();
       state = AsyncData<List<TransactionModel>>(updatedList);
       ref
@@ -135,10 +131,7 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
           .syncExternalTransactionDeleted(item.transactionId);
       return MutationSuccess(item);
     } on ConflictFailure catch (conflict) {
-      return MutationConflict(
-        attempted: item,
-        current: conflict.current,
-      );
+      return MutationConflict(attempted: item, current: conflict.current);
     } catch (error) {
       final AppFailure mapped = mapGoogleFailure(error);
       return MutationFailure(error, message: mapped.message);
@@ -156,13 +149,13 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
 
 final FutureProvider<UserSettingsModel> userSettingsProvider =
     FutureProvider<UserSettingsModel>((Ref ref) async {
-  final SettingsRepository repo = ref.watch(settingsRepositoryProvider);
-  try {
-    return await repo.readSettings();
-  } catch (_) {
-    return const UserSettingsModel();
-  }
-});
+      final SettingsRepository repo = ref.watch(settingsRepositoryProvider);
+      try {
+        return await repo.readSettings();
+      } catch (_) {
+        return const UserSettingsModel();
+      }
+    });
 
 final NotifierProvider<SelectedMonthNotifier, String> selectedMonthProvider =
     NotifierProvider<SelectedMonthNotifier, String>(SelectedMonthNotifier.new);
@@ -170,8 +163,7 @@ final NotifierProvider<SelectedMonthNotifier, String> selectedMonthProvider =
 class SelectedMonthNotifier extends Notifier<String> {
   @override
   String build() {
-    final UserSettingsModel? settings =
-        ref.watch(userSettingsProvider).value;
+    final UserSettingsModel? settings = ref.watch(userSettingsProvider).value;
     if (settings != null && settings.defaultMonth.trim().isNotEmpty) {
       return settings.defaultMonth.trim();
     }
@@ -185,8 +177,8 @@ class SelectedMonthNotifier extends Notifier<String> {
 final AsyncNotifierProvider<CategoriesController, List<CategoryModel>>
 categoriesListProvider =
     AsyncNotifierProvider<CategoriesController, List<CategoryModel>>(
-  CategoriesController.new,
-);
+      CategoriesController.new,
+    );
 
 class CategoriesController extends AsyncNotifier<List<CategoryModel>> {
   late CategoryRepository _repo;
@@ -213,15 +205,16 @@ class CategoriesController extends AsyncNotifier<List<CategoryModel>> {
   }
 
   Future<void> addCategory(CategoryModel category) async {
-    final List<CategoryModel> current =
-        state.value ?? const <CategoryModel>[];
+    final List<CategoryModel> current = state.value ?? const <CategoryModel>[];
     final bool duplicate = current.any(
       (CategoryModel c) =>
           c.type == category.type &&
           c.name.trim().toLowerCase() == category.name.trim().toLowerCase(),
     );
     if (duplicate) {
-      throw StateError('A ${category.type} category named "${category.name}" already exists.');
+      throw StateError(
+        'A ${category.type} category named "${category.name}" already exists.',
+      );
     }
     final List<CategoryModel> updated = <CategoryModel>[...current, category];
     await _repo.saveCategories(updated);

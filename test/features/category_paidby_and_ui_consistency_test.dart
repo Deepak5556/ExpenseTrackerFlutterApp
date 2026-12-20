@@ -19,6 +19,7 @@ import 'package:expense_journal_budget/features/expenses/presentation/add_transa
 import 'package:expense_journal_budget/features/transactions/application/transactions_controller.dart';
 import 'package:expense_journal_budget/models/category_model.dart';
 import 'package:expense_journal_budget/models/expense_transaction.dart' as exp;
+import 'package:expense_journal_budget/models/person_model.dart';
 import 'package:expense_journal_budget/models/transaction_model.dart';
 import 'package:expense_journal_budget/repositories/category_repository.dart';
 import 'package:expense_journal_budget/repositories/expense_repository_v4.dart';
@@ -141,8 +142,13 @@ class _TestExpenseDataController extends ExpenseDataController {
 
   @override
   ExpenseDataState build() {
+    final List<PersonModel> models = <PersonModel>[
+      for (int i = 0; i < _people.length; i++)
+        PersonModel(id: 'per-$i', name: _people[i]),
+    ];
     return ExpenseDataState(
       loading: false,
+      people: models,
       settings: <String, String>{
         if (_people.isNotEmpty) 'saved_people': jsonEncode(_people),
       },
@@ -150,27 +156,53 @@ class _TestExpenseDataController extends ExpenseDataController {
   }
 
   @override
-  Future<String> addPerson(String rawName) async {
-    final String trimmed = rawName.trim();
-    if (trimmed.isEmpty) {
-      throw StateError('Please enter a person name.');
-    }
-    final bool duplicate =
-        trimmed.toLowerCase() == 'me' ||
-        _people.any((String p) => p.toLowerCase() == trimmed.toLowerCase());
-    if (duplicate) {
-      throw StateError('"$trimmed" already exists.');
-    }
+  Future<PersonModel> createPerson({
+    required String name,
+    String notes = '',
+  }) async {
+    final String? validation = validatePersonName(
+      name: name,
+      existing: state.people,
+    );
+    if (validation != null) throw FormatException(validation);
+    final PersonModel created = PersonModel(
+      id: 'per-${state.people.length + 1}',
+      name: name.trim(),
+      notes: notes.trim(),
+    );
     _people
-      ..add(trimmed)
-      ..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      ..add(created.name)
+      ..sort(
+        (String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()),
+      );
     state = state.copyWith(
+      people: <PersonModel>[...state.people, created],
       settings: <String, String>{
         ...state.settings,
         'saved_people': jsonEncode(_people),
       },
     );
-    return trimmed;
+    return created;
+  }
+
+  @override
+  Future<String> addPerson(String rawName) async {
+    final PersonModel created = await createPerson(name: rawName);
+    return created.name;
+  }
+
+  @override
+  Future<void> setCategoryVisual({
+    required String categoryId,
+    String? iconKey,
+    int? colorIndex,
+  }) async {
+    if (iconKey != null) {
+      CategoryVisuals.setCustomIconKey(categoryId, iconKey);
+    }
+    if (colorIndex != null) {
+      CategoryVisuals.setCustomColorIndex(categoryId, colorIndex);
+    }
   }
 
   @override
@@ -227,46 +259,50 @@ void main() {
           () => _TestExpenseDataController(initialPeople: initialPeople),
         ),
       ],
-      child: MaterialApp.router(
-        theme: buildLightTheme(),
-        routerConfig: router,
-      ),
+      child: MaterialApp.router(theme: buildLightTheme(), routerConfig: router),
     );
   }
 
   group('Phase 1 & 2: Category icon uniqueness & organization', () {
-    test('CategoryOrganizer separates primary categories and avoids duplicates', () {
-      const List<CategoryModel> existing = <CategoryModel>[
-        CategoryModel(id: 'cat-food', name: 'Food & Dining', type: 'expense'),
-        CategoryModel(id: 'cat-groceries', name: 'Groceries', type: 'expense'),
-        CategoryModel(id: 'cat-gifts', name: 'Gifts', type: 'expense'),
-        CategoryModel(id: 'cat-tea', name: 'Custom Tea', type: 'expense'),
-      ];
+    test(
+      'CategoryOrganizer separates primary categories and avoids duplicates',
+      () {
+        const List<CategoryModel> existing = <CategoryModel>[
+          CategoryModel(id: 'cat-food', name: 'Food & Dining', type: 'expense'),
+          CategoryModel(
+            id: 'cat-groceries',
+            name: 'Groceries',
+            type: 'expense',
+          ),
+          CategoryModel(id: 'cat-gifts', name: 'Gifts', type: 'expense'),
+          CategoryModel(id: 'cat-tea', name: 'Custom Tea', type: 'expense'),
+        ];
 
-      final OrganizedExpenseCategories organized =
-          CategoryOrganizer.partitionExpenseCategories(existing);
+        final OrganizedExpenseCategories organized =
+            CategoryOrganizer.partitionExpenseCategories(existing);
 
-      expect(organized.primary.map((CategoryModel c) => c.id), <String>[
-        'cat-food',
-        'cat-groceries',
-      ]);
-      expect(organized.otherExisting.map((CategoryModel c) => c.id), <String>[
-        'cat-gifts',
-        'cat-tea',
-      ]);
-      expect(
-        organized.otherSuggestions.any(
-          (CuratedCategorySuggestion s) => s.name == 'Gifts',
-        ),
-        isFalse,
-      );
-      expect(
-        organized.otherSuggestions.any(
-          (CuratedCategorySuggestion s) => s.name == 'Subscriptions',
-        ),
-        isTrue,
-      );
-    });
+        expect(organized.primary.map((CategoryModel c) => c.id), <String>[
+          'cat-food',
+          'cat-groceries',
+        ]);
+        expect(organized.otherExisting.map((CategoryModel c) => c.id), <String>[
+          'cat-gifts',
+          'cat-tea',
+        ]);
+        expect(
+          organized.otherSuggestions.any(
+            (CuratedCategorySuggestion s) => s.name == 'Gifts',
+          ),
+          isFalse,
+        );
+        expect(
+          organized.otherSuggestions.any(
+            (CuratedCategorySuggestion s) => s.name == 'Subscriptions',
+          ),
+          isTrue,
+        );
+      },
+    );
 
     testWidgets(
       'Category field renders single icon before & after selection (no duplicate icon)',
@@ -281,36 +317,38 @@ void main() {
         await tester.pumpWidget(app);
         await tester.pumpAndSettle();
 
-        final Finder dropdown = find.byType(DropdownButtonFormField<String>);
-        expect(dropdown, findsOneWidget);
+        final Finder selector = find.byKey(
+          const Key('category-selector-field'),
+        );
+        expect(selector, findsOneWidget);
 
-        // Before selection: 1 placeholder icon + 1 dropdown arrow = 2 icons.
+        // Before selection: 1 placeholder icon + 1 chevron = 2 icons.
         expect(
-          find.descendant(of: dropdown, matching: find.byType(Icon)),
+          find.descendant(of: selector, matching: find.byType(Icon)),
           findsNWidgets(2),
         );
         expect(
           find.descendant(
-            of: dropdown,
-            matching: find.byIcon(Icons.category_outlined),
+            of: selector,
+            matching: find.byIcon(Icons.category_rounded),
           ),
           findsOneWidget,
         );
 
-        // Select Food & Dining.
-        await tester.tap(dropdown);
+        // Select Food & Dining from CategoryPickerSheet.
+        await tester.tap(selector);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Food & Dining').last);
         await tester.pumpAndSettle();
 
-        // After selection: still only 1 selected category icon + 1 arrow = 2 icons.
+        // After selection: still only 1 selected category icon + 1 chevron = 2 icons.
         expect(
-          find.descendant(of: dropdown, matching: find.byType(Icon)),
+          find.descendant(of: selector, matching: find.byType(Icon)),
           findsNWidgets(2),
         );
         expect(
           find.descendant(
-            of: dropdown,
+            of: selector,
             matching: find.byIcon(Icons.restaurant_rounded),
           ),
           findsOneWidget,
@@ -319,7 +357,7 @@ void main() {
     );
 
     testWidgets(
-      'Expandable Other category section expands, adds curated suggestion without duplicate, and collapses',
+      'CategoryPickerSheet searches and adds curated Other suggestion without duplicate',
       (WidgetTester tester) async {
         final _TestExpenseRepoV4 expenseRepo = _TestExpenseRepoV4();
         final _TestCategoryRepo categoryRepo = _TestCategoryRepo();
@@ -331,19 +369,19 @@ void main() {
         await tester.pumpWidget(app);
         await tester.pumpAndSettle();
 
-        final Finder toggle = find.byKey(
-          const Key('expense-other-categories-toggle'),
+        await tester.tap(find.byKey(const Key('category-selector-field')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('category-picker-search-field')),
+          'Subscriptions',
         );
-        expect(toggle, findsOneWidget);
-        await tester.ensureVisible(toggle);
-        await tester.tap(toggle);
         await tester.pumpAndSettle();
 
         final Finder subscriptionsChip = find.byKey(
-          const Key('other-suggested-cat-cat-subscriptions'),
+          const Key('picker-suggestion-cat-subscriptions'),
         );
         expect(subscriptionsChip, findsOneWidget);
-        await tester.ensureVisible(subscriptionsChip);
         await tester.tap(subscriptionsChip);
         await tester.pumpAndSettle();
 
@@ -353,16 +391,6 @@ void main() {
           ),
           hasLength(1),
         );
-        // Collapse Other section back down cleanly.
-        await tester.ensureVisible(toggle);
-        await tester.pumpAndSettle();
-        await Scrollable.ensureVisible(
-          tester.element(toggle),
-          alignment: 0.5,
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(toggle);
-        await tester.pumpAndSettle();
       },
     );
 
@@ -381,15 +409,15 @@ void main() {
 
         await tester.tap(find.text('New category'));
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('category-picker-add-new-btn')));
+        await tester.pumpAndSettle();
 
         // Duplicate name check (Food & Dining already active).
         await tester.enterText(
           find.byKey(const Key('inline-add-category-field')),
           'food & dining',
         );
-        await tester.tap(
-          find.byKey(const Key('inline-add-category-save-btn')),
-        );
+        await tester.tap(find.byKey(const Key('inline-add-category-save-btn')));
         await tester.pumpAndSettle();
         expect(find.textContaining('already exists'), findsOneWidget);
 
@@ -399,9 +427,7 @@ void main() {
           'Coffee Run',
         );
         await tester.tap(find.byKey(const Key('inline-cat-icon-restaurant')));
-        await tester.tap(
-          find.byKey(const Key('inline-add-category-save-btn')),
-        );
+        await tester.tap(find.byKey(const Key('inline-add-category-save-btn')));
         await tester.pumpAndSettle();
 
         expect(
@@ -414,199 +440,201 @@ void main() {
     );
   });
 
-  group('Phase 3 & Schema: Paid By / Paid For & Google Sheets compatibility', () {
-    test('TransactionModel and ExpenseTransaction serialize & fallback legacy rows safely', () {
-      const TransactionModel model = TransactionModel(
-        transactionId: 'tx-1',
-        type: TransactionType.expense,
-        title: 'Dinner',
-        amountMinor: 64000,
-        categoryId: 'cat-food',
-        categoryName: 'Food & Dining',
-        date: '2026-12-10',
-        time: '20:30',
-        paymentMethod: 'UPI',
-        notes: 'Split',
-        updatedAt: '2026-12-10T15:00:00Z',
-        paidBy: 'Adithyan',
-        paidFor: 'Me',
-      );
-      final List<Object?> row = model.toSheetRow();
-      expect(row.length, 13);
-      expect(row[11], 'Adithyan');
-      expect(row[12], 'Me');
-
-      final TransactionModel parsed = TransactionModel.fromSheetRow(row);
-      expect(parsed.paidBy, 'Adithyan');
-      expect(parsed.paidFor, 'Me');
-
-      // Backward compatibility for legacy 11-column row without paid_by / paid_for.
-      final TransactionModel legacyParsed = TransactionModel.fromSheetRow(
-        row.sublist(0, 11),
-      );
-      expect(legacyParsed.paidBy, 'Me');
-      expect(legacyParsed.paidFor, 'Me');
-
-      // ExpenseTransaction also preserves defaults on legacy rows and parses 13-column rows.
-      final exp.ExpenseTransaction fullExp = exp.ExpenseTransaction.fromSheetRow(
-        <Object?>[
-          'tx-2',
-          'expense',
-          '2026-12-11T10:00:00Z',
-          '250',
-          'cat-food',
-          'Food & Dining',
-          'Lunch',
-          'UPI',
-          '',
-          '2026-12-11T10:00:00Z',
-          '0',
-          'Me',
-          'Adithyan',
-        ],
-      );
-      expect(fullExp.paidBy, 'Me');
-      expect(fullExp.paidFor, 'Adithyan');
-    });
-
-    testWidgets(
-      'Paid By & Paid For default to Me, allow Add Person with duplicate guard, and save to repo',
-      (WidgetTester tester) async {
-        final _TestExpenseRepoV4 expenseRepo = _TestExpenseRepoV4();
-        final _TestCategoryRepo categoryRepo = _TestCategoryRepo();
-        final Widget app = buildHarness(
-          expenseRepo: expenseRepo,
-          categoryRepo: categoryRepo,
+  group(
+    'Phase 3 & Schema: Paid By / Paid For & Google Sheets compatibility',
+    () {
+      test('TransactionModel and ExpenseTransaction serialize & fallback legacy rows safely', () {
+        const TransactionModel model = TransactionModel(
+          transactionId: 'tx-1',
+          type: TransactionType.expense,
+          title: 'Dinner',
+          amountMinor: 64000,
+          categoryId: 'cat-food',
+          categoryName: 'Food & Dining',
+          date: '2026-12-10',
+          time: '20:30',
+          paymentMethod: 'UPI',
+          notes: 'Split',
+          updatedAt: '2026-12-10T15:00:00Z',
+          paidBy: 'Adithyan',
+          paidFor: 'Me',
         );
+        final List<Object?> row = model.toSheetRow();
+        expect(row.length, 17);
+        expect(row[11], 'Adithyan');
+        expect(row[12], 'Me');
 
-        await tester.pumpWidget(app);
-        await tester.pumpAndSettle();
+        final TransactionModel parsed = TransactionModel.fromSheetRow(row);
+        expect(parsed.paidBy, 'Adithyan');
+        expect(parsed.paidFor, 'Me');
 
-        final Finder paidBy = find.byKey(const Key('paid-by-selector'));
-        final Finder paidFor = find.byKey(const Key('paid-for-selector'));
-        await tester.scrollUntilVisible(
-          paidBy,
-          200,
-          scrollable: find.byType(Scrollable).first,
+        // Backward compatibility for legacy 11-column row without paid_by / paid_for.
+        final TransactionModel legacyParsed = TransactionModel.fromSheetRow(
+          row.sublist(0, 11),
         );
-        await tester.pumpAndSettle();
-        expect(
-          find.descendant(of: paidBy, matching: find.text('Me')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: paidFor, matching: find.text('Me')),
-          findsOneWidget,
-        );
+        expect(legacyParsed.paidBy, 'Me');
+        expect(legacyParsed.paidFor, 'Me');
 
-        // Open Paid By -> Add person.
-        await tester.tap(paidBy);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Add person').last);
-        await tester.pumpAndSettle();
+        // ExpenseTransaction also preserves defaults on legacy rows and parses 13-column rows.
+        final exp.ExpenseTransaction fullExp =
+            exp.ExpenseTransaction.fromSheetRow(<Object?>[
+              'tx-2',
+              'expense',
+              '2026-12-11T10:00:00Z',
+              '250',
+              'cat-food',
+              'Food & Dining',
+              'Lunch',
+              'UPI',
+              '',
+              '2026-12-11T10:00:00Z',
+              '0',
+              'Me',
+              'Adithyan',
+            ]);
+        expect(fullExp.paidBy, 'Me');
+        expect(fullExp.paidFor, 'Adithyan');
+      });
 
-        // Test duplicate "me" validation first.
-        await tester.enterText(
-          find.byKey(const Key('add-person-name-field')),
-          'me',
-        );
-        await tester.tap(find.byKey(const Key('add-person-save-btn')));
-        await tester.pumpAndSettle();
-        expect(find.textContaining('already exists'), findsOneWidget);
-
-        // Save "Adithyan".
-        await tester.enterText(
-          find.byKey(const Key('add-person-name-field')),
-          'Adithyan',
-        );
-        await tester.tap(find.byKey(const Key('add-person-save-btn')));
-        await tester.pumpAndSettle();
-
-        expect(
-          find.descendant(of: paidBy, matching: find.text('Adithyan')),
-          findsOneWidget,
-        );
-        // Paid For remains independent ('Me').
-        expect(
-          find.descendant(of: paidFor, matching: find.text('Me')),
-          findsOneWidget,
-        );
-
-        // Scroll back to top fields, fill Title, Amount, Category and submit.
-        await tester.scrollUntilVisible(
-          find.widgetWithText(TextFormField, 'Title'),
-          -200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'Title'),
-          'Cafe lunch',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'Amount'),
-          '350',
-        );
-        await tester.tap(find.byType(DropdownButtonFormField<String>));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Food & Dining').last);
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.byType(FilledButton));
-        await tester.pumpAndSettle();
-
-        expect(expenseRepo.saved, hasLength(1));
-        expect(expenseRepo.saved.first.paidBy, 'Adithyan');
-        expect(expenseRepo.saved.first.paidFor, 'Me');
-      },
-    );
-
-    testWidgets(
-      'Editing an existing transaction pre-populates Paid By & Paid For and updates them',
-      (WidgetTester tester) async {
-        final _TestExpenseRepoV4 expenseRepo = _TestExpenseRepoV4()
-          ..saved.add(
-            const TransactionModel(
-              transactionId: 'tx-edit-1',
-              type: TransactionType.expense,
-              title: 'Flight ticket',
-              amountMinor: 500000,
-              categoryId: 'cat-transport',
-              categoryName: 'Transportation',
-              date: '2026-12-12',
-              time: '09:30',
-              paymentMethod: 'Card',
-              notes: '',
-              updatedAt: '2026-12-12T04:00:00Z',
-              paidBy: 'Me',
-              paidFor: 'Adithyan',
-            ),
+      testWidgets(
+        'Paid By & Paid For default to Me, allow Add Person with duplicate guard, and save to repo',
+        (WidgetTester tester) async {
+          final _TestExpenseRepoV4 expenseRepo = _TestExpenseRepoV4();
+          final _TestCategoryRepo categoryRepo = _TestCategoryRepo();
+          final Widget app = buildHarness(
+            expenseRepo: expenseRepo,
+            categoryRepo: categoryRepo,
           );
-        final _TestCategoryRepo categoryRepo = _TestCategoryRepo();
-        final Widget app = buildHarness(
-          expenseRepo: expenseRepo,
-          categoryRepo: categoryRepo,
-          transactionId: 'tx-edit-1',
-          initialPeople: const <String>['Adithyan'],
-        );
 
-        await tester.pumpWidget(app);
-        await tester.pumpAndSettle();
+          await tester.pumpWidget(app);
+          await tester.pumpAndSettle();
 
-        final Finder paidFor = find.byKey(const Key('paid-for-selector'));
-        await tester.scrollUntilVisible(
-          paidFor,
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.descendant(of: paidFor, matching: find.text('Adithyan')),
-          findsOneWidget,
-        );
-      },
-    );
-  });
+          final Finder paidBy = find.byKey(const Key('paid-by-selector'));
+          final Finder paidFor = find.byKey(const Key('paid-for-selector'));
+          await tester.scrollUntilVisible(
+            paidBy,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.descendant(of: paidBy, matching: find.text('Me')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: paidFor, matching: find.text('Me')),
+            findsOneWidget,
+          );
+
+          // Open Paid By -> Add person.
+          await tester.tap(paidBy);
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('single-person-add-btn')));
+          await tester.pumpAndSettle();
+
+          // Test duplicate "me" validation first.
+          await tester.enterText(
+            find.byKey(const Key('person-dialog-name-field')),
+            'me',
+          );
+          await tester.tap(find.byKey(const Key('person-dialog-save-btn')));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('reserved for yourself'), findsOneWidget);
+
+          // Save "Adithyan".
+          await tester.enterText(
+            find.byKey(const Key('person-dialog-name-field')),
+            'Adithyan',
+          );
+          await tester.tap(find.byKey(const Key('person-dialog-save-btn')));
+          await tester.pumpAndSettle();
+
+          expect(
+            find.descendant(of: paidBy, matching: find.text('Adithyan')),
+            findsOneWidget,
+          );
+          // Paid For remains independent ('Me').
+          expect(
+            find.descendant(of: paidFor, matching: find.text('Me')),
+            findsOneWidget,
+          );
+
+          // Scroll back to top fields, fill Title, Amount, Category and submit.
+          await tester.scrollUntilVisible(
+            find.widgetWithText(TextFormField, 'Title'),
+            -200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.widgetWithText(TextFormField, 'Title'),
+            'Cafe lunch',
+          );
+          await tester.enterText(
+            find.widgetWithText(TextFormField, 'Amount'),
+            '350',
+          );
+          await tester.tap(find.byKey(const Key('category-selector-field')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Food & Dining').last);
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byType(FilledButton));
+          await tester.pumpAndSettle();
+
+          expect(expenseRepo.saved, hasLength(1));
+          expect(expenseRepo.saved.first.paidBy, 'Adithyan');
+          expect(expenseRepo.saved.first.paidFor, 'Me');
+        },
+      );
+
+      testWidgets(
+        'Editing an existing transaction pre-populates Paid By & Paid For and updates them',
+        (WidgetTester tester) async {
+          final _TestExpenseRepoV4 expenseRepo = _TestExpenseRepoV4()
+            ..saved.add(
+              const TransactionModel(
+                transactionId: 'tx-edit-1',
+                type: TransactionType.expense,
+                title: 'Flight ticket',
+                amountMinor: 500000,
+                categoryId: 'cat-transport',
+                categoryName: 'Transportation',
+                date: '2026-12-12',
+                time: '09:30',
+                paymentMethod: 'Card',
+                notes: '',
+                updatedAt: '2026-12-12T04:00:00Z',
+                paidBy: 'Me',
+                paidFor: 'Adithyan',
+              ),
+            );
+          final _TestCategoryRepo categoryRepo = _TestCategoryRepo();
+          final Widget app = buildHarness(
+            expenseRepo: expenseRepo,
+            categoryRepo: categoryRepo,
+            transactionId: 'tx-edit-1',
+            initialPeople: const <String>['Adithyan'],
+          );
+
+          await tester.pumpWidget(app);
+          await tester.pumpAndSettle();
+
+          final Finder paidFor = find.byKey(const Key('paid-for-selector'));
+          await tester.scrollUntilVisible(
+            paidFor,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.descendant(of: paidFor, matching: find.text('Adithyan')),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
 
   group('Phase 4 & 7: Paid By & Paid For analytics summary & drill-down', () {
     final List<exp.ExpenseTransaction> sampleTxs = <exp.ExpenseTransaction>[
@@ -775,21 +803,21 @@ void main() {
   });
 
   group('Phase 5 & 6: Design system tokens consistency', () {
-    test('buildLightTheme applies consistent button radii and surface colors', () {
-      final ThemeData theme = buildLightTheme();
-      final dynamic filledShape =
-          theme.filledButtonTheme.style?.shape?.resolve(<WidgetState>{});
-      final dynamic outlinedShape =
-          theme.outlinedButtonTheme.style?.shape?.resolve(<WidgetState>{});
-      expect(
-        filledShape.borderRadius,
-        BorderRadius.circular(AppRadius.tile),
-      );
-      expect(
-        outlinedShape.borderRadius,
-        BorderRadius.circular(AppRadius.tile),
-      );
-    });
+    test(
+      'buildLightTheme applies consistent button radii and surface colors',
+      () {
+        final ThemeData theme = buildLightTheme();
+        final dynamic filledShape = theme.filledButtonTheme.style?.shape
+            ?.resolve(<WidgetState>{});
+        final dynamic outlinedShape = theme.outlinedButtonTheme.style?.shape
+            ?.resolve(<WidgetState>{});
+        expect(filledShape.borderRadius, BorderRadius.circular(AppRadius.tile));
+        expect(
+          outlinedShape.borderRadius,
+          BorderRadius.circular(AppRadius.tile),
+        );
+      },
+    );
 
     testWidgets(
       'AddTransactionScreen renders without overflow at 320dp with textScale 1.3',

@@ -9,6 +9,7 @@ import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
+import '../../../core/widgets/unsaved_changes_guard.dart';
 import '../../../features/data/expense_data_provider.dart';
 
 class SalaryScreen extends ConsumerStatefulWidget {
@@ -22,6 +23,37 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
   final TextEditingController _displayNameController = TextEditingController();
   String _selectedCurrency = 'INR';
   bool _loadedFromSheet = false;
+  String _baselineSalaryText = '';
+  String _baselineDisplayName = '';
+  String _baselineCurrency = 'INR';
+
+  bool get _isDirty =>
+      _loadedFromSheet &&
+      (_salaryController.text != _baselineSalaryText ||
+          _displayNameController.text != _baselineDisplayName ||
+          _selectedCurrency != _baselineCurrency);
+
+  @override
+  void initState() {
+    super.initState();
+    _salaryController.addListener(_onTextEdited);
+    _displayNameController.addListener(_onTextEdited);
+  }
+
+  void _onTextEdited() {
+    if (_loadedFromSheet && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _resetBaselineValues() {
+    if (!mounted) return;
+    setState(() {
+      _salaryController.text = _baselineSalaryText;
+      _displayNameController.text = _baselineDisplayName;
+      _selectedCurrency = _baselineCurrency;
+    });
+  }
 
   @override
   void dispose() {
@@ -44,6 +76,9 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
       _selectedCurrency = supportedCurrencies.containsKey(data.currency)
           ? data.currency
           : 'INR';
+      _baselineSalaryText = _salaryController.text;
+      _baselineDisplayName = _displayNameController.text;
+      _baselineCurrency = _selectedCurrency;
     }
 
     final DateTime now = DateTime.now();
@@ -51,132 +86,136 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
         ? data.setupMonth
         : '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}';
 
-    return Scaffold(
-      backgroundColor: AppColors.pageBackground,
-      appBar: AppBar(title: const Text('Monthly salary')),
-      body: ResponsiveListView(
-        children: <Widget>[
-          if (!data.isConnected)
-            SurfaceCard(
-              child: EmptyState(
-                icon: Icons.payments_outlined,
-                title: 'Connect your spreadsheet',
-                message:
-                    'Your salary, currency and display name are stored in the Settings worksheet.',
-                actionLabel: 'Connect spreadsheet',
-                onAction: () => context.push('/connect-spreadsheet'),
-              ),
-            )
-          else
-            SurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  SectionHeader(
-                    title: 'Salary, currency & profile',
-                    subtitle:
-                        'Monthly salary applies from your setup month ($activeSetupMonth) onward.',
-                    leading: const Icon(
-                      Icons.payments_outlined,
-                      color: AppColors.brandStart,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.x4),
-                  TextFormField(
-                    key: const Key('salary-amount-field'),
-                    controller: _salaryController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: FormValidators.amountInputFormatters(),
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: 'Monthly salary',
-                      helperText:
-                          'Applies from $activeSetupMonth onward unless a Salary income entry overrides the month.',
-                      helperMaxLines: 2,
-                      prefixText: '${currencySymbol(_selectedCurrency)} ',
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  DropdownButtonFormField<String>(
-                    key: const Key('settings-currency-dropdown'),
-                    initialValue: _selectedCurrency,
-                    decoration: const InputDecoration(
-                      labelText: 'Display currency',
-                      helperText:
-                          'Display formatting only — existing recorded amounts are not converted.',
-                      helperMaxLines: 2,
-                      prefixIcon: Icon(Icons.currency_exchange_rounded),
-                    ),
-                    items: <DropdownMenuItem<String>>[
-                      for (final MapEntry<String, String> entry
-                          in supportedCurrencies.entries)
-                        DropdownMenuItem<String>(
-                          value: entry.key,
-                          child: Text(entry.value),
-                        ),
-                    ],
-                    onChanged: data.saving
-                        ? null
-                        : (String? value) {
-                            if (value != null) {
-                              setState(() => _selectedCurrency = value);
-                            }
-                          },
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  TextFormField(
-                    key: const Key('settings-display-name-field'),
-                    controller: _displayNameController,
-                    textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
-                      labelText: 'Display name',
-                      prefixIcon: Icon(Icons.badge_outlined),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.x2),
-                  if (data.salaryMinor > 0)
-                    Text(
-                      'Current salary · ${formatMoney(data.salaryMinor, currency: data.currency)}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
+    return UnsavedChangesScope(
+      isDirty: _isDirty,
+      onSave: () => _save(activeSetupMonth),
+      onDiscard: _resetBaselineValues,
+      child: Scaffold(
+        backgroundColor: context.appColors.pageBackground,
+        appBar: AppBar(title: const Text('Monthly salary')),
+        body: ResponsiveListView(
+          children: <Widget>[
+            if (!data.isConnected)
+              SurfaceCard(
+                child: EmptyState(
+                  icon: Icons.payments_outlined,
+                  title: 'Connect your spreadsheet',
+                  message: 'Your salary, currency and display name are stored in the Settings worksheet.',
+                  actionLabel: 'Connect spreadsheet',
+                  onAction: () => context.push('/connect-spreadsheet'),
+                ),
+              )
+            else
+              SurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    SectionHeader(
+                      title: 'Salary, currency & profile',
+                      subtitle:
+                          'Monthly salary applies from your setup month ($activeSetupMonth) onward.',
+                      leading: const Icon(
+                        Icons.payments_outlined,
+                        color: AppColors.brandStart,
                       ),
                     ),
-                  const SizedBox(height: AppSpacing.x4),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      key: const Key('salary-save-btn'),
-                      onPressed: data.saving
+                    const SizedBox(height: AppSpacing.x4),
+                    TextFormField(
+                      key: const Key('salary-amount-field'),
+                      controller: _salaryController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: FormValidators.amountInputFormatters(),
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: 'Monthly salary',
+                        helperText:
+                            'Applies from $activeSetupMonth onward unless a Salary income entry overrides the month.',
+                        helperMaxLines: 2,
+                        prefixText: '${currencySymbol(_selectedCurrency)} ',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.x3),
+                    DropdownButtonFormField<String>(
+                      key: const Key('settings-currency-dropdown'),
+                      initialValue: _selectedCurrency,
+                      decoration: const InputDecoration(
+                        labelText: 'Display currency',
+                        helperText: 'Display formatting only — existing recorded amounts are not converted.',
+                        helperMaxLines: 2,
+                        prefixIcon: Icon(Icons.currency_exchange_rounded),
+                      ),
+                      items: <DropdownMenuItem<String>>[
+                        for (final MapEntry<String, String> entry
+                            in supportedCurrencies.entries)
+                          DropdownMenuItem<String>(
+                            value: entry.key,
+                            child: Text(entry.value),
+                          ),
+                      ],
+                      onChanged: data.saving
                           ? null
-                          : () => _save(activeSetupMonth),
-                      icon: data.saving
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.save_outlined),
-                      label: Text(data.saving ? 'Saving…' : 'Save settings'),
+                          : (String? value) {
+                              if (value != null) {
+                                setState(() => _selectedCurrency = value);
+                              }
+                            },
                     ),
-                  ),
-                  if (data.error != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.x3),
+                    TextFormField(
+                      key: const Key('settings-display-name-field'),
+                      controller: _displayNameController,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.done,
+                      decoration: const InputDecoration(
+                        labelText: 'Display name',
+                        prefixIcon: Icon(Icons.badge_outlined),
+                      ),
+                    ),
                     const SizedBox(height: AppSpacing.x2),
-                    Text(
-                      data.error!,
-                      style: const TextStyle(color: AppColors.brandStart),
+                    if (data.salaryMinor > 0)
+                      Text(
+                        'Current salary · ${formatMoney(data.salaryMinor, currency: data.currency)}',
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: AppColors.textSecondary),
+                      ),
+                    const SizedBox(height: AppSpacing.x4),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        key: const Key('salary-save-btn'),
+                        onPressed: data.saving
+                            ? null
+                            : () => _save(activeSetupMonth),
+                        icon: data.saving
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.save_outlined),
+                        label: Text(data.saving ? 'Saving…' : 'Save settings'),
+                      ),
                     ),
+                    if (data.error != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.x2),
+                      Text(
+                        data.error!,
+                        style: const TextStyle(color: AppColors.brandStart),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Future<void> _save(String activeSetupMonth) async {
+  Future<bool> _save(String activeSetupMonth) async {
     final String? validationError = FormValidators.validateSalary(
       _salaryController.text,
     );
@@ -186,13 +225,13 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
         context,
         validationError ?? 'Enter a valid salary amount.',
       );
-      return;
+      return false;
     }
     final String rawDisplayName = _displayNameController.text;
     final String trimmedDisplayName = rawDisplayName.trim();
     if (rawDisplayName.isNotEmpty && trimmedDisplayName.isEmpty) {
       AppFeedback.showError(context, 'Profile name cannot be only spaces.');
-      return;
+      return false;
     }
     try {
       await ref
@@ -204,13 +243,20 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
             displayName: trimmedDisplayName.isEmpty ? null : trimmedDisplayName,
           );
       if (mounted) {
+        setState(() {
+          _baselineSalaryText = _salaryController.text;
+          _baselineDisplayName = _displayNameController.text;
+          _baselineCurrency = _selectedCurrency;
+        });
         AppFeedback.showSuccess(
           context,
           'Salary, currency, and display name saved to Google Sheets.',
         );
       }
+      return true;
     } catch (_) {
       // The form remains editable so the user can retry.
+      return false;
     }
   }
 }

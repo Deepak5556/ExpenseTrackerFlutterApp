@@ -17,18 +17,33 @@ void main() {
       expect(FormValidators.validateTitle(validTitle), isNull);
     });
 
-    test('validateAmount checks formatting, positivity and decimal precision', () {
-      expect(FormValidators.validateAmount(null), 'Amount is required');
-      expect(FormValidators.validateAmount(''), 'Amount is required');
-      expect(FormValidators.validateAmount('0'), 'Amount must be greater than 0');
-      expect(FormValidators.validateAmount('-50'), 'Enter a valid amount with up to 2 decimal places');
-      expect(FormValidators.validateAmount('12.345'), 'Enter a valid amount with up to 2 decimal places');
-      expect(FormValidators.validateAmount('abc'), 'Enter a valid amount with up to 2 decimal places');
-      expect(FormValidators.validateAmount('150.00'), isNull);
-      expect(FormValidators.validateAmount('150.5'), isNull);
-      expect(FormValidators.validateAmount('150'), isNull);
-      expect(FormValidators.validateAmount('1,500.50'), isNull);
-    });
+    test(
+      'validateAmount checks formatting, positivity and decimal precision',
+      () {
+        expect(FormValidators.validateAmount(null), 'Amount is required');
+        expect(FormValidators.validateAmount(''), 'Amount is required');
+        expect(
+          FormValidators.validateAmount('0'),
+          'Amount must be greater than 0',
+        );
+        expect(
+          FormValidators.validateAmount('-50'),
+          'Enter a valid amount with up to 2 decimal places',
+        );
+        expect(
+          FormValidators.validateAmount('12.345'),
+          'Enter a valid amount with up to 2 decimal places',
+        );
+        expect(
+          FormValidators.validateAmount('abc'),
+          'Enter a valid amount with up to 2 decimal places',
+        );
+        expect(FormValidators.validateAmount('150.00'), isNull);
+        expect(FormValidators.validateAmount('150.5'), isNull);
+        expect(FormValidators.validateAmount('150'), isNull);
+        expect(FormValidators.validateAmount('1,500.50'), isNull);
+      },
+    );
 
     test('parseAmountMinor converts to paise accurately', () {
       expect(FormValidators.parseAmountMinor('100'), 10000);
@@ -48,22 +63,30 @@ void main() {
 
     test('validateDate checks sanity range', () {
       expect(FormValidators.validateDate(null), 'Date is required');
-      expect(FormValidators.validateDate(DateTime(1999, 12, 31)), 'Date is too far in the past');
+      expect(
+        FormValidators.validateDate(DateTime(1999, 12, 31)),
+        'Date is too far in the past',
+      );
       expect(FormValidators.validateDate(DateTime(2000, 1, 1)), isNull);
       expect(FormValidators.validateDate(DateTime.now()), isNull);
       expect(
-        FormValidators.validateDate(DateTime.now().add(const Duration(days: 365 * 6))),
+        FormValidators.validateDate(
+          DateTime.now().add(const Duration(days: 365 * 6)),
+        ),
         'Date is too far in the future',
       );
     });
 
-    test('validateAmount rejects values over FinancialLimits.maxAmountMinor', () {
-      expect(
-        FormValidators.validateAmount('100000000.01'),
-        contains('exceeds maximum limit'),
-      );
-      expect(FormValidators.validateAmount('100000000'), isNull);
-    });
+    test(
+      'validateAmount rejects values over FinancialLimits.maxAmountMinor',
+      () {
+        expect(
+          FormValidators.validateAmount('100000000.01'),
+          contains('exceeds maximum limit'),
+        );
+        expect(FormValidators.validateAmount('100000000'), isNull);
+      },
+    );
 
     test('validateSalary enforces non-negative and maximum salary bounds', () {
       expect(FormValidators.validateSalary(''), 'Monthly salary is required');
@@ -75,37 +98,40 @@ void main() {
       );
     });
 
-    test('DecimalAmountInputFormatter prevents multiple dots and >2 decimals', () {
-      final formatter = DecimalAmountInputFormatter();
-      const oldVal = TextEditingValue(text: '12.34');
+    test(
+      'DecimalAmountInputFormatter prevents multiple dots and >2 decimals',
+      () {
+        final formatter = DecimalAmountInputFormatter();
+        const oldVal = TextEditingValue(text: '12.34');
 
-      // Reject second dot
-      final doubleDot = formatter.formatEditUpdate(
-        oldVal,
-        const TextEditingValue(text: '12.34.'),
-      );
-      expect(doubleDot.text, '12.34');
+        // Reject second dot
+        final doubleDot = formatter.formatEditUpdate(
+          oldVal,
+          const TextEditingValue(text: '12.34.'),
+        );
+        expect(doubleDot.text, '12.34');
 
-      // Reject 3rd decimal digit
-      final thirdDec = formatter.formatEditUpdate(
-        oldVal,
-        const TextEditingValue(text: '12.345'),
-      );
-      expect(thirdDec.text, '12.34');
+        // Reject 3rd decimal digit
+        final thirdDec = formatter.formatEditUpdate(
+          oldVal,
+          const TextEditingValue(text: '12.345'),
+        );
+        expect(thirdDec.text, '12.34');
 
-      // Reject negative / alpha
-      final alpha = formatter.formatEditUpdate(
-        oldVal,
-        const TextEditingValue(text: '-12.34'),
-      );
-      expect(alpha.text, '12.34');
+        // Reject negative / alpha
+        final alpha = formatter.formatEditUpdate(
+          oldVal,
+          const TextEditingValue(text: '-12.34'),
+        );
+        expect(alpha.text, '12.34');
 
-      // Allow valid 2 decimals
-      final valid = formatter.formatEditUpdate(
-        const TextEditingValue(text: '12.3'),
-        const TextEditingValue(text: '12.34'),
-      );
-      expect(valid.text, '12.34');
-    });
+        // Allow valid 2 decimals
+        final valid = formatter.formatEditUpdate(
+          const TextEditingValue(text: '12.3'),
+          const TextEditingValue(text: '12.34'),
+        );
+        expect(valid.text, '12.34');
+      },
+    );
   });
 }

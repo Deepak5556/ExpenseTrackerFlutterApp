@@ -11,8 +11,11 @@ import 'package:googleapis_auth/googleapis_auth.dart' as google_auth;
 import '../core/utils/google_retry.dart';
 import '../core/utils/transaction_deduplicator.dart';
 import '../core/errors/app_failure.dart';
+import '../models/expense_allocation_model.dart';
 import '../models/expense_category.dart';
 import '../models/expense_transaction.dart';
+import '../models/person_model.dart';
+import '../models/settlement_model.dart';
 import '../models/transaction_model.dart' as model;
 import '../models/category_model.dart';
 import '../models/user_settings_model.dart';
@@ -32,6 +35,10 @@ const List<String> transactionHeaders = <String>[
   'updatedAt',
   'paid_by',
   'paid_for',
+  'paid_by_id',
+  'paid_for_ids',
+  'split_method',
+  'allocation_ref',
 ];
 const List<String> phase4TransactionHeaders = <String>[
   'id',
@@ -45,6 +52,34 @@ const List<String> phase4TransactionHeaders = <String>[
   'notes',
   'deletedAt',
   'updatedAt',
+];
+const List<String> peopleHeaders = <String>[
+  'person_id',
+  'person_name',
+  'notes',
+  'status',
+  'created_at',
+  'updated_at',
+];
+const List<String> allocationHeaders = <String>[
+  'allocation_id',
+  'transaction_id',
+  'person_id',
+  'share_amount',
+  'paid_amount',
+  'payment_status',
+  'created_at',
+  'updated_at',
+];
+const List<String> settlementHeaders = <String>[
+  'settlement_id',
+  'person_id',
+  'amount',
+  'payment_direction',
+  'settlement_date',
+  'note',
+  'related_transaction_id',
+  'created_at',
 ];
 const List<String> categoryHeaders = <String>[
   'id',
@@ -122,12 +157,12 @@ class GoogleSheetsService {
       // Ensure Transactions exists (rename initial default blank tab if present).
       int? transactionsId = sheetIdsByTitle['Transactions'];
       if (transactionsId == null) {
-        final sheets.Sheet? renameCandidate = existingSheets
-            .where((sheets.Sheet s) {
-              final String t = s.properties?.title ?? '';
-              return !requiredTabs.contains(t) && s.properties?.sheetId != null;
-            })
-            .firstOrNull;
+        final sheets.Sheet? renameCandidate = existingSheets.where((
+          sheets.Sheet s,
+        ) {
+          final String t = s.properties?.title ?? '';
+          return !requiredTabs.contains(t) && s.properties?.sheetId != null;
+        }).firstOrNull;
         if (renameCandidate?.properties?.sheetId != null) {
           transactionsId = renameCandidate!.properties!.sheetId!;
           structuralRequests.add(
@@ -217,6 +252,57 @@ class GoogleSheetsService {
           ),
           _headerCells(budgetsId, budgetHeaders),
           _formatColumn(budgetsId, 2, 'NUMBER'),
+        ]);
+      }
+
+      if (!sheetIdsByTitle.containsKey('People')) {
+        final int peopleId = nextUnusedId(873424);
+        structuralRequests.addAll(<sheets.Request>[
+          sheets.Request(
+            addSheet: sheets.AddSheetRequest(
+              properties: sheets.SheetProperties(
+                sheetId: peopleId,
+                title: 'People',
+                gridProperties: sheets.GridProperties(frozenRowCount: 1),
+              ),
+            ),
+          ),
+          _headerCells(peopleId, peopleHeaders),
+        ]);
+      }
+
+      if (!sheetIdsByTitle.containsKey('Allocations')) {
+        final int allocId = nextUnusedId(873425);
+        structuralRequests.addAll(<sheets.Request>[
+          sheets.Request(
+            addSheet: sheets.AddSheetRequest(
+              properties: sheets.SheetProperties(
+                sheetId: allocId,
+                title: 'Allocations',
+                gridProperties: sheets.GridProperties(frozenRowCount: 1),
+              ),
+            ),
+          ),
+          _headerCells(allocId, allocationHeaders),
+          _formatColumn(allocId, 3, 'NUMBER'),
+          _formatColumn(allocId, 4, 'NUMBER'),
+        ]);
+      }
+
+      if (!sheetIdsByTitle.containsKey('Settlements')) {
+        final int settleId = nextUnusedId(873426);
+        structuralRequests.addAll(<sheets.Request>[
+          sheets.Request(
+            addSheet: sheets.AddSheetRequest(
+              properties: sheets.SheetProperties(
+                sheetId: settleId,
+                title: 'Settlements',
+                gridProperties: sheets.GridProperties(frozenRowCount: 1),
+              ),
+            ),
+          ),
+          _headerCells(settleId, settlementHeaders),
+          _formatColumn(settleId, 2, 'NUMBER'),
         ]);
       }
 
@@ -323,10 +409,13 @@ class GoogleSheetsService {
         }
       }
 
-      final bool hasCategoryDataRows = categoryRows.skip(1).any(
-        (List<Object?> row) =>
-            row.any((Object? cell) => cell != null && '$cell'.trim().isNotEmpty),
-      );
+      final bool hasCategoryDataRows = categoryRows
+          .skip(1)
+          .any(
+            (List<Object?> row) => row.any(
+              (Object? cell) => cell != null && '$cell'.trim().isNotEmpty,
+            ),
+          );
       if (categoryRows.isEmpty || categoryRows.first.isEmpty) {
         final List<List<Object?>> categories = <List<Object?>>[
           categoryHeaders,
@@ -394,21 +483,17 @@ class GoogleSheetsService {
       final DateTime now = DateTime.now();
       final String month =
           '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}';
-      await updateSettings(
-        spreadsheetId,
-        <String, Object?>{
-          'schemaVersion': 1,
-          'setupCompleted': true,
-          'setupMonth': month,
-          'monthlySalary': salaryRupees,
-          'monthlyBudget': 0,
-          'currency': 'INR',
-          'displayName': displayName,
-          'profile_name': displayName,
-          'defaultMonth': month,
-        },
-        client: client,
-      );
+      await updateSettings(spreadsheetId, <String, Object?>{
+        'schemaVersion': 1,
+        'setupCompleted': true,
+        'setupMonth': month,
+        'monthlySalary': salaryRupees,
+        'monthlyBudget': 0,
+        'currency': 'INR',
+        'displayName': displayName,
+        'profile_name': displayName,
+        'defaultMonth': month,
+      }, client: client);
     } finally {
       client.close();
     }
@@ -522,7 +607,7 @@ class GoogleSheetsService {
 
     final List<sheets.ValueRange> initialRanges = <sheets.ValueRange>[
       sheets.ValueRange(
-        range: 'Transactions!A1:K1',
+        range: 'Transactions!A1:Q1',
         values: <List<Object?>>[
           <Object?>[...transactionHeaders],
         ],
@@ -743,7 +828,7 @@ class GoogleSheetsService {
         .toSet();
 
     const Map<String, List<String>> expectedMap = <String, List<String>>{
-      'Transactions': transactionHeaders,
+      'Transactions': phase4TransactionHeaders,
       'Categories': categoryHeaders,
       'Settings': settingsHeaders,
       'Budgets': budgetHeaders,
@@ -789,15 +874,17 @@ class GoogleSheetsService {
             .toList(growable: false);
         final bool matches =
             actual.length >= expected.length &&
-            List<int>.generate(expected.length, (int idx) => idx).every(
-              (int idx) => actual[idx] == expected[idx],
-            );
+            List<int>.generate(
+              expected.length,
+              (int idx) => idx,
+            ).every((int idx) => actual[idx] == expected[idx]);
         if (!matches) {
           headerConflicts.add(tab);
         }
       }
 
-      if (titles.contains('Settings') && !headerConflicts.contains('Settings')) {
+      if (titles.contains('Settings') &&
+          !headerConflicts.contains('Settings')) {
         try {
           final List<List<Object?>> settingsRows = await readRows(
             client,
@@ -808,7 +895,10 @@ class GoogleSheetsService {
           setupCompleted =
               settingsRows
                   .skip(1)
-                  .where((List<Object?> r) => r.length > 1 && '${r[0]}' == 'setupCompleted')
+                  .where(
+                    (List<Object?> r) =>
+                        r.length > 1 && '${r[0]}' == 'setupCompleted',
+                  )
                   .map((List<Object?> r) => '${r[1]}'.toLowerCase() == 'true')
                   .firstOrNull ??
               false;
@@ -1030,6 +1120,7 @@ class GoogleSheetsService {
       ),
     );
   }
+
   /// Parses transaction rows on a background isolate when row count is large
   /// (250+ rows) so 2,000+ transaction spreadsheets never jank the UI isolate.
   Future<List<ExpenseTransaction>> parseTransactionsIsolated(
@@ -1049,9 +1140,7 @@ List<ExpenseTransaction> parseTransactions(List<List<Object?>> rows) {
     final List<Object?> row = rows[i];
     if (row.isEmpty) continue;
     // Skip soft-deleted rows.
-    if (row.length >= 10 &&
-        row[9] != null &&
-        '${row[9]}'.trim().isNotEmpty) {
+    if (row.length >= 10 && row[9] != null && '${row[9]}'.trim().isNotEmpty) {
       continue;
     }
 
@@ -1137,7 +1226,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
         .batchGet(
           id,
           ranges: <String>[
-            'Transactions!A:K',
+            'Transactions!A:Q',
             'Settings!A:B',
             'Categories!A:E',
           ],
@@ -1283,16 +1372,16 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     model.TransactionModel item, {
     required google_auth.AuthClient client,
   }) async {
-    final rows = await readRows(client, id, 'Transactions', 'A:M');
+    final rows = await readRows(client, id, 'Transactions', 'A:Q');
     if (rows
         .skip(1)
         .any((r) => r.isNotEmpty && '${r[0]}' == item.transactionId))
       throw StateError('Duplicate transaction ID.');
     await appendWithIdempotencyCheck(
       append: () =>
-          appendRow(client, id, 'Transactions!A:M', item.toSheetRow()),
+          appendRow(client, id, 'Transactions!A:Q', item.toSheetRow()),
       alreadyExists: () async {
-        final check = await readRows(client, id, 'Transactions', 'A:M');
+        final check = await readRows(client, id, 'Transactions', 'A:Q');
         return check
             .skip(1)
             .any((row) => row.isNotEmpty && '${row[0]}' == item.transactionId);
@@ -1305,7 +1394,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     String txId,
     google_auth.AuthClient client,
   ) async {
-    final rows = await readRows(client, id, 'Transactions', 'A:M');
+    final rows = await readRows(client, id, 'Transactions', 'A:Q');
     final found = <int>[];
     for (var i = 1; i < rows.length; i++)
       if (rows[i].isNotEmpty && '${rows[i][0]}' == txId) found.add(i);
@@ -1321,7 +1410,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     required google_auth.AuthClient client,
   }) async {
     final index = await _transactionRow(id, item.transactionId, client);
-    final rows = await readRows(client, id, 'Transactions', 'A:M');
+    final rows = await readRows(client, id, 'Transactions', 'A:Q');
     final current = model.TransactionModel.fromSheetRow(rows[index]);
     if (current.updatedAt != item.updatedAt) throw ConflictFailure(current);
     final updated = item.copyWith(
@@ -1330,7 +1419,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     await updateRow(
       client,
       id,
-      'Transactions!A${index + 1}:M${index + 1}',
+      'Transactions!A${index + 1}:Q${index + 1}',
       updated.toSheetRow(),
     );
   }
@@ -1341,7 +1430,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     required google_auth.AuthClient client,
   }) async {
     final index = await _transactionRow(id, item.transactionId, client);
-    final rows = await readRows(client, id, 'Transactions', 'A:M');
+    final rows = await readRows(client, id, 'Transactions', 'A:Q');
     final current = model.TransactionModel.fromSheetRow(rows[index]);
     if (current.updatedAt != item.updatedAt) throw ConflictFailure(current);
     final book = await sheets.SheetsApi(client).spreadsheets
@@ -1378,7 +1467,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
   Future<List<List<Object?>>> readTransactions(
     String id, {
     required google_auth.AuthClient client,
-  }) => readRows(client, id, 'Transactions', 'A:M');
+  }) => readRows(client, id, 'Transactions', 'A:Q');
   Future<List<List<Object?>>> readSettings(
     String id, {
     required google_auth.AuthClient client,
@@ -1460,7 +1549,12 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
   }) async {
     final existing = await readCategories(id, client: client);
     if (categories.isEmpty) return;
-    await updateCategoriesBatch(id, categories, existing: existing, client: client);
+    await updateCategoriesBatch(
+      id,
+      categories,
+      existing: existing,
+      client: client,
+    );
   }
 
   Future<void> updateCategoriesBatch(
@@ -1602,7 +1696,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     final List<sheets.ValueRange> batchData = <sheets.ValueRange>[
       for (final item in changes)
         sheets.ValueRange(
-          range: 'Transactions!A${item.rowIndex + 1}:M${item.rowIndex + 1}',
+          range: 'Transactions!A${item.rowIndex + 1}:Q${item.rowIndex + 1}',
           values: <List<Object?>>[item.updated.toSheetRow()],
         ),
     ];
@@ -1757,4 +1851,369 @@ class WorkbookInspectionResult {
   bool get canRepair =>
       headerConflicts.isEmpty &&
       (missingWorksheets.isNotEmpty || missingHeaders.isNotEmpty);
+}
+
+extension SharingGoogleSheetsService on GoogleSheetsService {
+  /// Lazily creates `People`, `Allocations`, and `Settlements` worksheets with
+  /// headers if they are absent in an existing user workbook.
+  Future<void> ensureSharingTabs(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+  ) async {
+    final sheets.SheetsApi api = sheets.SheetsApi(client);
+    final sheets.Spreadsheet book = await retryGoogleRequest(
+      () => api.spreadsheets
+          .get(spreadsheetId, $fields: 'sheets(properties(sheetId,title))')
+          .timeout(const Duration(seconds: 20)),
+    );
+    final Set<String> existing = (book.sheets ?? <sheets.Sheet>[])
+        .map((sheets.Sheet s) => s.properties?.title ?? '')
+        .where((String t) => t.isNotEmpty)
+        .toSet();
+
+    const Map<String, List<String>> tabHeaders = <String, List<String>>{
+      'People': peopleHeaders,
+      'Allocations': allocationHeaders,
+      'Settlements': settlementHeaders,
+    };
+
+    final List<String> missing = <String>[
+      for (final String tab in tabHeaders.keys)
+        if (!existing.contains(tab)) tab,
+    ];
+    if (missing.isEmpty) return;
+
+    await retryGoogleRequest(
+      () => api.spreadsheets
+          .batchUpdate(
+            sheets.BatchUpdateSpreadsheetRequest(
+              requests: <sheets.Request>[
+                for (final String tab in missing)
+                  sheets.Request(
+                    addSheet: sheets.AddSheetRequest(
+                      properties: sheets.SheetProperties(
+                        title: tab,
+                        gridProperties: sheets.GridProperties(
+                          frozenRowCount: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            spreadsheetId,
+          )
+          .timeout(const Duration(seconds: 20)),
+    );
+
+    final List<sheets.ValueRange> updates = <sheets.ValueRange>[
+      for (final String tab in missing)
+        sheets.ValueRange(
+          range: '$tab!A1:${_endCol(tabHeaders[tab]!.length)}1',
+          values: <List<Object?>>[
+            <Object?>[...tabHeaders[tab]!],
+          ],
+        ),
+    ];
+    await retryGoogleRequest(
+      () => api.spreadsheets.values
+          .batchUpdate(
+            sheets.BatchUpdateValuesRequest(
+              valueInputOption: 'RAW',
+              data: updates,
+            ),
+            spreadsheetId,
+          )
+          .timeout(const Duration(seconds: 20)),
+    );
+  }
+
+  static String _endCol(int length) =>
+      String.fromCharCode('A'.codeUnitAt(0) + length - 1);
+
+  Future<List<PersonModel>> readPeople(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+  ) async {
+    try {
+      final List<List<Object?>> rows = await readRows(
+        client,
+        spreadsheetId,
+        'People',
+        'A:F',
+      );
+      final List<PersonModel> list = <PersonModel>[];
+      for (final List<Object?> r in rows.skip(1)) {
+        if (r.isEmpty || '${r[0] ?? ''}'.trim().isEmpty) continue;
+        try {
+          list.add(PersonModel.fromSheetRow(r));
+        } on FormatException {
+          continue;
+        }
+      }
+      return list;
+    } catch (_) {
+      return const <PersonModel>[];
+    }
+  }
+
+  Future<void> appendPerson(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+    PersonModel person,
+  ) async {
+    await ensureSharingTabs(client, spreadsheetId);
+    await appendRow(client, spreadsheetId, 'People!A:F', person.toSheetRow());
+  }
+
+  Future<void> updatePerson(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+    PersonModel person,
+  ) async {
+    await ensureSharingTabs(client, spreadsheetId);
+    final List<List<Object?>> rows = await readRows(
+      client,
+      spreadsheetId,
+      'People',
+      'A:F',
+    );
+    final int index = rows.indexWhere(
+      (List<Object?> r) => r.isNotEmpty && '${r[0]}'.trim() == person.id,
+    );
+    if (index < 1) {
+      await appendRow(client, spreadsheetId, 'People!A:F', person.toSheetRow());
+      return;
+    }
+    await updateRow(
+      client,
+      spreadsheetId,
+      'People!A${index + 1}:F${index + 1}',
+      person.toSheetRow(),
+    );
+  }
+
+  Future<void> deletePerson(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+    String personId,
+  ) async {
+    final List<List<Object?>> rows = await readRows(
+      client,
+      spreadsheetId,
+      'People',
+      'A:F',
+    );
+    final int index = rows.indexWhere(
+      (List<Object?> r) => r.isNotEmpty && '${r[0]}'.trim() == personId,
+    );
+    if (index < 1) return;
+    await _deleteRowByIndex(client, spreadsheetId, 'People', index);
+  }
+
+  Future<List<ExpenseAllocationModel>> readAllocations(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+  ) async {
+    try {
+      final List<List<Object?>> rows = await readRows(
+        client,
+        spreadsheetId,
+        'Allocations',
+        'A:H',
+      );
+      final List<ExpenseAllocationModel> list = <ExpenseAllocationModel>[];
+      for (final List<Object?> r in rows.skip(1)) {
+        if (r.isEmpty || '${r[0] ?? ''}'.trim().isEmpty) continue;
+        try {
+          list.add(ExpenseAllocationModel.fromSheetRow(r));
+        } on FormatException {
+          continue;
+        }
+      }
+      return list;
+    } catch (_) {
+      return const <ExpenseAllocationModel>[];
+    }
+  }
+
+  Future<void> replaceTransactionAllocations(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+    String transactionId,
+    List<ExpenseAllocationModel> allocations,
+  ) async {
+    await ensureSharingTabs(client, spreadsheetId);
+    final List<List<Object?>> existingRows = await readRows(
+      client,
+      spreadsheetId,
+      'Allocations',
+      'A:H',
+    );
+    final List<ExpenseAllocationModel> retained = <ExpenseAllocationModel>[];
+    for (final List<Object?> r in existingRows.skip(1)) {
+      if (r.isEmpty || '${r[0] ?? ''}'.trim().isEmpty) continue;
+      try {
+        final ExpenseAllocationModel item = ExpenseAllocationModel.fromSheetRow(
+          r,
+        );
+        if (item.transactionId != transactionId) {
+          retained.add(item);
+        }
+      } on FormatException {
+        continue;
+      }
+    }
+    final List<ExpenseAllocationModel> all = <ExpenseAllocationModel>[
+      ...retained,
+      ...allocations,
+    ];
+    final sheets.SheetsApi api = sheets.SheetsApi(client);
+    await retryGoogleRequest(
+      () => api.spreadsheets.values
+          .clear(sheets.ClearValuesRequest(), spreadsheetId, 'Allocations!A2:H')
+          .timeout(const Duration(seconds: 20)),
+    );
+    if (all.isEmpty) return;
+    await retryGoogleRequest(
+      () => api.spreadsheets.values
+          .update(
+            sheets.ValueRange(
+              values: <List<Object?>>[
+                for (final ExpenseAllocationModel a in all) a.toSheetRow(),
+              ],
+            ),
+            spreadsheetId,
+            'Allocations!A2:H${all.length + 1}',
+            valueInputOption: 'RAW',
+          )
+          .timeout(const Duration(seconds: 20)),
+    );
+  }
+
+  Future<List<SettlementModel>> readSettlements(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+  ) async {
+    try {
+      final List<List<Object?>> rows = await readRows(
+        client,
+        spreadsheetId,
+        'Settlements',
+        'A:H',
+      );
+      final List<SettlementModel> list = <SettlementModel>[];
+      for (final List<Object?> r in rows.skip(1)) {
+        if (r.isEmpty || '${r[0] ?? ''}'.trim().isEmpty) continue;
+        try {
+          list.add(SettlementModel.fromSheetRow(r));
+        } on FormatException {
+          continue;
+        }
+      }
+      return list;
+    } catch (_) {
+      return const <SettlementModel>[];
+    }
+  }
+
+  Future<void> appendSettlement(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+    SettlementModel settlement,
+  ) async {
+    await ensureSharingTabs(client, spreadsheetId);
+    await appendRow(
+      client,
+      spreadsheetId,
+      'Settlements!A:H',
+      settlement.toSheetRow(),
+    );
+  }
+
+  Future<void> updateSettlement(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+    SettlementModel settlement,
+  ) async {
+    await ensureSharingTabs(client, spreadsheetId);
+    final List<List<Object?>> rows = await readRows(
+      client,
+      spreadsheetId,
+      'Settlements',
+      'A:H',
+    );
+    final int index = rows.indexWhere(
+      (List<Object?> r) =>
+          r.isNotEmpty && '${r[0]}'.trim() == settlement.settlementId,
+    );
+    if (index < 1) {
+      throw StateError('Settlement record no longer exists.');
+    }
+    await updateRow(
+      client,
+      spreadsheetId,
+      'Settlements!A${index + 1}:H${index + 1}',
+      settlement.toSheetRow(),
+    );
+  }
+
+  Future<void> deleteSettlement(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+    String settlementId,
+  ) async {
+    final List<List<Object?>> rows = await readRows(
+      client,
+      spreadsheetId,
+      'Settlements',
+      'A:H',
+    );
+    final int index = rows.indexWhere(
+      (List<Object?> r) => r.isNotEmpty && '${r[0]}'.trim() == settlementId,
+    );
+    if (index < 1) return;
+    await _deleteRowByIndex(client, spreadsheetId, 'Settlements', index);
+  }
+
+  Future<void> _deleteRowByIndex(
+    google_auth.AuthClient client,
+    String spreadsheetId,
+    String tabName,
+    int rowIndex,
+  ) async {
+    final sheets.SheetsApi api = sheets.SheetsApi(client);
+    final sheets.Spreadsheet book = await retryGoogleRequest(
+      () => api.spreadsheets
+          .get(spreadsheetId, $fields: 'sheets(properties(sheetId,title))')
+          .timeout(const Duration(seconds: 20)),
+    );
+    final int? sheetId = (book.sheets ?? <sheets.Sheet>[])
+        .where((sheets.Sheet s) => s.properties?.title == tabName)
+        .firstOrNull
+        ?.properties
+        ?.sheetId;
+    if (sheetId == null) return;
+    await retryGoogleRequest(
+      () => api.spreadsheets
+          .batchUpdate(
+            sheets.BatchUpdateSpreadsheetRequest(
+              requests: <sheets.Request>[
+                sheets.Request(
+                  deleteDimension: sheets.DeleteDimensionRequest(
+                    range: sheets.DimensionRange(
+                      sheetId: sheetId,
+                      dimension: 'ROWS',
+                      startIndex: rowIndex,
+                      endIndex: rowIndex + 1,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            spreadsheetId,
+          )
+          .timeout(const Duration(seconds: 20)),
+    );
+  }
 }

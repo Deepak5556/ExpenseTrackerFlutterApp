@@ -50,7 +50,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) => Scaffold(
     body: DecoratedBox(
-      decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+      decoration: BoxDecoration(gradient: context.appColors.brandGradient),
       child: SafeArea(
         child: Center(
           child: FadeTransition(
@@ -67,7 +67,10 @@ class _SplashScreenState extends State<SplashScreen>
                     child: Image.asset(
                       'assets/logo/AppFlashScreen.png',
                       width: context.responsiveValue(compact: 110, medium: 130),
-                      height: context.responsiveValue(compact: 110, medium: 130),
+                      height: context.responsiveValue(
+                        compact: 110,
+                        medium: 130,
+                      ),
                       fit: BoxFit.contain,
                       errorBuilder: (context, error, stackTrace) => WalletMark(
                         size: context.responsiveValue(compact: 66, medium: 76),
@@ -137,7 +140,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+        decoration: BoxDecoration(gradient: context.appColors.brandGradient),
         child: SafeArea(
           child: Column(
             children: <Widget>[
@@ -201,7 +204,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               _slides[index].$2,
                               textAlign: TextAlign.center,
                               style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(color: AppColors.onGradientSecondary),
+                                  ?.copyWith(
+                                    color: AppColors.onGradientSecondary,
+                                  ),
                             ),
                           ],
                         ),
@@ -338,37 +343,37 @@ class _OnboardingIllustration extends StatelessWidget {
           width: 190,
           height: 190,
           child: Stack(
-          alignment: Alignment.center,
-          children: <Widget>[
-            SizedBox(
-              width: 180,
-              height: 180,
-              child: CircularProgressIndicator(
-                value: 0.76,
-                strokeWidth: 25,
-                backgroundColor: AppColors.border,
-                color: AppColors.accentOrange,
+            alignment: Alignment.center,
+            children: <Widget>[
+              SizedBox(
+                width: 180,
+                height: 180,
+                child: CircularProgressIndicator(
+                  value: 0.76,
+                  strokeWidth: 25,
+                  backgroundColor: AppColors.border,
+                  color: AppColors.accentOrange,
+                ),
               ),
-            ),
-            const Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  'THIS MONTH',
-                  style: TextStyle(color: AppColors.labels, fontSize: 11),
-                ),
-                SizedBox(height: 5),
-                Text(
-                  '₹ 8,420',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 21),
-                ),
-              ],
-            ),
-          ],
+              const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    'THIS MONTH',
+                    style: TextStyle(color: AppColors.labels, fontSize: 11),
+                  ),
+                  SizedBox(height: 5),
+                  Text(
+                    '₹ 8,420',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 21),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
   }
 }
 
@@ -423,8 +428,8 @@ class LoginScreen extends ConsumerWidget {
                 Expanded(
                   flex: 5,
                   child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      gradient: AppColors.brandGradient,
+                    decoration: BoxDecoration(
+                      gradient: context.appColors.brandGradient,
                     ),
                     child: SafeArea(
                       child: Center(
@@ -438,9 +443,7 @@ class LoginScreen extends ConsumerWidget {
                               Text(
                                 'Kanakupillai',
                                 textAlign: TextAlign.center,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineSmall
+                                style: Theme.of(context).textTheme.headlineSmall
                                     ?.copyWith(
                                       color: Colors.white,
                                       fontWeight: FontWeight.w700,
@@ -465,7 +468,7 @@ class LoginScreen extends ConsumerWidget {
                 Expanded(
                   flex: 5,
                   child: Container(
-                    color: AppColors.card,
+                    color: context.appColors.card,
                     child: SafeArea(
                       child: Center(
                         child: SingleChildScrollView(
@@ -500,8 +503,8 @@ class LoginScreen extends ConsumerWidget {
                     Expanded(
                       flex: 5,
                       child: DecoratedBox(
-                        decoration: const BoxDecoration(
-                          gradient: AppColors.brandGradient,
+                        decoration: BoxDecoration(
+                          gradient: context.appColors.brandGradient,
                         ),
                         child: SafeArea(
                           bottom: false,
@@ -528,9 +531,7 @@ class LoginScreen extends ConsumerWidget {
                                   Text(
                                     'A clearer view of every rupee.',
                                     textAlign: TextAlign.center,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyLarge
+                                    style: Theme.of(context).textTheme.bodyLarge
                                         ?.copyWith(
                                           color: AppColors.onGradientSecondary,
                                         ),
@@ -547,9 +548,9 @@ class LoginScreen extends ConsumerWidget {
                       child: Container(
                         width: double.infinity,
                         padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-                        decoration: const BoxDecoration(
-                          color: AppColors.card,
-                          borderRadius: BorderRadius.vertical(
+                        decoration: BoxDecoration(
+                          color: context.appColors.card,
+                          borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(30),
                           ),
                         ),
@@ -597,9 +598,8 @@ class _LoginForm extends StatelessWidget {
       children: <Widget>[
         Text(
           isAuthorization ? 'Connect your Google Drive' : 'Welcome',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
         Text(
@@ -607,9 +607,8 @@ class _LoginForm extends StatelessWidget {
               ? 'Allow access to files you choose to create or open in this app.'
               : 'Sign in to keep your journal in your Google Sheet.',
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: AppColors.textSecondary,
-          ),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: AppColors.textSecondary),
         ),
         const SizedBox(height: 20),
         if (failure != null) ...<Widget>[
@@ -803,8 +802,9 @@ enum ReconnectReason {
 
   static ReconnectReason? fromQuery(String? raw) => switch (raw) {
     'offline' || 'network' => ReconnectReason.offline,
-    'session' || 'expired' || 'session_expired' =>
-      ReconnectReason.sessionExpired,
+    'session' ||
+    'expired' ||
+    'session_expired' => ReconnectReason.sessionExpired,
     'revoked' || 'permission' => ReconnectReason.revokedPermission,
     'missing' || 'trashed' => ReconnectReason.trashedOrDeletedFile,
     'quota' || 'rate_limit' => ReconnectReason.quotaExceeded,
@@ -882,8 +882,7 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _statusMessage =
-              'Could not repair automatically. Connect another spreadsheet or retry.',
+          () => _statusMessage = 'Could not repair automatically. Connect another spreadsheet or retry.',
         );
       }
     } finally {
@@ -912,17 +911,13 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
       ReconnectReason.sessionExpired => (
         Icons.schedule_rounded,
         'Your Google session expired',
-        state is AuthReconnectRequired
-            ? state.failure.message
-            : 'Your Google authorization expired or timed out. Reconnect to resume syncing without losing local data.',
+        state is AuthReconnectRequired ? state.failure.message : 'Your Google authorization expired or timed out. Reconnect to resume syncing without losing local data.',
         'Reconnect Google',
       ),
       ReconnectReason.revokedPermission => (
         Icons.lock_reset_rounded,
         'Restore Google Drive access',
-        state is AuthReconnectRequired
-            ? state.failure.message
-            : 'Google Drive permission (drive.file) was revoked or expired. Re-authorize Drive access to resume syncing without losing your workbook.',
+        state is AuthReconnectRequired ? state.failure.message : 'Google Drive permission (drive.file) was revoked or expired. Re-authorize Drive access to resume syncing without losing your workbook.',
         'Re-authorize Google Drive',
       ),
       ReconnectReason.trashedOrDeletedFile => (
@@ -952,7 +947,7 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
     };
 
     return Scaffold(
-      backgroundColor: AppColors.pageBackground,
+      backgroundColor: context.appColors.pageBackground,
       appBar: AppBar(title: const Text('Connection recovery')),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -990,9 +985,8 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
                     Text(
                       detail,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: AppColors.textSecondary),
                     ),
                     if (_statusMessage != null) ...<Widget>[
                       const SizedBox(height: 10),
@@ -1034,8 +1028,7 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
                         ChoiceChip(
                           key: const Key('reconnect-tab-account'),
                           label: const Text('Different account'),
-                          selected:
-                              _reason == ReconnectReason.differentAccount,
+                          selected: _reason == ReconnectReason.differentAccount,
                           onSelected: (_) => setState(
                             () => _reason = ReconnectReason.differentAccount,
                           ),
@@ -1044,9 +1037,8 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
                           key: const Key('reconnect-tab-offline'),
                           label: const Text('Offline'),
                           selected: _reason == ReconnectReason.offline,
-                          onSelected: (_) => setState(
-                            () => _reason = ReconnectReason.offline,
-                          ),
+                          onSelected: (_) =>
+                              setState(() => _reason = ReconnectReason.offline),
                         ),
                         ChoiceChip(
                           key: const Key('reconnect-tab-session'),
@@ -1166,20 +1158,24 @@ class WalletMark extends StatelessWidget {
       width: size,
       height: size,
       fit: BoxFit.cover,
-      errorBuilder: (BuildContext context, Object error, StackTrace? stackTrace) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(size * 0.28),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.26)),
-        ),
-        child: Icon(
-          Icons.account_balance_wallet_rounded,
-          color: Colors.white,
-          size: size * 0.54,
-        ),
-      ),
+      errorBuilder:
+          (BuildContext context, Object error, StackTrace? stackTrace) =>
+              Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(size * 0.28),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.26),
+                  ),
+                ),
+                child: Icon(
+                  Icons.account_balance_wallet_rounded,
+                  color: Colors.white,
+                  size: size * 0.54,
+                ),
+              ),
     ),
   );
 }

@@ -10,6 +10,7 @@ import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
+import '../../../core/widgets/unsaved_changes_guard.dart';
 import '../../../features/data/expense_data_provider.dart';
 import '../../../models/expense_category.dart';
 import '../../../models/expense_transaction.dart';
@@ -31,11 +32,39 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
   String? _loadedId;
   String? _categoryId;
   DateTime _occurredAt = DateTime.now();
+  bool _isDirty = false;
+  bool _populating = false;
+  ExpenseTransaction? _initialTransaction;
 
   @override
   void initState() {
     super.initState();
+    _titleController.addListener(_markDirtyIfReady);
+    _amountController.addListener(_markDirtyIfReady);
+    _paymentController.addListener(_markDirtyIfReady);
+    _notesController.addListener(_markDirtyIfReady);
     Future<void>.microtask(_load);
+  }
+
+  void _markDirtyIfReady() {
+    if (_populating || _loadedId == null || !mounted || _isDirty) return;
+    setState(() => _isDirty = true);
+  }
+
+  void _restoreInitialValues() {
+    final ExpenseTransaction? item = _initialTransaction;
+    if (item == null || !mounted) return;
+    _populating = true;
+    _titleController.text = item.title;
+    _amountController.text = (item.amountMinor / 100).toStringAsFixed(
+      item.amountMinor % 100 == 0 ? 0 : 2,
+    );
+    _paymentController.text = item.paymentMethod;
+    _notesController.text = item.notes;
+    _categoryId = item.categoryId;
+    _occurredAt = item.occurredAt;
+    _populating = false;
+    setState(() => _isDirty = false);
   }
 
   @override
@@ -68,6 +97,8 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
       if (candidate.id == widget.transactionId) item = candidate;
     }
     if (item != null && _loadedId != item.id) {
+      _populating = true;
+      _initialTransaction = item;
       _loadedId = item.id;
       _titleController.text = item.title;
       _amountController.text = (item.amountMinor / 100).toStringAsFixed(
@@ -77,10 +108,12 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
       _notesController.text = item.notes;
       _categoryId = item.categoryId;
       _occurredAt = item.occurredAt;
+      _isDirty = false;
+      _populating = false;
     }
     if (item == null) {
       return Scaffold(
-        backgroundColor: AppColors.pageBackground,
+        backgroundColor: context.appColors.pageBackground,
         appBar: AppBar(title: const Text('Edit transaction')),
         body: Center(
           child: data.loading
@@ -101,137 +134,150 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
             seenCategoryIds.add(category.id))
           category,
     ];
-    return Scaffold(
-      backgroundColor: AppColors.pageBackground,
-      appBar: AppBar(title: const Text('Edit transaction')),
-      body: GestureDetector(
-        onTap: () => FocusScope.of(context).unfocus(),
-        behavior: HitTestBehavior.opaque,
-        child: Form(
-          key: _formKey,
-          child: ResponsiveListView(
-          children: <Widget>[
-            SurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  PillBadge(
-                    label: transaction.type == TransactionType.income
-                        ? 'Income'
-                        : 'Expense',
-                    icon: transaction.type == TransactionType.income
-                        ? Icons.south_west_rounded
-                        : Icons.north_east_rounded,
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  TextFormField(
-                    controller: _titleController,
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.next,
-                    maxLength: FormValidators.maxTitleLength,
-                    decoration: const InputDecoration(
-                      labelText: 'Title',
-                      counterText: '',
-                    ),
-                    validator: FormValidators.validateTitle,
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  TextFormField(
-                    controller: _amountController,
-                    textInputAction: TextInputAction.next,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: FormValidators.amountInputFormatters(),
-                    decoration: const InputDecoration(
-                      labelText: 'Amount',
-                      prefixText: '₹ ',
-                    ),
-                    validator: FormValidators.validateAmount,
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  DropdownButtonFormField<String>(
-                    initialValue:
-                        categories.any(
-                          (ExpenseCategory category) =>
-                              category.id == _categoryId,
-                        )
-                        ? _categoryId
-                        : null,
-                    decoration: const InputDecoration(labelText: 'Category'),
-                    items: <DropdownMenuItem<String>>[
-                      for (final ExpenseCategory category in categories)
-                        DropdownMenuItem<String>(
-                          value: category.id,
-                          child: Text(TextCapitalizer.label(category.name)),
+    return UnsavedChangesScope(
+      isDirty: _isDirty,
+      onSave: () => _save(transaction, popOnSuccess: false),
+      onDiscard: _restoreInitialValues,
+      child: Scaffold(
+        backgroundColor: context.appColors.pageBackground,
+        appBar: AppBar(title: const Text('Edit transaction')),
+        body: GestureDetector(
+          onTap: () => FocusScope.of(context).unfocus(),
+          behavior: HitTestBehavior.opaque,
+          child: Form(
+            key: _formKey,
+            child: ResponsiveListView(
+              children: <Widget>[
+                SurfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      PillBadge(
+                        label: transaction.type == TransactionType.income
+                            ? 'Income'
+                            : 'Expense',
+                        icon: transaction.type == TransactionType.income
+                            ? Icons.south_west_rounded
+                            : Icons.north_east_rounded,
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                      TextFormField(
+                        controller: _titleController,
+                        textCapitalization: TextCapitalization.sentences,
+                        textInputAction: TextInputAction.next,
+                        maxLength: FormValidators.maxTitleLength,
+                        decoration: const InputDecoration(
+                          labelText: 'Title',
+                          counterText: '',
+                        ),
+                        validator: FormValidators.validateTitle,
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                      TextFormField(
+                        controller: _amountController,
+                        textInputAction: TextInputAction.next,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: FormValidators.amountInputFormatters(),
+                        decoration: const InputDecoration(
+                          labelText: 'Amount',
+                          prefixText: '₹ ',
+                        ),
+                        validator: FormValidators.validateAmount,
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                      DropdownButtonFormField<String>(
+                        initialValue:
+                            categories.any(
+                              (ExpenseCategory category) =>
+                                  category.id == _categoryId,
+                            )
+                            ? _categoryId
+                            : null,
+                        decoration: const InputDecoration(
+                          labelText: 'Category',
+                        ),
+                        items: <DropdownMenuItem<String>>[
+                          for (final ExpenseCategory category in categories)
+                            DropdownMenuItem<String>(
+                              value: category.id,
+                              child: Text(TextCapitalizer.label(category.name)),
+                            ),
+                        ],
+                        onChanged: (String? value) => setState(() {
+                          _categoryId = value;
+                          _isDirty = true;
+                        }),
+                        validator: (String? value) =>
+                            value == null ? 'Choose a category.' : null,
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _pickDateTime,
+                          icon: const Icon(Icons.calendar_month_outlined),
+                          label: Text(
+                            '${formatDate(_occurredAt)} · ${formatTime24h(_occurredAt)}',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                      TextFormField(
+                        controller: _paymentController,
+                        decoration: const InputDecoration(
+                          labelText: 'Payment method',
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                      TextFormField(
+                        controller: _notesController,
+                        minLines: 2,
+                        maxLines: 4,
+                        maxLength: FormValidators.maxNotesLength,
+                        validator: FormValidators.validateNotes,
+                        decoration: const InputDecoration(labelText: 'Notes'),
+                      ),
+                      const SizedBox(height: AppSpacing.x4),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: data.saving
+                              ? null
+                              : () => _save(transaction),
+                          icon: data.saving
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.save_outlined),
+                          label: Text(data.saving ? 'Saving…' : 'Save changes'),
+                        ),
+                      ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: TextButton(
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      if (data.error != null)
+                        Text(
+                          data.error!,
+                          style: const TextStyle(color: AppColors.brandStart),
                         ),
                     ],
-                    onChanged: (String? value) =>
-                        setState(() => _categoryId = value),
-                    validator: (String? value) =>
-                        value == null ? 'Choose a category.' : null,
                   ),
-                  const SizedBox(height: AppSpacing.x3),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _pickDateTime,
-                      icon: const Icon(Icons.calendar_month_outlined),
-                      label: Text(
-                        '${formatDate(_occurredAt)} · ${formatTime24h(_occurredAt)}',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  TextFormField(
-                    controller: _paymentController,
-                    decoration: const InputDecoration(
-                      labelText: 'Payment method',
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  TextFormField(
-                    controller: _notesController,
-                    minLines: 2,
-                    maxLines: 4,
-                    maxLength: FormValidators.maxNotesLength,
-                    validator: FormValidators.validateNotes,
-                    decoration: const InputDecoration(labelText: 'Notes'),
-                  ),
-                  const SizedBox(height: AppSpacing.x4),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: data.saving ? null : () => _save(transaction),
-                      icon: data.saving
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.save_outlined),
-                      label: Text(data.saving ? 'Saving…' : 'Save changes'),
-                    ),
-                  ),
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton(
-                      onPressed: () => context.pop(),
-                      child: const Text('Cancel'),
-                    ),
-                  ),
-                  if (data.error != null)
-                    Text(
-                      data.error!,
-                      style: const TextStyle(color: AppColors.brandStart),
-                    ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
   }
 
   Future<void> _pickDateTime() async {
@@ -256,16 +302,17 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
         selected.hour,
         selected.minute,
       );
+      _isDirty = true;
     });
   }
 
-  Future<void> _save(ExpenseTransaction old) async {
-    if (!_formKey.currentState!.validate()) return;
+  Future<bool> _save(ExpenseTransaction old, {bool popOnSuccess = true}) async {
+    if (!_formKey.currentState!.validate()) return false;
     final int? amountMinor = FormValidators.parseAmountMinor(
       _amountController.text,
     );
     if (amountMinor == null || amountMinor < FormValidators.minAmountMinor) {
-      return;
+      return false;
     }
     final ExpenseDataState data = ref.read(expenseDataProvider);
     final ExpenseCategory category = data.categories.firstWhere(
@@ -286,9 +333,16 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
             ),
           );
       if (mounted) {
-        AppFeedback.showSuccess(context, 'Transaction updated in Google Sheets');
-        context.pop();
+        setState(() => _isDirty = false);
+        AppFeedback.showSuccess(
+          context,
+          'Transaction updated in Google Sheets',
+        );
+        if (popOnSuccess) {
+          context.pop();
+        }
       }
+      return true;
     } catch (_) {
       if (mounted) {
         AppFeedback.showError(
@@ -296,6 +350,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
           'Could not update transaction. Check connection and retry.',
         );
       }
+      return false;
     }
   }
 }

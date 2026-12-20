@@ -654,93 +654,93 @@ void main() {
   });
 
   group('SpreadsheetSelectionScreen recovery widget test', () {
-    testWidgets('shows Resume banner for interrupted pending setup and finishes cleanly', (
-      WidgetTester tester,
-    ) async {
-      final driveSvc = _StatefulFakeDriveService(
-        hasRootFolder: true,
-        hasYearFolder: true,
-      );
-      final pendingFile = drive.File(
-        id: 'sheet-pending-widget',
-        name: 'Expense_Tracker_Data',
-        mimeType: spreadsheetMimeType,
-        appProperties: const <String, String>{
-          expenseAppTagKey: expenseAppTagValue,
-        },
-        capabilities: drive.FileCapabilities(canEdit: true),
-        modifiedTime: DateTime.utc(2026, 12, 12, 10),
-      );
-      driveSvc.spreadsheetsInFolder.add(pendingFile);
-      driveSvc.filesById['sheet-pending-widget'] = pendingFile;
+    testWidgets(
+      'shows Resume banner for interrupted pending setup and finishes cleanly',
+      (WidgetTester tester) async {
+        final driveSvc = _StatefulFakeDriveService(
+          hasRootFolder: true,
+          hasYearFolder: true,
+        );
+        final pendingFile = drive.File(
+          id: 'sheet-pending-widget',
+          name: 'Expense_Tracker_Data',
+          mimeType: spreadsheetMimeType,
+          appProperties: const <String, String>{
+            expenseAppTagKey: expenseAppTagValue,
+          },
+          capabilities: drive.FileCapabilities(canEdit: true),
+          modifiedTime: DateTime.utc(2026, 12, 12, 10),
+        );
+        driveSvc.spreadsheetsInFolder.add(pendingFile);
+        driveSvc.filesById['sheet-pending-widget'] = pendingFile;
 
-      final sheetsSvc = _StatefulFakeSheetsService()
-        ..failOnInitialiseRemaining = 1;
-      final cache = InMemoryCacheManager();
-      final repo = buildRepo(driveSvc, sheetsSvc, cache: cache);
+        final sheetsSvc = _StatefulFakeSheetsService()
+          ..failOnInitialiseRemaining = 1;
+        final cache = InMemoryCacheManager();
+        final repo = buildRepo(driveSvc, sheetsSvc, cache: cache);
 
-      // Fail once via createNewInYearFolder-like flow or pending key seed.
-      await repo.selectExistingSpreadsheet(
-        pendingFile.id!,
-        name: pendingFile.name,
-      );
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        'pending_setup_spreadsheet_id_acc-first-time-1',
-        'sheet-pending-widget',
-      );
-      expect(
-        await repo.loadPendingSetupSpreadsheetId(),
-        'sheet-pending-widget',
-      );
+        // Fail once via createNewInYearFolder-like flow or pending key seed.
+        await repo.selectExistingSpreadsheet(
+          pendingFile.id!,
+          name: pendingFile.name,
+        );
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'pending_setup_spreadsheet_id_acc-first-time-1',
+          'sheet-pending-widget',
+        );
+        expect(
+          await repo.loadPendingSetupSpreadsheetId(),
+          'sheet-pending-widget',
+        );
 
-      final dataController = _NoOpExpenseDataController();
-      final router = GoRouter(
-        initialLocation: '/select-spreadsheet',
-        routes: <RouteBase>[
-          GoRoute(
-            path: '/select-spreadsheet',
-            builder: (context, state) => const SpreadsheetSelectionScreen(),
-          ),
-          GoRoute(
-            path: '/home',
-            builder: (context, state) => const Scaffold(
-              body: Text('HOME_REACHED'),
+        final dataController = _NoOpExpenseDataController();
+        final router = GoRouter(
+          initialLocation: '/select-spreadsheet',
+          routes: <RouteBase>[
+            GoRoute(
+              path: '/select-spreadsheet',
+              builder: (context, state) => const SpreadsheetSelectionScreen(),
             ),
-          ),
-        ],
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(cache),
-            spreadsheetConnectionRepositoryProvider.overrideWithValue(repo),
-            expenseDataProvider.overrideWith(() => dataController),
+            GoRoute(
+              path: '/home',
+              builder: (context, state) =>
+                  const Scaffold(body: Text('HOME_REACHED')),
+            ),
           ],
-          child: MaterialApp.router(routerConfig: router),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
 
-      expect(
-        find.text('Resume interrupted setup: Expense_Tracker_Data'),
-        findsOneWidget,
-      );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(cache),
+              spreadsheetConnectionRepositoryProvider.overrideWithValue(repo),
+              expenseDataProvider.overrideWith(() => dataController),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Resume'));
-      await tester.pumpAndSettle();
+        expect(
+          find.text('Resume interrupted setup: Expense_Tracker_Data'),
+          findsOneWidget,
+        );
 
-      // Salary setup sheet opens after workbook initialization succeeds.
-      expect(find.text('Save and continue'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '60000');
-      await tester.tap(find.text('Save and continue'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Resume'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('HOME_REACHED'), findsOneWidget);
-      expect(dataController.selectedSpreadsheetId, 'sheet-pending-widget');
-      expect(sheetsSvc.setupSalaries['sheet-pending-widget'], 60000);
-      expect(await repo.loadPendingSetupSpreadsheetId(), isNull);
-    });
+        // Salary setup sheet opens after workbook initialization succeeds.
+        expect(find.text('Save and continue'), findsOneWidget);
+        await tester.enterText(find.byType(TextField), '60000');
+        await tester.tap(find.text('Save and continue'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('HOME_REACHED'), findsOneWidget);
+        expect(dataController.selectedSpreadsheetId, 'sheet-pending-widget');
+        expect(sheetsSvc.setupSalaries['sheet-pending-widget'], 60000);
+        expect(await repo.loadPendingSetupSpreadsheetId(), isNull);
+      },
+    );
   });
 }

@@ -81,7 +81,10 @@ class _FakeExpenseRepository extends ExpenseRepository {
         ),
       );
     }
-    onProgress?.call(expectedUpdatedAtByTxId.length, expectedUpdatedAtByTxId.length);
+    onProgress?.call(
+      expectedUpdatedAtByTxId.length,
+      expectedUpdatedAtByTxId.length,
+    );
     return expectedUpdatedAtByTxId.length;
   }
 
@@ -110,8 +113,7 @@ class _FakeSettingsRepository implements SettingsRepository {
       ..addAll(updates);
     stored = stored.copyWith(
       setupMonth: updates['setupMonth'] as String? ?? stored.setupMonth,
-      monthlySalary:
-          (updates['monthlySalary'] as int?) ?? stored.monthlySalary,
+      monthlySalary: (updates['monthlySalary'] as int?) ?? stored.monthlySalary,
       currency: updates['currency'] as String? ?? stored.currency,
       displayName: updates['displayName'] as String? ?? stored.displayName,
     );
@@ -158,7 +160,11 @@ void main() {
       ];
 
       expect(
-        validateCategoryName(name: '  food  ', type: 'expense', existing: existing),
+        validateCategoryName(
+          name: '  food  ',
+          type: 'expense',
+          existing: existing,
+        ),
         isNotNull,
       );
       expect(
@@ -186,27 +192,30 @@ void main() {
       );
     });
 
-    test('CategoryVisuals are deterministic for default & custom categories', () {
-      final a1 = CategoryVisuals.forCategory(
-        name: 'Custom Pet Care',
-        type: 'expense',
-      );
-      final a2 = CategoryVisuals.forCategory(
-        name: '  custom pet care ',
-        type: 'expense',
-      );
-      final food = CategoryVisuals.forCategory(name: 'Food', type: 'expense');
-      final freelancing = CategoryVisuals.forCategory(
-        name: 'Freelancing',
-        type: 'income',
-      );
+    test(
+      'CategoryVisuals are deterministic for default & custom categories',
+      () {
+        final a1 = CategoryVisuals.forCategory(
+          name: 'Custom Pet Care',
+          type: 'expense',
+        );
+        final a2 = CategoryVisuals.forCategory(
+          name: '  custom pet care ',
+          type: 'expense',
+        );
+        final food = CategoryVisuals.forCategory(name: 'Food', type: 'expense');
+        final freelancing = CategoryVisuals.forCategory(
+          name: 'Freelancing',
+          type: 'income',
+        );
 
-      expect(a1.icon, a2.icon);
-      expect(a1.background, a2.background);
-      expect(a1.foreground, a2.foreground);
-      expect(food.icon, Icons.restaurant_rounded);
-      expect(freelancing.icon, Icons.laptop_mac_rounded);
-    });
+        expect(a1.icon, a2.icon);
+        expect(a1.background, a2.background);
+        expect(a1.foreground, a2.foreground);
+        expect(food.icon, Icons.restaurant_rounded);
+        expect(freelancing.icon, Icons.laptop_mac_rounded);
+      },
+    );
 
     test('Salary-override and setupMonth rules + Extra income calculation', () {
       final DateTime dec = DateTime(2026, 12, 8);
@@ -370,77 +379,78 @@ void main() {
       expect(chip.selected, isTrue);
     });
 
-    testWidgets('Journal shows green + amount and Home shows Extra income KPI', (
-      WidgetTester tester,
-    ) async {
-      final DateTime now = DateTime.now();
-      final ExpenseDataState seeded = ExpenseDataState(
-        spreadsheetId: 'sheet-1',
-        initialized: true,
-        hasLoadedOnce: true,
-        transactions: <ExpenseTransaction>[
-          ExpenseTransaction(
-            id: 'tx-inc',
-            type: TransactionType.income,
-            title: 'Client Invoice',
-            amountMinor: 500000,
-            categoryId: 'freelancing',
-            categoryName: 'Freelancing',
-            occurredAt: now,
-          ),
-        ],
-        categories: defaultExpenseCategories,
-        settings: const <String, String>{'salaryMinor': '4000000'},
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(
-              () => _SeededExpenseDataController(seeded),
+    testWidgets(
+      'Journal shows green + amount and Home shows Extra income KPI',
+      (WidgetTester tester) async {
+        final DateTime now = DateTime.now();
+        final ExpenseDataState seeded = ExpenseDataState(
+          spreadsheetId: 'sheet-1',
+          initialized: true,
+          hasLoadedOnce: true,
+          transactions: <ExpenseTransaction>[
+            ExpenseTransaction(
+              id: 'tx-inc',
+              type: TransactionType.income,
+              title: 'Client Invoice',
+              amountMinor: 500000,
+              categoryId: 'freelancing',
+              categoryName: 'Freelancing',
+              occurredAt: now,
             ),
           ],
-          child: const MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: true),
-              child: Scaffold(body: JournalScreen()),
+          categories: defaultExpenseCategories,
+          settings: const <String, String>{'salaryMinor': '4000000'},
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseDataProvider.overrideWith(
+                () => _SeededExpenseDataController(seeded),
+              ),
+            ],
+            child: const MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: Scaffold(body: JournalScreen()),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final List<Text> incomeTexts = tester
-          .widgetList<Text>(find.text('+₹5,000'))
-          .toList();
-      expect(incomeTexts, isNotEmpty);
-      expect(
-        incomeTexts.any((Text t) => t.style?.color == AppColors.income),
-        isTrue,
-      );
+        final List<Text> incomeTexts = tester
+            .widgetList<Text>(find.text('+₹5,000'))
+            .toList();
+        expect(incomeTexts, isNotEmpty);
+        expect(
+          incomeTexts.any((Text t) => t.style?.color == AppColors.income),
+          isTrue,
+        );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(
-              () => _SeededExpenseDataController(seeded),
-            ),
-          ],
-          child: const MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: true),
-              child: Scaffold(body: HomeScreen()),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseDataProvider.overrideWith(
+                () => _SeededExpenseDataController(seeded),
+              ),
+            ],
+            child: const MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: Scaffold(body: HomeScreen()),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 200));
+        );
+        await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.text('EXTRA INCOME'), findsOneWidget);
-      expect(find.text('+₹5,000'), findsOneWidget);
-    });
+        expect(find.text('EXTRA INCOME'), findsOneWidget);
+        expect(find.text('+₹5,000'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'Swiping in-use category blocks direct delete, opens Reassign sheet, executes batchUpdate, and handles ConflictFailure',
@@ -457,7 +467,7 @@ void main() {
               type: TransactionType.expense,
               title: 'Latte',
               amountMinor: 25000,
-              categoryId: 'tea-coffee',
+              categoryId: 'custom-coffee',
               categoryName: 'Tea / Coffee',
               occurredAt: DateTime(2026, 12, 8),
               updatedAt: 'v1',
@@ -467,7 +477,7 @@ void main() {
               type: TransactionType.expense,
               title: 'Espresso',
               amountMinor: 20000,
-              categoryId: 'tea-coffee',
+              categoryId: 'custom-coffee',
               categoryName: 'Tea / Coffee',
               occurredAt: DateTime(2026, 12, 8),
               updatedAt: 'v1',
@@ -476,7 +486,7 @@ void main() {
           categories: const <ExpenseCategory>[
             ExpenseCategory(id: 'food', name: 'Food', type: 'expense'),
             ExpenseCategory(
-              id: 'tea-coffee',
+              id: 'custom-coffee',
               name: 'Tea / Coffee',
               type: 'expense',
             ),
@@ -500,19 +510,37 @@ void main() {
         expect(find.text('Tea / Coffee'), findsOneWidget);
         expect(find.text('2 transactions'), findsOneWidget);
 
-        // Swipe left to attempt deletion of in-use category.
+        // Swipe left to attempt deletion of in-use category -> shows 3-option Category Is In Use dialog.
         await tester.drag(find.text('Tea / Coffee'), const Offset(-450, 0));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Category Is In Use'), findsOneWidget);
+        expect(
+          find.text(
+            'This category is linked to existing expenses. What would you like to do?',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('cat-inuse-move-btn')));
         await tester.pumpAndSettle();
 
         expect(find.text('Reassign 2 transactions to…'), findsOneWidget);
         expect(fakeRepo.deletedCategoryIds, isEmpty);
 
-        // Tap Reassign & Delete -> updates both rows via batchUpdate and deletes old category.
+        // Tap Move & Delete -> shows transaction move preview confirmation -> confirm.
         await tester.tap(find.byKey(const Key('reassign-delete-btn')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'You are about to move 2 transactions from Tea / Coffee to Food.',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Confirm'));
         await tester.pumpAndSettle();
 
         expect(fakeRepo.reassignCalls, 1);
-        expect(fakeRepo.deletedCategoryIds, <String>['tea-coffee']);
+        expect(fakeRepo.deletedCategoryIds, <String>['custom-coffee']);
         expect(find.text('Tea / Coffee'), findsNothing);
       },
     );
@@ -535,7 +563,7 @@ void main() {
               type: TransactionType.expense,
               title: 'Latte',
               amountMinor: 25000,
-              categoryId: 'tea-coffee',
+              categoryId: 'custom-coffee',
               categoryName: 'Tea / Coffee',
               occurredAt: DateTime(2026, 12, 8),
               updatedAt: 'v1',
@@ -544,7 +572,7 @@ void main() {
           categories: const <ExpenseCategory>[
             ExpenseCategory(id: 'food', name: 'Food', type: 'expense'),
             ExpenseCategory(
-              id: 'tea-coffee',
+              id: 'custom-coffee',
               name: 'Tea / Coffee',
               type: 'expense',
             ),
@@ -567,7 +595,11 @@ void main() {
 
         await tester.drag(find.text('Tea / Coffee'), const Offset(-450, 0));
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('cat-inuse-move-btn')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('reassign-delete-btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Confirm'));
         await tester.pumpAndSettle();
 
         expect(conflictRepo.deletedCategoryIds, isEmpty);
@@ -578,146 +610,152 @@ void main() {
       },
     );
 
-    testWidgets('Budget goal card opens bottom sheet via + button and shows warning/red progress on Dashboard & Analytics', (
-      WidgetTester tester,
-    ) async {
-      tester.view.physicalSize = const Size(430, 932);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-      final fakeRepo = _FakeExpenseRepository(auth: GoogleAuthService());
-      final DateTime now = DateTime.now();
-      final ExpenseDataState unsetState = ExpenseDataState(
-        spreadsheetId: 'sheet-1',
-        initialized: true,
-        hasLoadedOnce: true,
-        transactions: <ExpenseTransaction>[
-          ExpenseTransaction(
-            id: 'tx-spend',
-            type: TransactionType.expense,
-            title: 'Groceries',
-            amountMinor: 850000,
-            categoryId: 'food',
-            categoryName: 'Food',
-            occurredAt: now,
-          ),
-        ],
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseRepositoryProvider.overrideWithValue(fakeRepo),
-            expenseDataProvider.overrideWith(
-              () => _SeededExpenseDataController(unsetState),
+    testWidgets(
+      'Budget goal card opens bottom sheet via + button and shows warning/red progress on Dashboard & Analytics',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(430, 932);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        final fakeRepo = _FakeExpenseRepository(auth: GoogleAuthService());
+        final DateTime now = DateTime.now();
+        final ExpenseDataState unsetState = ExpenseDataState(
+          spreadsheetId: 'sheet-1',
+          initialized: true,
+          hasLoadedOnce: true,
+          transactions: <ExpenseTransaction>[
+            ExpenseTransaction(
+              id: 'tx-spend',
+              type: TransactionType.expense,
+              title: 'Groceries',
+              amountMinor: 850000,
+              categoryId: 'food',
+              categoryName: 'Food',
+              occurredAt: now,
             ),
           ],
-          child: const MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: true),
-              child: Scaffold(body: HomeScreen()),
-            ),
-          ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 200));
+        );
 
-      expect(find.text('Set your monthly budget goal'), findsOneWidget);
-      await tester.ensureVisible(
-        find.byKey(const Key('budget-goal-add-btn')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('budget-goal-add-btn')));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(
-        find.byKey(const Key('budget-goal-amount-field')),
-        '10000',
-      );
-      await tester.tap(find.byKey(const Key('budget-goal-save-btn')));
-      await tester.pumpAndSettle();
-
-      expect(fakeRepo.lastMonthlyBudget, 1000000);
-      expect(find.byKey(const Key('budget-goal-progress-card')), findsOneWidget);
-      expect(find.textContaining('Near limit · 85%'), findsOneWidget);
-
-      // Exceeded state (100%+) renders red indicator on Analytics as well.
-      await tester.pumpWidget(
-        ProviderScope(
-          key: const ValueKey<String>('analytics-budget-scope'),
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(
-              () => _SeededExpenseDataController(
-                unsetState.copyWith(
-                  settings: const <String, String>{'monthlyBudget': '8000'},
-                ),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseRepositoryProvider.overrideWithValue(fakeRepo),
+              expenseDataProvider.overrideWith(
+                () => _SeededExpenseDataController(unsetState),
+              ),
+            ],
+            child: const MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: Scaffold(body: HomeScreen()),
               ),
             ),
-          ],
-          child: const MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: true),
-              child: AnalyticsScreen(),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(find.text('Set your monthly budget goal'), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const Key('budget-goal-add-btn')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('budget-goal-add-btn')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('budget-goal-amount-field')),
+          '10000',
+        );
+        await tester.tap(find.byKey(const Key('budget-goal-save-btn')));
+        await tester.pumpAndSettle();
+
+        expect(fakeRepo.lastMonthlyBudget, 1000000);
+        expect(
+          find.byKey(const Key('budget-goal-progress-card')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Near limit · 85%'), findsOneWidget);
+
+        // Exceeded state (100%+) renders red indicator on Analytics as well.
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey<String>('analytics-budget-scope'),
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseDataProvider.overrideWith(
+                () => _SeededExpenseDataController(
+                  unsetState.copyWith(
+                    settings: const <String, String>{'monthlyBudget': '8000'},
+                  ),
+                ),
+              ),
+            ],
+            child: const MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: AnalyticsScreen(),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 200));
+        );
+        await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.textContaining('Over budget · 106%'), findsOneWidget);
-      final LinearProgressIndicator bar = tester.widget<LinearProgressIndicator>(
-        find.byKey(const Key('budget-goal-progress-bar')),
-      );
-      expect(bar.color, const Color(0xFFD32F2F));
-    });
+        expect(find.textContaining('Over budget · 106%'), findsOneWidget);
+        final LinearProgressIndicator bar = tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('budget-goal-progress-bar')),
+            );
+        expect(bar.color, const Color(0xFFD32F2F));
+      },
+    );
 
-    testWidgets('SalaryScreen saves salary, setupMonth, currency and displayName through SettingsRepository', (
-      WidgetTester tester,
-    ) async {
-      final _FakeSettingsRepository settingsRepo = _FakeSettingsRepository();
-      final ExpenseDataState initial = const ExpenseDataState(
-        spreadsheetId: 'sheet-1',
-        initialized: true,
-        hasLoadedOnce: true,
-        settings: <String, String>{
-          'salaryMinor': '4000000',
-          'currency': 'INR',
-          'displayName': 'Deepak',
-          'setupMonth': '2026-11',
-        },
-      );
+    testWidgets(
+      'SalaryScreen saves salary, setupMonth, currency and displayName through SettingsRepository',
+      (WidgetTester tester) async {
+        final _FakeSettingsRepository settingsRepo = _FakeSettingsRepository();
+        final ExpenseDataState initial = const ExpenseDataState(
+          spreadsheetId: 'sheet-1',
+          initialized: true,
+          hasLoadedOnce: true,
+          settings: <String, String>{
+            'salaryMinor': '4000000',
+            'currency': 'INR',
+            'displayName': 'Deepak',
+            'setupMonth': '2026-11',
+          },
+        );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            settingsRepositoryProvider.overrideWithValue(settingsRepo),
-            expenseDataProvider.overrideWith(
-              () => _SeededExpenseDataController(initial),
-            ),
-          ],
-          child: const MaterialApp(home: SalaryScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              settingsRepositoryProvider.overrideWithValue(settingsRepo),
+              expenseDataProvider.overrideWith(
+                () => _SeededExpenseDataController(initial),
+              ),
+            ],
+            child: const MaterialApp(home: SalaryScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const Key('salary-amount-field')),
-        '65000',
-      );
-      await tester.enterText(
-        find.byKey(const Key('settings-display-name-field')),
-        'Deepak Kumar',
-      );
-      await tester.tap(find.byKey(const Key('salary-save-btn')));
-      await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('salary-amount-field')),
+          '65000',
+        );
+        await tester.enterText(
+          find.byKey(const Key('settings-display-name-field')),
+          'Deepak Kumar',
+        );
+        await tester.tap(find.byKey(const Key('salary-save-btn')));
+        await tester.pumpAndSettle();
 
-      expect(settingsRepo.lastUpsert['salaryMinor'], 6500000);
-      expect(settingsRepo.lastUpsert['monthlySalary'], 65000);
-      expect(settingsRepo.lastUpsert['setupMonth'], '2026-11');
-      expect(settingsRepo.lastUpsert['currency'], 'INR');
-      expect(settingsRepo.lastUpsert['displayName'], 'Deepak Kumar');
-    });
+        expect(settingsRepo.lastUpsert['salaryMinor'], 6500000);
+        expect(settingsRepo.lastUpsert['monthlySalary'], 65000);
+        expect(settingsRepo.lastUpsert['setupMonth'], '2026-11');
+        expect(settingsRepo.lastUpsert['currency'], 'INR');
+        expect(settingsRepo.lastUpsert['displayName'], 'Deepak Kumar');
+      },
+    );
   });
 }

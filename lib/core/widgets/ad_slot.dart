@@ -13,11 +13,7 @@ enum _AdSlotPhase { idle, loading, loaded, hidden }
 /// Reusable anchored adaptive banner advertisement slot placed strictly once
 /// beneath the shared bottom navigation bar.
 class AdSlot extends ConsumerStatefulWidget {
-  const AdSlot({
-    this.maxRetries = 2,
-    this.retryDelayBuilder,
-    super.key,
-  });
+  const AdSlot({this.maxRetries = 2, this.retryDelayBuilder, super.key});
 
   final int maxRetries;
   final Duration Function(int retryAttempt)? retryDelayBuilder;

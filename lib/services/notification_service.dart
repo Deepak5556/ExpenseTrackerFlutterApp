@@ -235,18 +235,19 @@ class NotificationService implements NotificationBackend {
     String? payload,
   }) async {
     await initialize();
-    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      slot.channelId,
-      slot.channelName,
-      channelDescription: slot.channelDescription,
-      icon: slot.androidIconResource,
-      subText: appNotificationName,
-      importance: Importance.high,
-      priority: Priority.high,
-      autoCancel: true,
-      styleInformation: BigTextStyleInformation(body),
-      visibility: NotificationVisibility.public,
-    );
+    final AndroidNotificationDetails androidDetails =
+        AndroidNotificationDetails(
+          slot.channelId,
+          slot.channelName,
+          channelDescription: slot.channelDescription,
+          icon: slot.androidIconResource,
+          subText: appNotificationName,
+          importance: Importance.high,
+          priority: Priority.high,
+          autoCancel: true,
+          styleInformation: BigTextStyleInformation(body),
+          visibility: NotificationVisibility.public,
+        );
 
     const DarwinNotificationDetails darwinDetails = DarwinNotificationDetails(
       presentAlert: true,

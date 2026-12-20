@@ -8,10 +8,9 @@ abstract final class SoundEffects {
 
   static Future<void> playExpenseSuccess() async {
     try {
-      await _channel.invokeMethod<bool>(
-        'playAsset',
-        const <String, String>{'asset': 'assets/sounds/expense_success.wav'},
-      );
+      await _channel.invokeMethod<bool>('playAsset', const <String, String>{
+        'asset': 'assets/sounds/expense_success.wav',
+      });
     } catch (_) {
       // Safe no-op in widget tests or platforms without the audio handler.
     }

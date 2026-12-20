@@ -3,12 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'reminder_message_repository.dart';
 
-enum NotificationPermissionState {
-  unknown,
-  granted,
-  denied,
-  permanentlyDenied,
-}
+enum NotificationPermissionState { unknown, granted, denied, permanentlyDenied }
 
 @immutable
 class NotificationPreferences {
@@ -28,7 +23,6 @@ class NotificationPreferences {
     this.cycleStartDate,
     this.lastScheduledTimezone,
     this.budgetAlerts = true,
-    this.weeklySummary = false,
   });
 
   final bool masterEnabled;
@@ -46,9 +40,9 @@ class NotificationPreferences {
   final DateTime? cycleStartDate;
   final String? lastScheduledTimezone;
   final bool budgetAlerts;
-  final bool weeklySummary;
 
-  TimeOfDay get morningTime => TimeOfDay(hour: morningHour, minute: morningMinute);
+  TimeOfDay get morningTime =>
+      TimeOfDay(hour: morningHour, minute: morningMinute);
   TimeOfDay get afternoonTime =>
       TimeOfDay(hour: afternoonHour, minute: afternoonMinute);
   TimeOfDay get nightTime => TimeOfDay(hour: nightHour, minute: nightMinute);
@@ -90,7 +84,6 @@ class NotificationPreferences {
     DateTime? cycleStartDate,
     String? lastScheduledTimezone,
     bool? budgetAlerts,
-    bool? weeklySummary,
   }) {
     return NotificationPreferences(
       masterEnabled: masterEnabled ?? this.masterEnabled,
@@ -106,9 +99,9 @@ class NotificationPreferences {
       permissionPrompted: permissionPrompted ?? this.permissionPrompted,
       permanentlyDenied: permanentlyDenied ?? this.permanentlyDenied,
       cycleStartDate: cycleStartDate ?? this.cycleStartDate,
-      lastScheduledTimezone: lastScheduledTimezone ?? this.lastScheduledTimezone,
+      lastScheduledTimezone:
+          lastScheduledTimezone ?? this.lastScheduledTimezone,
       budgetAlerts: budgetAlerts ?? this.budgetAlerts,
-      weeklySummary: weeklySummary ?? this.weeklySummary,
     );
   }
 }
@@ -125,19 +118,23 @@ class NotificationSettingsRepository {
   static const String keyMorningMinutes = 'notifications_morning_minutes';
   static const String keyAfternoonMinutes = 'notifications_afternoon_minutes';
   static const String keyNightMinutes = 'notifications_night_minutes';
-  static const String keyPermissionPrompted = 'notifications_permission_prompted';
+  static const String keyPermissionPrompted =
+      'notifications_permission_prompted';
   static const String keyPermanentlyDenied =
       'notifications_permission_permanently_denied';
   static const String keyCycleStartDate = 'notifications_cycle_start_date';
   static const String keyLastTimezone = 'notifications_last_scheduled_timezone';
   static const String keyBudgetProgress = 'notifications_budget_progress';
-  static const String keyWeeklySummary = 'notifications_weekly_summary';
+  static const String _legacyWeeklySummaryKey = 'notifications_weekly_summary';
 
   Future<SharedPreferences> _getPrefs() async =>
       _prefs ??= await SharedPreferences.getInstance();
 
   Future<NotificationPreferences> load({required DateTime fallbackNow}) async {
     final SharedPreferences prefs = await _getPrefs();
+    if (prefs.containsKey(_legacyWeeklySummaryKey)) {
+      await prefs.remove(_legacyWeeklySummaryKey);
+    }
     final int morningMins = prefs.getInt(keyMorningMinutes) ?? (8 * 60 + 30);
     final int afternoonMins =
         prefs.getInt(keyAfternoonMinutes) ?? (13 * 60 + 0);
@@ -161,7 +158,6 @@ class NotificationSettingsRepository {
       cycleStartDate: cycleStart,
       lastScheduledTimezone: prefs.getString(keyLastTimezone),
       budgetAlerts: prefs.getBool(keyBudgetProgress) ?? true,
-      weeklySummary: prefs.getBool(keyWeeklySummary) ?? false,
     );
   }
 
@@ -189,7 +185,10 @@ class NotificationSettingsRepository {
     return DateTime(fallbackNow.year, fallbackNow.month, fallbackNow.day);
   }
 
-  Future<void> save(NotificationPreferences value, {required DateTime now}) async {
+  Future<void> save(
+    NotificationPreferences value, {
+    required DateTime now,
+  }) async {
     final SharedPreferences prefs = await _getPrefs();
     final DateTime cycleStart =
         value.cycleStartDate ?? _readOrInitializeCycleStart(prefs, now);
@@ -213,11 +212,16 @@ class NotificationSettingsRepository {
       keyAfternoonMinutes,
       value.afternoonHour * 60 + value.afternoonMinute,
     );
-    await prefs.setInt(keyNightMinutes, value.nightHour * 60 + value.nightMinute);
+    await prefs.setInt(
+      keyNightMinutes,
+      value.nightHour * 60 + value.nightMinute,
+    );
     await prefs.setBool(keyPermissionPrompted, value.permissionPrompted);
     await prefs.setBool(keyPermanentlyDenied, value.permanentlyDenied);
     await prefs.setBool(keyBudgetProgress, value.budgetAlerts);
-    await prefs.setBool(keyWeeklySummary, value.weeklySummary);
+    if (prefs.containsKey(_legacyWeeklySummaryKey)) {
+      await prefs.remove(_legacyWeeklySummaryKey);
+    }
     if (value.lastScheduledTimezone != null &&
         value.lastScheduledTimezone!.isNotEmpty) {
       await prefs.setString(keyLastTimezone, value.lastScheduledTimezone!);

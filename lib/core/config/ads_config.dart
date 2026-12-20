@@ -16,24 +16,27 @@ abstract final class AdsConfig {
   static final RegExp _adUnitIdPattern = RegExp(r'^ca-app-pub-\d{16}/\d{10}$');
 
   /// Defaults to `true` so live/production ads are never requested accidentally.
-  static const bool useTestAds =
-      bool.fromEnvironment('USE_TEST_ADS', defaultValue: true);
+  static const bool useTestAds = bool.fromEnvironment(
+    'USE_TEST_ADS',
+    defaultValue: true,
+  );
 
   /// Production banner ad unit ID injected at build time via `--dart-define`.
-  static const String productionBannerId =
-      String.fromEnvironment('ADMOB_BANNER_ID');
+  static const String productionBannerId = String.fromEnvironment(
+    'ADMOB_BANNER_ID',
+  );
 
   /// Optional comma-separated AdMob test device IDs supplied via `--dart-define`.
-  static const String testDeviceIdsRaw =
-      String.fromEnvironment('ADMOB_TEST_DEVICE_IDS');
+  static const String testDeviceIdsRaw = String.fromEnvironment(
+    'ADMOB_TEST_DEVICE_IDS',
+  );
 
   /// Google's official Android test Application ID configured in AndroidManifest.
   static const String testAndroidAppId =
       'ca-app-pub-3940256099942544~3347511713';
 
   /// Google's official Android Anchored Adaptive Banner test ad unit ID.
-  static const String testBannerId =
-      'ca-app-pub-3940256099942544/9214589741';
+  static const String testBannerId = 'ca-app-pub-3940256099942544/9214589741';
 
   /// Google's official Android standard fixed-size Banner test ad unit ID.
   static const String testStandardBannerId =
@@ -44,7 +47,8 @@ abstract final class AdsConfig {
 
   /// Returns `true` for properly formatted AdMob Application IDs (`~`),
   /// rejecting ad unit IDs (`/`) so they cannot be confused.
-  static bool isValidAppId(String value) => _appIdPattern.hasMatch(value.trim());
+  static bool isValidAppId(String value) =>
+      _appIdPattern.hasMatch(value.trim());
 
   /// Returns `true` for properly formatted AdMob Ad Unit IDs (`/`),
   /// rejecting App IDs (`~`) so an App ID is never requested as a banner unit.

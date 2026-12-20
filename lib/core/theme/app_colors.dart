@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-/// The complete light palette for Expense Journal & Budget.
-/// Keep color values here so future themes can share the same semantic tokens.
+/// Static fallback colors (Sunset Orange / Ember default light palette).
+/// Prefer `context.appColors` (`Theme.of(context).extension<AppThemeExtension>()`)
+/// inside widgets so palette & dark/light switches apply dynamically across all screens.
 abstract final class AppColors {
   static const Color brandStart = Color(0xFFB3260F);
   static const Color brandMiddle = Color(0xFFC23212);
@@ -25,6 +26,8 @@ abstract final class AppColors {
 
   static const Color income = Color(0xFF0B7A3B);
   static const Color incomeSurface = Color(0xFFE7F6EE);
+  static const Color error = Color(0xFFB3261E);
+  static const Color errorSurface = Color(0xFFFDECEC);
   static const Color timeChipText = Color(0xFF2D5BD0);
   static const Color timeChipSurface = Color(0xFFE8F0FE);
   static const Color orangePillText = Color(0xFFB53B08);
@@ -62,7 +65,7 @@ abstract final class AppColors {
     onTertiary: Colors.white,
     tertiaryContainer: incomeSurface,
     onTertiaryContainer: income,
-    error: Color(0xFFB3261E),
+    error: error,
     onError: Colors.white,
     errorContainer: Color(0xFFF9DEDC),
     onErrorContainer: Color(0xFF410E0B),
@@ -80,7 +83,7 @@ abstract final class AppColors {
   );
 }
 
-/// Semantic colors used by components that need more than Material's scheme.
+/// Semantic + dynamic palette colors accessed via `context.appColors`.
 @immutable
 class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
   const AppThemeExtension({
@@ -91,6 +94,10 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
     required this.accentOrange,
     required this.amber,
     required this.activeMonth,
+    required this.pageBackground,
+    required this.card,
+    required this.textPrimary,
+    required this.textSecondary,
     required this.mutedSurface,
     required this.border,
     required this.divider,
@@ -98,6 +105,8 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
     required this.onGradientSecondary,
     required this.income,
     required this.incomeSurface,
+    required this.error,
+    required this.errorSurface,
     required this.timeChipText,
     required this.timeChipSurface,
     required this.orangePillText,
@@ -114,6 +123,10 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
   final Color accentOrange;
   final Color amber;
   final Color activeMonth;
+  final Color pageBackground;
+  final Color card;
+  final Color textPrimary;
+  final Color textSecondary;
   final Color mutedSurface;
   final Color border;
   final Color divider;
@@ -121,6 +134,8 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
   final Color onGradientSecondary;
   final Color income;
   final Color incomeSurface;
+  final Color error;
+  final Color errorSurface;
   final Color timeChipText;
   final Color timeChipSurface;
   final Color orangePillText;
@@ -128,6 +143,14 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
   final Color amberPillText;
   final Color amberPillSurface;
   final List<Color> chartPalette;
+
+  Color get brandStart => gradientStart;
+
+  LinearGradient get brandGradient => LinearGradient(
+    colors: <Color>[gradientStart, gradientMiddle, gradientEnd],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
 
   static const AppThemeExtension light = AppThemeExtension(
     gradientStart: AppColors.brandStart,
@@ -137,6 +160,10 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
     accentOrange: AppColors.accentOrange,
     amber: AppColors.amber,
     activeMonth: AppColors.activeMonth,
+    pageBackground: AppColors.pageBackground,
+    card: AppColors.card,
+    textPrimary: AppColors.textPrimary,
+    textSecondary: AppColors.textSecondary,
     mutedSurface: AppColors.mutedSurface,
     border: AppColors.border,
     divider: AppColors.divider,
@@ -144,6 +171,8 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
     onGradientSecondary: AppColors.onGradientSecondary,
     income: AppColors.income,
     incomeSurface: AppColors.incomeSurface,
+    error: AppColors.error,
+    errorSurface: AppColors.errorSurface,
     timeChipText: AppColors.timeChipText,
     timeChipSurface: AppColors.timeChipSurface,
     orangePillText: AppColors.orangePillText,
@@ -162,6 +191,10 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
     Color? accentOrange,
     Color? amber,
     Color? activeMonth,
+    Color? pageBackground,
+    Color? card,
+    Color? textPrimary,
+    Color? textSecondary,
     Color? mutedSurface,
     Color? border,
     Color? divider,
@@ -169,6 +202,8 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
     Color? onGradientSecondary,
     Color? income,
     Color? incomeSurface,
+    Color? error,
+    Color? errorSurface,
     Color? timeChipText,
     Color? timeChipSurface,
     Color? orangePillText,
@@ -185,6 +220,10 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
       accentOrange: accentOrange ?? this.accentOrange,
       amber: amber ?? this.amber,
       activeMonth: activeMonth ?? this.activeMonth,
+      pageBackground: pageBackground ?? this.pageBackground,
+      card: card ?? this.card,
+      textPrimary: textPrimary ?? this.textPrimary,
+      textSecondary: textSecondary ?? this.textSecondary,
       mutedSurface: mutedSurface ?? this.mutedSurface,
       border: border ?? this.border,
       divider: divider ?? this.divider,
@@ -192,6 +231,8 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
       onGradientSecondary: onGradientSecondary ?? this.onGradientSecondary,
       income: income ?? this.income,
       incomeSurface: incomeSurface ?? this.incomeSurface,
+      error: error ?? this.error,
+      errorSurface: errorSurface ?? this.errorSurface,
       timeChipText: timeChipText ?? this.timeChipText,
       timeChipSurface: timeChipSurface ?? this.timeChipSurface,
       orangePillText: orangePillText ?? this.orangePillText,
@@ -221,6 +262,10 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
       accentOrange: mix(accentOrange, other.accentOrange),
       amber: mix(amber, other.amber),
       activeMonth: mix(activeMonth, other.activeMonth),
+      pageBackground: mix(pageBackground, other.pageBackground),
+      card: mix(card, other.card),
+      textPrimary: mix(textPrimary, other.textPrimary),
+      textSecondary: mix(textSecondary, other.textSecondary),
       mutedSurface: mix(mutedSurface, other.mutedSurface),
       border: mix(border, other.border),
       divider: mix(divider, other.divider),
@@ -228,6 +273,8 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
       onGradientSecondary: mix(onGradientSecondary, other.onGradientSecondary),
       income: mix(income, other.income),
       incomeSurface: mix(incomeSurface, other.incomeSurface),
+      error: mix(error, other.error),
+      errorSurface: mix(errorSurface, other.errorSurface),
       timeChipText: mix(timeChipText, other.timeChipText),
       timeChipSurface: mix(timeChipSurface, other.timeChipSurface),
       orangePillText: mix(orangePillText, other.orangePillText),
@@ -241,4 +288,9 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
       ),
     );
   }
+}
+
+extension BuildContextAppColors on BuildContext {
+  AppThemeExtension get appColors =>
+      Theme.of(this).extension<AppThemeExtension>() ?? AppThemeExtension.light;
 }

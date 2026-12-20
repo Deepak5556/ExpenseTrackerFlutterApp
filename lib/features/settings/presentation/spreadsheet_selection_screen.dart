@@ -48,17 +48,15 @@ class _SpreadsheetSelectionScreenState
 
     try {
       final controller = ref.read(spreadsheetConnectionProvider.notifier);
-      final drive.File yearFolder =
-          await controller.getOrCreateYearFolder(year: _year);
+      final drive.File yearFolder = await controller.getOrCreateYearFolder(
+        year: _year,
+      );
       _yearFolderId = yearFolder.id;
 
       final List<drive.File> files = await controller
-          .listCurrentYearSpreadsheets(
-            year: _year,
-            folderId: _yearFolderId,
-          );
-      final String? pendingId =
-          await controller.loadPendingSetupSpreadsheetId();
+          .listCurrentYearSpreadsheets(year: _year, folderId: _yearFolderId);
+      final String? pendingId = await controller
+          .loadPendingSetupSpreadsheetId();
 
       if (mounted) {
         setState(() {
@@ -87,13 +85,10 @@ class _SpreadsheetSelectionScreenState
     try {
       await ref
           .read(spreadsheetConnectionProvider.notifier)
-          .selectSpreadsheet(
-            file,
-            parentFolderId: _yearFolderId,
-            year: _year,
-          );
-      final SpreadsheetConnectionSnapshot state =
-          ref.read(spreadsheetConnectionProvider);
+          .selectSpreadsheet(file, parentFolderId: _yearFolderId, year: _year);
+      final SpreadsheetConnectionSnapshot state = ref.read(
+        spreadsheetConnectionProvider,
+      );
 
       if (state.status == SpreadsheetConnectionStatus.ready) {
         await _completeSalaryAndFinish(state);
@@ -105,7 +100,8 @@ class _SpreadsheetSelectionScreenState
           setState(() {
             _connectingId = null;
             _pendingSetupId = pendingId;
-            _error = state.failure?.message ??
+            _error =
+                state.failure?.message ??
                 'The selected spreadsheet could not be verified.';
           });
         }
@@ -227,8 +223,9 @@ class _SpreadsheetSelectionScreenState
             year: _year,
           );
 
-      final SpreadsheetConnectionSnapshot state =
-          ref.read(spreadsheetConnectionProvider);
+      final SpreadsheetConnectionSnapshot state = ref.read(
+        spreadsheetConnectionProvider,
+      );
 
       if (state.status == SpreadsheetConnectionStatus.ready) {
         await _completeSalaryAndFinish(state);
@@ -292,10 +289,7 @@ class _SpreadsheetSelectionScreenState
     if (state.id != null) {
       await ref
           .read(expenseDataProvider.notifier)
-          .onSpreadsheetSelected(
-            state.id!,
-            spreadsheetName: state.name,
-          );
+          .onSpreadsheetSelected(state.id!, spreadsheetName: state.name);
     }
     if (mounted) {
       context.go('/home');
@@ -317,7 +311,7 @@ class _SpreadsheetSelectionScreenState
     final String userEmail = authState.account?.email ?? '';
 
     return Scaffold(
-      backgroundColor: AppColors.pageBackground,
+      backgroundColor: context.appColors.pageBackground,
       appBar: AppBar(
         title: const Text('Spreadsheet Selection'),
         actions: <Widget>[
@@ -339,9 +333,8 @@ class _SpreadsheetSelectionScreenState
                 const SizedBox(height: AppSpacing.x2),
                 Text(
                   'Select Your Expense Spreadsheet',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                  style: Theme.of(context).textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.bold),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
@@ -508,9 +501,7 @@ class _SpreadsheetSelectionScreenState
                           const SizedBox(height: 16),
                           Text(
                             'No spreadsheets available',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
+                            style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(fontWeight: FontWeight.bold),
                             textAlign: TextAlign.center,
                           ),
@@ -538,9 +529,8 @@ class _SpreadsheetSelectionScreenState
                     children: <Widget>[
                       Text(
                         'SPREADSHEETS IN $_year',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              letterSpacing: 1.1,
-                            ),
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(letterSpacing: 1.1),
                       ),
                       TextButton.icon(
                         onPressed: _confirmCreateNew,
@@ -580,9 +570,7 @@ class _SpreadsheetSelectionScreenState
                         ),
                         title: Text(
                           file.name ?? 'Untitled Spreadsheet',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         subtitle: Padding(
                           padding: const EdgeInsets.only(top: 4),

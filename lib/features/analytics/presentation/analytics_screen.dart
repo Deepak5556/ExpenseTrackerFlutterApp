@@ -152,13 +152,13 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           month: activeMonth,
         );
 
-    final int budgetMonthSpentMinor = yearlyPoints[activeMonth - 1].expensesMinor;
+    final int budgetMonthSpentMinor =
+        yearlyPoints[activeMonth - 1].expensesMinor;
     final String monthKey =
         '${activeYear.toString().padLeft(4, '0')}-${activeMonth.toString().padLeft(2, '0')}';
     final Map<String, int> categoryBudgets = <String, int>{
       for (final ExpenseCategory cat in data.categories)
-        cat.id:
-            data.budgets['$monthKey|${cat.id}'] ?? cat.monthlyBudgetMinor,
+        cat.id: data.budgets['$monthKey|${cat.id}'] ?? cat.monthlyBudgetMinor,
     };
 
     final _AnalyticsComputed computed = _AnalyticsComputed(
@@ -219,13 +219,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final double safeTop = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
-      backgroundColor: AppColors.pageBackground,
+      backgroundColor: context.appColors.pageBackground,
       body: ResponsiveBuilder(
-        builder: (
-          BuildContext context,
-          BoxConstraints constraints,
-          WindowSizeClass sizeClass,
-        ) {
+        builder: (BuildContext context, BoxConstraints constraints, WindowSizeClass sizeClass) {
           final double width = constraints.maxWidth.isFinite
               ? constraints.maxWidth
               : MediaQuery.sizeOf(context).width;
@@ -233,8 +229,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           final double hPad = compact320 ? 14 : sizeClass.pagePadding;
 
           return RefreshIndicator(
-            color: AppColors.brandStart,
-            backgroundColor: AppColors.card,
+            color: context.appColors.brandStart,
+            backgroundColor: context.appColors.card,
             onRefresh: () async {
               if (data.isConnected) {
                 await ref.read(expenseDataProvider.notifier).refresh();
@@ -246,9 +242,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               slivers: <Widget>[
                 SliverToBoxAdapter(
                   child: Container(
-                    decoration: const BoxDecoration(
-                      gradient: AppColors.brandGradient,
-                      borderRadius: BorderRadius.vertical(
+                    decoration: BoxDecoration(
+                      gradient: context.appColors.brandGradient,
+                      borderRadius: const BorderRadius.vertical(
                         bottom: Radius.circular(28),
                       ),
                     ),
@@ -371,10 +367,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                               SurfaceCard(
                                 child: EmptyState(
                                   icon: Icons.insights_rounded,
-                                  title:
-                                      'Connect your spreadsheet to see analytics',
-                                  message:
-                                      'Income, expenses, savings, category insights and trend charts are calculated from your Google Sheet.',
+                                  title: 'Connect your spreadsheet to see analytics',
+                                  message: 'Income, expenses, savings, category insights and trend charts are calculated from your Google Sheet.',
                                   actionLabel: 'Connect spreadsheet',
                                   onAction: () =>
                                       context.push('/connect-spreadsheet'),
@@ -430,22 +424,83 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.x3),
-                                _buildChartCards(
-                                  context: context,
-                                  sizeClass: sizeClass,
-                                  compact320: compact320,
-                                  transactions: data.transactions,
-                                  yearlyPoints: yearlyPoints,
-                                  breakdown: breakdown,
-                                  heroSpentMinor: heroSpentMinor,
-                                  heroPeriodName: heroPeriodName,
-                                  currency: data.currency,
-                                  categoryBudgets: categoryBudgets,
-                                  dailyStats: dailyStats,
-                                  currentShortLabel: currentShortLabel,
-                                  previousShortLabel: previousShortLabel,
-                                  comparisonItems: comparisonItems,
+                              _buildChartCards(
+                                context: context,
+                                sizeClass: sizeClass,
+                                compact320: compact320,
+                                transactions: data.transactions,
+                                yearlyPoints: yearlyPoints,
+                                breakdown: breakdown,
+                                heroSpentMinor: heroSpentMinor,
+                                heroPeriodName: heroPeriodName,
+                                currency: data.currency,
+                                categoryBudgets: categoryBudgets,
+                                dailyStats: dailyStats,
+                                currentShortLabel: currentShortLabel,
+                                previousShortLabel: previousShortLabel,
+                                comparisonItems: comparisonItems,
+                              ),
+                              const SizedBox(height: AppSpacing.x3),
+                              SurfaceCard(
+                                key: const Key('analytics-export-pdf-card'),
+                                onTap: () => context.push(
+                                  '/reports?year=$activeYear&month=$activeMonth',
                                 ),
+                                child: Row(
+                                  children: <Widget>[
+                                    Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color:
+                                            context.appColors.orangePillSurface,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.tile,
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Icon(
+                                        Icons.picture_as_pdf_outlined,
+                                        color: context.appColors.brandStart,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.x3),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          Text(
+                                            'Monthly PDF Expense Report',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Download or share ${_fullMonths[activeMonth - 1]} $activeYear report',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color: context
+                                                      .appColors
+                                                      .textSecondary,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: context.appColors.labels,
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ],
                         ),
@@ -667,9 +722,7 @@ class _GradientDropdownPill<T> extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 48),
       alignment: Alignment.center,
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 9 : 12,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(AppRadius.pill),

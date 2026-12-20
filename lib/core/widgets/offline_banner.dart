@@ -86,7 +86,9 @@ class OfflineBanner extends StatelessWidget {
               TextButton(
                 onPressed: effectiveRecover,
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x2,
+                  ),
                   minimumSize: const Size(48, 48),
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),
@@ -103,7 +105,9 @@ class OfflineBanner extends StatelessWidget {
               TextButton(
                 onPressed: onRetry,
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x2,
+                  ),
                   minimumSize: const Size(48, 48),
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),

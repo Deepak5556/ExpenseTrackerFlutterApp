@@ -143,8 +143,8 @@ class SpreadsheetConnectionController
     state = const SpreadsheetConnectionSnapshot(
       SpreadsheetConnectionStatus.validating,
     );
-    final SpreadsheetConnectionSnapshot result =
-        await _repository.inspectExistingSpreadsheetInput(rawInput);
+    final SpreadsheetConnectionSnapshot result = await _repository
+        .inspectExistingSpreadsheetInput(rawInput);
     state = result;
     return result;
   }

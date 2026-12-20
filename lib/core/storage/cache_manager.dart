@@ -3,8 +3,11 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../models/expense_allocation_model.dart';
 import '../../models/expense_category.dart';
 import '../../models/expense_transaction.dart';
+import '../../models/person_model.dart';
+import '../../models/settlement_model.dart';
 import '../utils/transaction_deduplicator.dart';
 import 'cache_config.dart';
 
@@ -110,6 +113,9 @@ class CachedFinancialSnapshot {
     required this.settings,
     required this.budgets,
     required this.cachedAt,
+    this.people = const <PersonModel>[],
+    this.allocations = const <ExpenseAllocationModel>[],
+    this.settlements = const <SettlementModel>[],
     this.transactionsSyncedAt,
     this.categoriesSyncedAt,
     this.summarySyncedAt,
@@ -122,6 +128,9 @@ class CachedFinancialSnapshot {
   final List<ExpenseCategory> categories;
   final Map<String, String> settings;
   final Map<String, int> budgets;
+  final List<PersonModel> people;
+  final List<ExpenseAllocationModel> allocations;
+  final List<SettlementModel> settlements;
   final DateTime cachedAt;
   final DateTime? transactionsSyncedAt;
   final DateTime? categoriesSyncedAt;
@@ -157,7 +166,9 @@ class CachedFinancialSnapshot {
     'settings': settings,
     'budgets': budgets,
     'transactions': <Map<String, Object?>>[
-      for (final ExpenseTransaction tx in deduplicateExpenseTransactions(transactions))
+      for (final ExpenseTransaction tx in deduplicateExpenseTransactions(
+        transactions,
+      ))
         <String, Object?>{
           'id': tx.id,
           'type': tx.type.name,
@@ -171,6 +182,10 @@ class CachedFinancialSnapshot {
           'updatedAt': tx.updatedAt,
           'paidBy': tx.paidBy,
           'paidFor': tx.paidFor,
+          'paidById': tx.paidById,
+          'paidForIds': tx.paidForIds,
+          'splitMethod': tx.splitMethod.name,
+          'allocationRef': tx.allocationRef,
         },
     ],
     'categories': <Map<String, Object?>>[
@@ -182,6 +197,15 @@ class CachedFinancialSnapshot {
           'isActive': cat.isActive,
           'monthlyBudgetMinor': cat.monthlyBudgetMinor,
         },
+    ],
+    'people': <Map<String, Object?>>[
+      for (final PersonModel p in people) p.toJson(),
+    ],
+    'allocations': <Map<String, Object?>>[
+      for (final ExpenseAllocationModel a in allocations) a.toJson(),
+    ],
+    'settlements': <Map<String, Object?>>[
+      for (final SettlementModel s in settlements) s.toJson(),
     ],
   };
 
@@ -200,6 +224,12 @@ class CachedFinancialSnapshot {
           decoded['transactions'] as List<dynamic>? ?? const <dynamic>[];
       final List<dynamic> catRaw =
           decoded['categories'] as List<dynamic>? ?? const <dynamic>[];
+      final List<dynamic> peopleRaw =
+          decoded['people'] as List<dynamic>? ?? const <dynamic>[];
+      final List<dynamic> allocRaw =
+          decoded['allocations'] as List<dynamic>? ?? const <dynamic>[];
+      final List<dynamic> settleRaw =
+          decoded['settlements'] as List<dynamic>? ?? const <dynamic>[];
       final Map<String, dynamic> settingsRaw =
           decoded['settings'] as Map<String, dynamic>? ??
           const <String, dynamic>{};
@@ -222,6 +252,19 @@ class CachedFinancialSnapshot {
           for (final MapEntry<String, dynamic> e in budgetsRaw.entries)
             e.key: (e.value as num?)?.toInt() ?? 0,
         },
+        people: <PersonModel>[
+          for (final dynamic item in peopleRaw)
+            if (item is Map<String, dynamic>) PersonModel.fromJson(item),
+        ],
+        allocations: <ExpenseAllocationModel>[
+          for (final dynamic item in allocRaw)
+            if (item is Map<String, dynamic>)
+              ExpenseAllocationModel.fromJson(item),
+        ],
+        settlements: <SettlementModel>[
+          for (final dynamic item in settleRaw)
+            if (item is Map<String, dynamic>) SettlementModel.fromJson(item),
+        ],
         transactions: deduplicateExpenseTransactions(<ExpenseTransaction>[
           for (final dynamic item in txRaw)
             if (item is Map<String, dynamic>)
@@ -246,6 +289,16 @@ class CachedFinancialSnapshot {
                 paidFor: '${item['paidFor'] ?? ''}'.trim().isEmpty
                     ? 'Me'
                     : '${item['paidFor']}'.trim(),
+                paidById: '${item['paidById'] ?? ''}'.trim(),
+                paidForIds:
+                    (item['paidForIds'] as List<dynamic>? ?? const <dynamic>[])
+                        .map((dynamic e) => '$e'.trim())
+                        .where((String s) => s.isNotEmpty)
+                        .toList(growable: false),
+                splitMethod: SplitMethodX.fromStorage(
+                  '${item['splitMethod'] ?? ''}',
+                ),
+                allocationRef: '${item['allocationRef'] ?? ''}'.trim(),
               ),
         ]),
         categories: <ExpenseCategory>[
@@ -1090,6 +1143,8 @@ class InMemoryCacheManager implements CacheManager {
 
 /// Riverpod provider for [CacheManager]. Defaults to [InMemoryCacheManager] if
 /// not overridden in [ProviderScope].
-final Provider<CacheManager> cacheManagerProvider = Provider<CacheManager>((Ref ref) {
+final Provider<CacheManager> cacheManagerProvider = Provider<CacheManager>((
+  Ref ref,
+) {
   return InMemoryCacheManager();
 });

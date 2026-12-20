@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_design_tokens.dart';
+import '../../../../core/theme/app_icons.dart';
 import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/utils/finance_calculator.dart';
 import '../../../../core/utils/money_formatter.dart';
@@ -86,7 +87,7 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: AppColors.pageBackground,
+      backgroundColor: context.appColors.pageBackground,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppRadius.sheet),
@@ -113,16 +114,14 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
               children: <Widget>[
                 Text(
                   heading,
-                  style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(sheetContext).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: AppSpacing.x1),
                 Text(
                   '${items.length} expense${items.length == 1 ? '' : 's'} in selected period',
-                  style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
+                  style: Theme.of(sheetContext).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: AppSpacing.x3),
                 Expanded(
@@ -145,9 +144,8 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
                         ),
                         onTap: () {
                           Navigator.pop(sheetContext);
-                          GoRouter.maybeOf(
-                            this.context,
-                          )?.push('/transaction/${tx.id}');
+                          GoRouter.maybeOf(this.context)
+                              ?.push('/transaction/${tx.id}');
                         },
                         title: Text(
                           tx.title.trim().isEmpty
@@ -241,18 +239,32 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            'Paid By & Paid For',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Expense totals recorded by payer and beneficiary',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
-            ),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Paid By & Paid For',
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Expense totals recorded by payer and beneficiary',
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => GoRouter.maybeOf(context)?.push('/splits'),
+                icon: const Icon(AppIcons.split, size: 16),
+                label: const Text('Splits'),
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.x3),
           Wrap(

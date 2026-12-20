@@ -192,7 +192,10 @@ void main() {
       );
       expect(SpreadsheetUrlParser.extractId('  $validId  '), validId);
       expect(SpreadsheetUrlParser.extractId(''), isNull);
-      expect(SpreadsheetUrlParser.extractId('https://example.com/sheet'), isNull);
+      expect(
+        SpreadsheetUrlParser.extractId('https://example.com/sheet'),
+        isNull,
+      );
       expect(SpreadsheetUrlParser.extractId('short-id'), isNull);
 
       expect(SpreadsheetUrlParser.maskId(validId), '1AbC…abcd');
@@ -201,35 +204,37 @@ void main() {
   });
 
   group('Phase 10 Connection State Machine & Safety Tests', () {
-    test('returns honest drive.file missing status when files.get returns 404', () async {
-      final _FakeDriveService driveSvc = _FakeDriveService(
-        error: const AppFailure(
-          AppFailureKind.missing,
-          'File not found',
-          statusCode: 404,
-        ),
-      );
-      final repo = SpreadsheetConnectionRepository(
-        _FakeAuthService(),
-        driveService: driveSvc,
-        sheetsService: _FakeSheetsService(),
-        cacheManager: InMemoryCacheManager(),
-      );
+    test(
+      'returns honest drive.file missing status when files.get returns 404',
+      () async {
+        final _FakeDriveService driveSvc = _FakeDriveService(
+          error: const AppFailure(
+            AppFailureKind.missing,
+            'File not found',
+            statusCode: 404,
+          ),
+        );
+        final repo = SpreadsheetConnectionRepository(
+          _FakeAuthService(),
+          driveService: driveSvc,
+          sheetsService: _FakeSheetsService(),
+          cacheManager: InMemoryCacheManager(),
+        );
 
-      final result = await repo.inspectExistingSpreadsheetInput(
-        '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
-      );
-      expect(result.status, SpreadsheetConnectionStatus.missing);
-      expect(result.warning, contains('drive.file'));
-    });
+        final result = await repo.inspectExistingSpreadsheetInput(
+          '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+        );
+        expect(result.status, SpreadsheetConnectionStatus.missing);
+        expect(result.warning, contains('drive.file'));
+      },
+    );
 
     test('detects .xlsx mimeType without calling Sheets API', () async {
       final _FakeDriveService driveSvc = _FakeDriveService(
         metadata: drive.File(
           id: '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
           name: 'Expenses_2026.xlsx',
-          mimeType:
-              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           capabilities: drive.FileCapabilities(canEdit: true),
         ),
       );
@@ -249,28 +254,31 @@ void main() {
       expect(result.warning, contains('Save as Google Sheets'));
     });
 
-    test('rejects read-only spreadsheet when capabilities.canEdit is false', () async {
-      final _FakeDriveService driveSvc = _FakeDriveService(
-        metadata: drive.File(
-          id: '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
-          name: 'Shared Budget',
-          mimeType: spreadsheetMimeType,
-          capabilities: drive.FileCapabilities(canEdit: false),
-        ),
-      );
-      final _FakeSheetsService sheetsSvc = _FakeSheetsService();
-      final repo = SpreadsheetConnectionRepository(
-        _FakeAuthService(),
-        driveService: driveSvc,
-        sheetsService: sheetsSvc,
-      );
+    test(
+      'rejects read-only spreadsheet when capabilities.canEdit is false',
+      () async {
+        final _FakeDriveService driveSvc = _FakeDriveService(
+          metadata: drive.File(
+            id: '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+            name: 'Shared Budget',
+            mimeType: spreadsheetMimeType,
+            capabilities: drive.FileCapabilities(canEdit: false),
+          ),
+        );
+        final _FakeSheetsService sheetsSvc = _FakeSheetsService();
+        final repo = SpreadsheetConnectionRepository(
+          _FakeAuthService(),
+          driveService: driveSvc,
+          sheetsService: sheetsSvc,
+        );
 
-      final result = await repo.inspectExistingSpreadsheetInput(
-        '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
-      );
-      expect(result.status, SpreadsheetConnectionStatus.readOnlyNoEdit);
-      expect(sheetsSvc.inspectCalled, isFalse);
-    });
+        final result = await repo.inspectExistingSpreadsheetInput(
+          '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+        );
+        expect(result.status, SpreadsheetConnectionStatus.readOnlyNoEdit);
+        expect(sheetsSvc.inspectCalled, isFalse);
+      },
+    );
 
     test('missing sheets triggers needsRepair WITHOUT mutating until explicit consent', () async {
       final _FakeDriveService driveSvc = _FakeDriveService(
@@ -431,186 +439,201 @@ void main() {
     });
   });
 
-  group('Phase 10 Settings, Reconnect, Connection UI & Privacy Widget Tests', () {
-    testWidgets('SettingsScreen renders all sections, masked ID, and enforces typed DELETE confirmation', (
-      WidgetTester tester,
-    ) async {
-      tester.view.physicalSize = const Size(430, 1400);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+  group(
+    'Phase 10 Settings, Reconnect, Connection UI & Privacy Widget Tests',
+    () {
+      testWidgets(
+        'SettingsScreen renders all sections, masked ID, and enforces typed DELETE confirmation',
+        (WidgetTester tester) async {
+          tester.view.physicalSize = const Size(430, 1400);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
 
-      const ExpenseDataState state = ExpenseDataState(
-        spreadsheetId: '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
-        spreadsheetName: 'Expense_Tracker_Data',
-        spreadsheetOwner: 'Deepak',
-        isAppCreatedSpreadsheet: true,
-        schemaVersion: 1,
-        accountId: 'acc-1',
-        accountName: 'Deepak',
-        accountEmail: 'deepak@example.com',
-        initialized: true,
-        hasLoadedOnce: true,
-        settings: <String, String>{
-          'salaryMinor': '5000000',
-          'currency': 'INR',
-          'setupMonth': '2026-11',
+          const ExpenseDataState state = ExpenseDataState(
+            spreadsheetId: '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+            spreadsheetName: 'Expense_Tracker_Data',
+            spreadsheetOwner: 'Deepak',
+            isAppCreatedSpreadsheet: true,
+            schemaVersion: 1,
+            accountId: 'acc-1',
+            accountName: 'Deepak',
+            accountEmail: 'deepak@example.com',
+            initialized: true,
+            hasLoadedOnce: true,
+            settings: <String, String>{
+              'salaryMinor': '5000000',
+              'currency': 'INR',
+              'setupMonth': '2026-11',
+            },
+          );
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+                expenseDataProvider.overrideWith(
+                  () => _SeededDataController(state),
+                ),
+              ],
+              child: const MaterialApp(home: SettingsScreen()),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byKey(const Key('settings-navigation-tile')));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Account Settings'), findsOneWidget);
+          expect(find.text('Profile'), findsOneWidget);
+          expect(find.text('Categories & Budgets'), findsOneWidget);
+          expect(find.text('Google Sheets'), findsOneWidget);
+          expect(find.text('Privacy'), findsOneWidget);
+          expect(find.text('Account'), findsOneWidget);
+          expect(find.text('Danger zone'), findsOneWidget);
+          expect(find.text('1AbC…2345'), findsOneWidget);
+          expect(find.text('v1'), findsOneWidget);
+
+          await tester.ensureVisible(
+            find.byKey(const Key('settings-delete-spreadsheet-btn')),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(
+            find.byKey(const Key('settings-delete-spreadsheet-btn')),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const Key('delete-spreadsheet-dialog')),
+            findsOneWidget,
+          );
+          expect(
+            find.text('Move to Google Drive Trash (Recommended)'),
+            findsOneWidget,
+          );
+
+          // Confirm button disabled before typing DELETE
+          FilledButton confirmBtn = tester.widget<FilledButton>(
+            find.byKey(const Key('delete-spreadsheet-confirm-btn')),
+          );
+          expect(confirmBtn.onPressed, isNull);
+
+          await tester.enterText(
+            find.byKey(const Key('delete-spreadsheet-confirm-input')),
+            'DELETE',
+          );
+          await tester.pump();
+
+          confirmBtn = tester.widget<FilledButton>(
+            find.byKey(const Key('delete-spreadsheet-confirm-btn')),
+          );
+          expect(confirmBtn.onPressed, isNotNull);
         },
       );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(() => _SeededDataController(state)),
-          ],
-          child: const MaterialApp(home: SettingsScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('settings-navigation-tile')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Account Settings'), findsOneWidget);
-      expect(find.text('Profile'), findsOneWidget);
-      expect(find.text('Categories & Budgets'), findsOneWidget);
-      expect(find.text('Google Sheets'), findsOneWidget);
-      expect(find.text('Privacy'), findsOneWidget);
-      expect(find.text('Account'), findsOneWidget);
-      expect(find.text('Danger zone'), findsOneWidget);
-      expect(find.text('1AbC…2345'), findsOneWidget);
-      expect(find.text('v1'), findsOneWidget);
-
-      await tester.ensureVisible(
-        find.byKey(const Key('settings-delete-spreadsheet-btn')),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(const Key('settings-delete-spreadsheet-btn')),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('delete-spreadsheet-dialog')), findsOneWidget);
-      expect(
-        find.text('Move to Google Drive Trash (Recommended)'),
-        findsOneWidget,
-      );
-
-      // Confirm button disabled before typing DELETE
-      FilledButton confirmBtn = tester.widget<FilledButton>(
-        find.byKey(const Key('delete-spreadsheet-confirm-btn')),
-      );
-      expect(confirmBtn.onPressed, isNull);
-
-      await tester.enterText(
-        find.byKey(const Key('delete-spreadsheet-confirm-input')),
-        'DELETE',
-      );
-      await tester.pump();
-
-      confirmBtn = tester.widget<FilledButton>(
-        find.byKey(const Key('delete-spreadsheet-confirm-btn')),
-      );
-      expect(confirmBtn.onPressed, isNotNull);
-    });
-
-    testWidgets('ReconnectScreen supports revoked, missing/trashed, and different account flows', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(
-              () => _SeededDataController(
-                const ExpenseDataState(
-                  spreadsheetId: 's1',
-                  spreadsheetName: 'MySheet',
-                  accountEmail: 'deepak@example.com',
+      testWidgets(
+        'ReconnectScreen supports revoked, missing/trashed, and different account flows',
+        (WidgetTester tester) async {
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+                expenseDataProvider.overrideWith(
+                  () => _SeededDataController(
+                    const ExpenseDataState(
+                      spreadsheetId: 's1',
+                      spreadsheetName: 'MySheet',
+                      accountEmail: 'deepak@example.com',
+                    ),
+                  ),
+                ),
+              ],
+              child: const MaterialApp(
+                home: ReconnectScreen(
+                  initialReason: ReconnectReason.trashedOrDeletedFile,
                 ),
               ),
             ),
-          ],
-          child: const MaterialApp(
-            home: ReconnectScreen(
-              initialReason: ReconnectReason.trashedOrDeletedFile,
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Workbook missing or in Trash'), findsOneWidget);
+          expect(
+            find.byKey(const Key('reconnect-paste-url-btn')),
+            findsOneWidget,
+          );
+
+          await tester.tap(find.byKey(const Key('reconnect-tab-account')));
+          await tester.pumpAndSettle();
+          expect(find.text('Switch Google account'), findsWidgets);
+
+          await tester.tap(find.byKey(const Key('reconnect-tab-revoked')));
+          await tester.pumpAndSettle();
+          expect(find.text('Restore Google Drive access'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'PrivacyScreen and GoogleSheetsConnectionScreen display accurate Option c & xlsx guidance',
+        (WidgetTester tester) async {
+          await tester.pumpWidget(const MaterialApp(home: PrivacyScreen()));
+          await tester.pumpAndSettle();
+          expect(
+            find.textContaining('has no developer server'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('Phase 12'), findsOneWidget);
+
+          final _FakeDriveService xlsxDrive = _FakeDriveService(
+            metadata: drive.File(
+              id: '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+              name: 'OldLedger.xlsx',
+              mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              capabilities: drive.FileCapabilities(canEdit: true),
             ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+          );
+          final authSvc = _FakeAuthService();
+          final connRepo = SpreadsheetConnectionRepository(
+            authSvc,
+            driveService: xlsxDrive,
+            sheetsService: _FakeSheetsService(),
+            cacheManager: InMemoryCacheManager(),
+          );
 
-      expect(find.text('Workbook missing or in Trash'), findsOneWidget);
-      expect(
-        find.byKey(const Key('reconnect-paste-url-btn')),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.byKey(const Key('reconnect-tab-account')));
-      await tester.pumpAndSettle();
-      expect(find.text('Switch Google account'), findsWidgets);
-
-      await tester.tap(find.byKey(const Key('reconnect-tab-revoked')));
-      await tester.pumpAndSettle();
-      expect(find.text('Restore Google Drive access'), findsOneWidget);
-    });
-
-    testWidgets('PrivacyScreen and GoogleSheetsConnectionScreen display accurate Option c & xlsx guidance', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(const MaterialApp(home: PrivacyScreen()));
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('has no developer server'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Phase 12'), findsOneWidget);
-
-      final _FakeDriveService xlsxDrive = _FakeDriveService(
-        metadata: drive.File(
-          id: '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
-          name: 'OldLedger.xlsx',
-          mimeType:
-              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          capabilities: drive.FileCapabilities(canEdit: true),
-        ),
-      );
-      final authSvc = _FakeAuthService();
-      final connRepo = SpreadsheetConnectionRepository(
-        authSvc,
-        driveService: xlsxDrive,
-        sheetsService: _FakeSheetsService(),
-        cacheManager: InMemoryCacheManager(),
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          key: const ValueKey<String>('conn-test'),
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            googleAuthServiceProvider.overrideWithValue(authSvc),
-            spreadsheetConnectionRepositoryProvider.overrideWithValue(connRepo),
-            expenseDataProvider.overrideWith(
-              () => _SeededDataController(const ExpenseDataState()),
+          await tester.pumpWidget(
+            ProviderScope(
+              key: const ValueKey<String>('conn-test'),
+              overrides: [
+                cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+                googleAuthServiceProvider.overrideWithValue(authSvc),
+                spreadsheetConnectionRepositoryProvider.overrideWithValue(
+                  connRepo,
+                ),
+                expenseDataProvider.overrideWith(
+                  () => _SeededDataController(const ExpenseDataState()),
+                ),
+              ],
+              child: const MaterialApp(home: GoogleSheetsConnectionScreen()),
             ),
-          ],
-          child: const MaterialApp(home: GoogleSheetsConnectionScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const Key('connect-existing-input')),
-        '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
-      );
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('connect-existing-btn')));
-      await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const Key('connect-existing-input')),
+            '1AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+          );
+          await tester.drag(
+            find.byType(Scrollable).first,
+            const Offset(0, -300),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('connect-existing-btn')));
+          await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('xlsx-guidance-card')), findsOneWidget);
-      expect(find.textContaining('Save as Google Sheets'), findsOneWidget);
-    });
-  });
+          expect(find.byKey(const Key('xlsx-guidance-card')), findsOneWidget);
+          expect(find.textContaining('Save as Google Sheets'), findsOneWidget);
+        },
+      );
+    },
+  );
 }

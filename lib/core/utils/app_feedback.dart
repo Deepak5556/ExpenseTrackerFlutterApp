@@ -31,7 +31,7 @@ class AppFeedback {
             ),
           ],
         ),
-        backgroundColor: AppColors.income,
+        backgroundColor: context.appColors.income,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.tile),
@@ -78,7 +78,7 @@ class AppFeedback {
                 onPressed: onRetry,
               )
             : null,
-        backgroundColor: AppColors.brandStart,
+        backgroundColor: context.appColors.error,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.tile),
@@ -113,7 +113,7 @@ class AppFeedback {
             ),
           ],
         ),
-        backgroundColor: AppColors.textPrimary,
+        backgroundColor: context.appColors.textPrimary,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.tile),
@@ -135,10 +135,7 @@ class AppFeedback {
     final bool? result = await showDialog<bool>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        title: Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
         content: Text(message),
         actions: <Widget>[
           TextButton(
@@ -148,7 +145,7 @@ class AppFeedback {
           FilledButton(
             style: isDestructive
                 ? FilledButton.styleFrom(
-                    backgroundColor: AppColors.brandStart,
+                    backgroundColor: context.appColors.error,
                     foregroundColor: Colors.white,
                   )
                 : null,

@@ -5,15 +5,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
+import '../../../core/utils/sharing_calculator.dart';
 import '../../../core/utils/text_capitalizer.dart';
+import '../../../core/widgets/common_ui.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/utils/window_size_class.dart';
 import '../../data/expense_data_provider.dart';
+import '../../splits/presentation/record_settlement_sheet.dart';
+import '../../../models/expense_allocation_model.dart';
 import '../../../models/expense_transaction.dart';
+import '../../../models/person_model.dart';
+import '../../../models/settlement_model.dart';
 
 class TransactionDetailScreen extends ConsumerStatefulWidget {
   const TransactionDetailScreen({required this.transactionId, super.key});
@@ -52,7 +59,7 @@ class _TransactionDetailScreenState
     final bool income = item?.type == TransactionType.income;
 
     return Scaffold(
-      backgroundColor: AppColors.pageBackground,
+      backgroundColor: context.appColors.pageBackground,
       appBar: AppBar(
         title: const Text('Transaction details'),
         actions: <Widget>[
@@ -116,7 +123,11 @@ class _TransactionDetailScreenState
                         child: Center(
                           child: Text(
                             item.title.trim().isNotEmpty
-                                ? item.title.trim().characters.first.toUpperCase()
+                                ? item.title
+                                      .trim()
+                                      .characters
+                                      .first
+                                      .toUpperCase()
                                 : '₹',
                             style: TextStyle(
                               fontSize: 26,
@@ -246,9 +257,7 @@ class _TransactionDetailScreenState
                                   const SizedBox(height: 2),
                                   Text(
                                     '${income ? 'Income' : 'Expense'} · ${TextCapitalizer.label(item.categoryName)}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
+                                    style: Theme.of(context).textTheme.bodySmall
                                         ?.copyWith(
                                           color: AppColors.textSecondary,
                                         ),
@@ -282,32 +291,67 @@ class _TransactionDetailScreenState
                                   '${formatDate(item.occurredAt)} · ${formatTime24h(item.occurredAt)}',
                               icon: Icons.schedule_rounded,
                             ),
-                            if (item.type == TransactionType.expense) ...<Widget>[
+                            if (item.type ==
+                                TransactionType.expense) ...<Widget>[
                               const Divider(
                                 height: 1,
                                 color: AppColors.divider,
                               ),
-                              _DetailRow(
-                                label: 'Paid by',
-                                value: item.paidBy.trim().isEmpty
-                                    ? 'Me'
-                                    : item.paidBy.trim(),
-                                icon: Icons.account_balance_wallet_outlined,
-                              ),
-                              const Divider(
-                                height: 1,
-                                color: AppColors.divider,
-                              ),
-                              _DetailRow(
-                                label: 'Paid for',
-                                value: item.paidFor.trim().isEmpty
-                                    ? 'Me'
-                                    : item.paidFor.trim(),
-                                icon: Icons.person_outline_rounded,
+                              Builder(
+                                builder: (BuildContext context) {
+                                  final SharingDashboardSummary sharingSummary =
+                                      ref.watch(sharingSummaryProvider);
+                                  final List<SharedExpenseShareDetail> shares =
+                                      sharingSummary.sharesByTransactionId[item
+                                          .id] ??
+                                      const <SharedExpenseShareDetail>[];
+                                  final String resolvedPaidBy =
+                                      item.paidById.isNotEmpty
+                                      ? SharingCalculator.displayNameForId(
+                                          personId: item.paidById,
+                                          people: data.people,
+                                          fallbackName: item.paidBy,
+                                        )
+                                      : (item.paidBy.trim().isEmpty
+                                            ? 'Me'
+                                            : item.paidBy.trim());
+                                  final String resolvedPaidFor =
+                                      shares.isNotEmpty
+                                      ? shares
+                                            .map(
+                                              (SharedExpenseShareDetail s) =>
+                                                  s.personName,
+                                            )
+                                            .join(', ')
+                                      : (item.paidFor.trim().isEmpty
+                                            ? 'Me'
+                                            : item.paidFor.trim());
+                                  return Column(
+                                    children: <Widget>[
+                                      _DetailRow(
+                                        label: 'Paid by',
+                                        value: resolvedPaidBy,
+                                        icon: AppIcons.payer,
+                                      ),
+                                      const Divider(
+                                        height: 1,
+                                        color: AppColors.divider,
+                                      ),
+                                      _DetailRow(
+                                        label: 'Paid for',
+                                        value: resolvedPaidFor,
+                                        icon: AppIcons.people,
+                                      ),
+                                    ],
+                                  );
+                                },
                               ),
                             ],
                             if (item.notes.isNotEmpty) ...<Widget>[
-                              const Divider(height: 1, color: AppColors.divider),
+                              const Divider(
+                                height: 1,
+                                color: AppColors.divider,
+                              ),
                               _DetailRow(
                                 label: 'Notes',
                                 value: item.notes,
@@ -346,6 +390,79 @@ class _TransactionDetailScreenState
                     ],
                   ),
                 ),
+                if (item.type == TransactionType.expense)
+                  Builder(
+                    builder: (BuildContext context) {
+                      final SharingDashboardSummary sharing = ref.watch(
+                        sharingSummaryProvider,
+                      );
+                      final List<SharedExpenseShareDetail> shares =
+                          sharing.sharesByTransactionId[item.id] ??
+                          const <SharedExpenseShareDetail>[];
+                      final bool showSplitCard =
+                          shares.length > 1 ||
+                          (shares.length == 1 &&
+                              shares.single.personId != shares.single.payerId);
+                      if (!showSplitCard) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.x4),
+                        child: CommonCard(
+                          key: const Key('tx-detail-split-breakdown'),
+                          title: 'Split breakdown (${item.splitMethod.label})',
+                          child: Column(
+                            children: <Widget>[
+                              for (
+                                int i = 0;
+                                i < shares.length;
+                                i++
+                              ) ...<Widget>[
+                                if (i > 0)
+                                  const Divider(
+                                    height: 1,
+                                    color: AppColors.divider,
+                                  ),
+                                _ShareDetailTile(
+                                  share: shares[i],
+                                  currency: data.currency,
+                                  onRecordPayment:
+                                      (shares[i].remainingMinor > 0 &&
+                                          ((shares[i].payerId ==
+                                                      PersonModel.selfId &&
+                                                  shares[i].personId !=
+                                                      PersonModel.selfId) ||
+                                              (shares[i].payerId !=
+                                                      PersonModel.selfId &&
+                                                  shares[i].personId ==
+                                                      PersonModel.selfId)))
+                                      ? () {
+                                          final bool youArePayer =
+                                              shares[i].payerId ==
+                                              PersonModel.selfId;
+                                          showRecordSettlementSheet(
+                                            context: context,
+                                            ref: ref,
+                                            initialPersonId: youArePayer
+                                                ? shares[i].personId
+                                                : shares[i].payerId,
+                                            initialDirection: youArePayer
+                                                ? SettlementDirection
+                                                      .personPaidYou
+                                                : SettlementDirection
+                                                      .youPaidPerson,
+                                            initialAmountMinor:
+                                                shares[i].remainingMinor,
+                                            relatedTransactionId: item.id,
+                                          );
+                                        }
+                                      : null,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 const SizedBox(height: AppSpacing.x4),
                 Row(
                   children: <Widget>[
@@ -404,7 +521,8 @@ class _TransactionDetailScreenState
       if (context.mounted) {
         AppFeedback.showError(
           context,
-          ref.read(expenseDataProvider).error ?? 'Could not delete transaction.',
+          ref.read(expenseDataProvider).error ??
+              'Could not delete transaction.',
         );
       }
     }
@@ -438,9 +556,8 @@ class _DetailRow extends StatelessWidget {
           ),
           child: Text(
             label,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: AppColors.textSecondary),
           ),
         ),
         Expanded(
@@ -453,11 +570,98 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
         ),
-        if (trailing != null) ...<Widget>[
-          const SizedBox(width: 4),
-          trailing!,
-        ],
+        if (trailing != null) ...<Widget>[const SizedBox(width: 4), trailing!],
       ],
     ),
   );
+}
+
+class _ShareDetailTile extends StatelessWidget {
+  const _ShareDetailTile({
+    required this.share,
+    required this.currency,
+    this.onRecordPayment,
+  });
+
+  final SharedExpenseShareDetail share;
+  final String currency;
+  final VoidCallback? onRecordPayment;
+
+  @override
+  Widget build(BuildContext context) {
+    final (Color bg, Color fg, IconData icon) = switch (share.status) {
+      AllocationPaymentStatus.paid => (
+        AppColors.incomeSurface,
+        AppColors.income,
+        Icons.check_circle_rounded,
+      ),
+      AllocationPaymentStatus.partiallyPaid => (
+        AppColors.amberPillSurface,
+        AppColors.amberPillText,
+        Icons.timelapse_rounded,
+      ),
+      AllocationPaymentStatus.pending => (
+        AppColors.orangePillSurface,
+        AppColors.orangePillText,
+        Icons.pending_outlined,
+      ),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: bg,
+            child: Icon(icon, size: 18, color: fg),
+          ),
+          const SizedBox(width: AppSpacing.x3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  share.personName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  share.status == AllocationPaymentStatus.partiallyPaid
+                      ? 'Paid ${formatMoney(share.paidMinor, currency: currency)} · Remaining ${formatMoney(share.remainingMinor, currency: currency)}'
+                      : '${share.status.label} · Share ${formatMoney(share.shareMinor, currency: currency)}',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.x2),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Text(
+                formatMoney(share.shareMinor, currency: currency),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              if (onRecordPayment != null)
+                TextButton(
+                  onPressed: onRecordPayment,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('Record payment'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

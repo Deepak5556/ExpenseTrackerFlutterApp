@@ -1,17 +1,32 @@
 package com.app.tracker.expense_journal_budget
 
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Intent
 import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
-    private val channelName = "com.app.tracker.expense_journal_budget/sound"
+    private val soundChannelName = "com.app.tracker.expense_journal_budget/sound"
+    private val storageChannelName = "com.app.tracker.expense_journal_budget/storage"
+    private var pendingImagePickResult: MethodChannel.Result? = null
+
+    companion object {
+        private const val REQ_PICK_IMAGE = 4109
+        private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, soundChannelName)
             .setMethodCallHandler { call, result ->
                 if (call.method == "playAsset") {
                     val assetPath = call.argument<String>("asset")
@@ -26,9 +41,7 @@ class MainActivity : FlutterActivity() {
                         val player = MediaPlayer()
                         player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                         afd.close()
-                        player.setOnCompletionListener { mp ->
-                            mp.release()
-                        }
+                        player.setOnCompletionListener { mp -> mp.release() }
                         player.setOnErrorListener { mp, _, _ ->
                             mp.release()
                             true
@@ -43,5 +56,127 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, storageChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "exportToDownloads" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val fileName = call.argument<String>("fileName")
+                        val mimeType = call.argument<String>("mimeType") ?: "application/pdf"
+                        if (bytes == null || fileName.isNullOrBlank()) {
+                            result.error("INVALID_ARG", "Missing bytes or filename", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val savedPath = saveToDownloads(bytes, fileName, mimeType)
+                            result.success(savedPath)
+                        } catch (e: Exception) {
+                            result.error("EXPORT_ERROR", e.message ?: "Failed to export file", null)
+                        }
+                    }
+                    "pickLocalImage" -> {
+                        if (pendingImagePickResult != null) {
+                            result.error("BUSY", "Another file picker request is active", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            pendingImagePickResult = result
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "image/*"
+                            }
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, REQ_PICK_IMAGE)
+                        } catch (e: Exception) {
+                            pendingImagePickResult = null
+                            result.error("PICKER_ERROR", e.message ?: "Unable to open image picker", null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_PICK_IMAGE) return
+        val callback = pendingImagePickResult
+        pendingImagePickResult = null
+        if (callback == null) return
+
+        if (resultCode != Activity.RESULT_OK || data?.data == null) {
+            callback.success(null)
+            return
+        }
+        val uri: Uri = data.data!!
+        try {
+            val mime = contentResolver.getType(uri) ?: ""
+            if (!mime.startsWith("image/")) {
+                callback.error("UNSUPPORTED_FORMAT", "Selected file is not an image.", null)
+                return
+            }
+            val input = contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("Cannot read selected image")
+            val rawBytes = input.use { it.readBytes() }
+            if (rawBytes.size > MAX_IMAGE_BYTES) {
+                callback.error("FILE_TOO_LARGE", "Image exceeds 5 MB limit.", null)
+                return
+            }
+            val themeDir = File(filesDir, "kanakupillai_theme_images")
+            if (!themeDir.exists()) themeDir.mkdirs()
+            val ext = when {
+                mime.contains("png") -> "png"
+                mime.contains("webp") -> "webp"
+                else -> "jpg"
+            }
+            val outFile = File(themeDir, "custom_header_${System.currentTimeMillis()}.$ext")
+            outFile.writeBytes(rawBytes)
+            callback.success(outFile.absolutePath)
+        } catch (e: Exception) {
+            callback.error("READ_ERROR", e.message ?: "Could not load selected image", null)
+        }
+    }
+
+    private fun saveToDownloads(bytes: ByteArray, fileName: String, mimeType: String): String {
+        val safeName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                put(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_DOWNLOADS}/Kanakupillai"
+                )
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val resolver = contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Unable to create Downloads entry")
+            try {
+                resolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(bytes)
+                    stream.flush()
+                } ?: throw IllegalStateException("Unable to write to Downloads")
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                return "Downloads/Kanakupillai/$safeName"
+            } catch (e: Exception) {
+                resolver.delete(uri, null, null)
+                throw e
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            val downloadsDir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "Kanakupillai"
+            )
+            if (!downloadsDir.exists()) downloadsDir.mkdirs()
+            val outFile = File(downloadsDir, safeName)
+            outFile.writeBytes(bytes)
+            return outFile.absolutePath
+        }
     }
 }

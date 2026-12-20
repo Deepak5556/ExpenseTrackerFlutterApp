@@ -56,128 +56,139 @@ void main() {
     await initializeDateFormatting('en_IN');
   });
 
-  group('Add Category modal close safety (no TextEditingController after dispose)', () {
-    testWidgets(
-      'CategoriesScreen Add Category sheet closes cleanly via Cancel, scrim tap, and Save without FlutterError',
-      (WidgetTester tester) async {
-        final ExpenseDataState seeded = ExpenseDataState(
-          spreadsheetId: 'sheet-1',
-          initialized: true,
-          hasLoadedOnce: true,
-          categories: const <ExpenseCategory>[
-            ExpenseCategory(id: 'food', name: 'Food', type: 'expense'),
-          ],
-        );
-
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-              expenseDataProvider.overrideWith(
-                () => _TestExpenseDataController(seeded),
-              ),
+  group(
+    'Add Category modal close safety (no TextEditingController after dispose)',
+    () {
+      testWidgets(
+        'CategoriesScreen Add Category sheet closes cleanly via Cancel, scrim tap, and Save without FlutterError',
+        (WidgetTester tester) async {
+          final ExpenseDataState seeded = ExpenseDataState(
+            spreadsheetId: 'sheet-1',
+            initialized: true,
+            hasLoadedOnce: true,
+            categories: const <ExpenseCategory>[
+              ExpenseCategory(id: 'food', name: 'Food', type: 'expense'),
             ],
-            child: const MaterialApp(home: CategoriesScreen()),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
 
-        // 1. Open via Add category button -> type text -> tap Cancel during animation.
-        await tester.tap(find.byTooltip('Add category'));
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          find.byKey(const Key('category-sheet-name-field')),
-          'Pets',
-        );
-        await tester.tap(find.text('Cancel'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+                expenseDataProvider.overrideWith(
+                  () => _TestExpenseDataController(seeded),
+                ),
+              ],
+              child: const MaterialApp(home: CategoriesScreen()),
+            ),
+          );
+          await tester.pumpAndSettle();
 
-        // 2. Open again -> type text -> dismiss by tapping barrier scrim outside sheet.
-        await tester.tap(find.byTooltip('Add category'));
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          find.byKey(const Key('category-sheet-name-field')),
-          'Books',
-        );
-        await tester.tapAt(const Offset(20, 20));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
+          // 1. Open via Add category button -> type text -> tap Cancel during animation.
+          await tester.tap(find.byTooltip('Add category'));
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const Key('category-sheet-name-field')),
+            'Pets',
+          );
+          await tester.tap(find.text('Cancel'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
 
-        // 3. Open again -> Save new category -> no exception after close animation.
-        await tester.tap(find.byTooltip('Add category'));
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          find.byKey(const Key('category-sheet-name-field')),
-          'Gifts',
-        );
-        await tester.tap(find.byKey(const Key('category-sheet-save-btn')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-        expect(find.text('Gifts'), findsOneWidget);
-      },
-    );
+          // 2. Open again -> type text -> dismiss by tapping barrier scrim outside sheet.
+          await tester.tap(find.byTooltip('Add category'));
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const Key('category-sheet-name-field')),
+            'Books',
+          );
+          await tester.tapAt(const Offset(20, 20));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
 
-    testWidgets(
-      'AddTransactionScreen New category sheet closes cleanly via scrim dismiss and Save without FlutterError',
-      (WidgetTester tester) async {
-        final ExpenseDataState seeded = ExpenseDataState(
-          spreadsheetId: 'sheet-1',
-          initialized: true,
-          hasLoadedOnce: true,
-        );
-        final List<CategoryModel> initialCats = <CategoryModel>[
-          const CategoryModel(id: 'cat-food', name: 'Food', type: 'expense'),
-        ];
+          // 3. Open again -> Save new category -> no exception after close animation.
+          await tester.tap(find.byTooltip('Add category'));
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const Key('category-sheet-name-field')),
+            'Gifts',
+          );
+          await tester.tap(find.byKey(const Key('category-sheet-save-btn')));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('Gifts'), findsOneWidget);
+        },
+      );
 
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-              expenseDataProvider.overrideWith(
-                () => _TestExpenseDataController(seeded),
-              ),
-              categoriesListProvider.overrideWith(
-                () => _TestCategoriesController(initialCats),
-              ),
-            ],
-            child: const MaterialApp(home: AddTransactionScreen()),
-          ),
-        );
-        await tester.pumpAndSettle();
+      testWidgets(
+        'AddTransactionScreen New category sheet closes cleanly via scrim dismiss and Save without FlutterError',
+        (WidgetTester tester) async {
+          final ExpenseDataState seeded = ExpenseDataState(
+            spreadsheetId: 'sheet-1',
+            initialized: true,
+            hasLoadedOnce: true,
+          );
+          final List<CategoryModel> initialCats = <CategoryModel>[
+            const CategoryModel(id: 'cat-food', name: 'Food', type: 'expense'),
+          ];
 
-        // 1. Open New category sheet -> type text -> dismiss by tapping outside.
-        await tester.tap(find.text('New category'));
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          find.byKey(const Key('inline-add-category-field')),
-          'Subscriptions',
-        );
-        await tester.tapAt(const Offset(20, 20));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+                expenseDataProvider.overrideWith(
+                  () => _TestExpenseDataController(seeded),
+                ),
+                categoriesListProvider.overrideWith(
+                  () => _TestCategoriesController(initialCats),
+                ),
+              ],
+              child: const MaterialApp(home: AddTransactionScreen()),
+            ),
+          );
+          await tester.pumpAndSettle();
 
-        // 2. Open New category sheet -> save -> cleanly closes and selects new category.
-        await tester.tap(find.text('New category'));
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          find.byKey(const Key('inline-add-category-field')),
-          'Subscriptions',
-        );
-        await tester.tap(find.byKey(const Key('inline-add-category-save-btn')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-      },
-    );
-  });
+          // 1. Open CategoryPickerSheet -> Add new dialog -> type text -> dismiss by tapping outside.
+          await tester.tap(find.text('New category'));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const Key('category-picker-add-new-btn')),
+          );
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const Key('inline-add-category-field')),
+            'Subscriptions',
+          );
+          await tester.tapAt(const Offset(20, 20));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+
+          // 2. Re-open Add new dialog -> save -> cleanly closes and selects new category.
+          await tester.tap(
+            find.byKey(const Key('category-picker-add-new-btn')),
+          );
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const Key('inline-add-category-field')),
+            'Subscriptions',
+          );
+          await tester.tap(
+            find.byKey(const Key('inline-add-category-save-btn')),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        },
+      );
+    },
+  );
 }

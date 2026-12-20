@@ -60,7 +60,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.pageBackground,
+      backgroundColor: context.appColors.pageBackground,
       appBar: AppBar(title: const Text('Budgets')),
       body: ResponsiveListView(
         children: <Widget>[
@@ -69,8 +69,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               child: EmptyState(
                 icon: Icons.savings_outlined,
                 title: 'Connect your spreadsheet',
-                message:
-                    'Budgets are stored in the Budgets worksheet and compared with your live transactions.',
+                message: 'Budgets are stored in the Budgets worksheet and compared with your live transactions.',
                 actionLabel: 'Connect spreadsheet',
                 onAction: () => context.push('/connect-spreadsheet'),
               ),

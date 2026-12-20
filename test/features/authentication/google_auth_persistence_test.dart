@@ -215,7 +215,10 @@ void main() {
           cacheManager: initialCache,
         );
 
-        expect(firstContainer.read(authControllerProvider), isA<AuthSignedOut>());
+        expect(
+          firstContainer.read(authControllerProvider),
+          isA<AuthSignedOut>(),
+        );
         expect(fakePlatform.initCalls, 1);
         expect(fakePlatform.attemptLightweightCalls, 0);
         expect(fakePlatform.authenticateCalls, 0);
@@ -227,7 +230,10 @@ void main() {
         // 2. Explicit user login triggers interactive Google account selection once.
         await firstContainer.read(authControllerProvider.notifier).signIn();
         expect(fakePlatform.authenticateCalls, 1);
-        expect(firstContainer.read(authControllerProvider), isA<AuthSignedIn>());
+        expect(
+          firstContainer.read(authControllerProvider),
+          isA<AuthSignedIn>(),
+        );
 
         await initialCache.saveAccountConnection(
           AccountSpreadsheetConnection(
@@ -288,10 +294,16 @@ void main() {
           authService: logoutService,
           cacheManager: logoutCache,
         );
-        expect(logoutContainer.read(authControllerProvider), isA<AuthSignedIn>());
+        expect(
+          logoutContainer.read(authControllerProvider),
+          isA<AuthSignedIn>(),
+        );
 
         await logoutContainer.read(authControllerProvider.notifier).signOut();
-        expect(logoutContainer.read(authControllerProvider), isA<AuthSignedOut>());
+        expect(
+          logoutContainer.read(authControllerProvider),
+          isA<AuthSignedOut>(),
+        );
         expect(fakePlatform.signOutCalls, 1);
         expect(prefs.getString('session_status'), 'signed_out');
         expect(prefs.getString('authenticated_account_id'), isNull);
@@ -322,7 +334,9 @@ void main() {
         );
 
         // Explicit login after manual logout prompts Google account selection again.
-        await postLogoutContainer.read(authControllerProvider.notifier).signIn();
+        await postLogoutContainer
+            .read(authControllerProvider.notifier)
+            .signIn();
         expect(fakePlatform.authenticateCalls, 2);
         expect(
           postLogoutContainer.read(authControllerProvider),
@@ -376,7 +390,10 @@ void main() {
         expect(resumedValid, isTrue);
         final AuthState resumedState = container.read(authControllerProvider);
         expect(resumedState, isA<AuthSignedIn>());
-        expect((resumedState as AuthSignedIn).user, isA<RestoredGoogleAccount>());
+        expect(
+          (resumedState as AuthSignedIn).user,
+          isA<RestoredGoogleAccount>(),
+        );
         expect(fakePlatform.attemptLightweightCalls, 0);
       },
     );

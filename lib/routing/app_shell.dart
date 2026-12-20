@@ -57,7 +57,9 @@ class AppShellState extends ConsumerState<AppShell> {
       if (!mounted) return;
       notifState = ref.read(notificationSettingsControllerProvider);
     }
-    if (!notifState.shouldPromptFirstTime || _promptShownThisLaunch || !mounted) {
+    if (!notifState.shouldPromptFirstTime ||
+        _promptShownThisLaunch ||
+        !mounted) {
       return;
     }
     _promptShownThisLaunch = true;
@@ -88,114 +90,143 @@ class AppShellState extends ConsumerState<AppShell> {
         unawaited(_handleSystemBack());
       },
       child: ResponsiveBuilder(
-      builder:
-          (
-            BuildContext context,
-            BoxConstraints constraints,
-            WindowSizeClass sizeClass,
-          ) {
-            if (sizeClass.isExpanded) {
-              final int? railIndex = switch (navigationShell.currentIndex) {
-                0 => 0,
-                1 => 1,
-                2 => null,
-                3 => 2,
-                4 => 3,
-                _ => 0,
-              };
-              return Scaffold(
-                backgroundColor: AppColors.pageBackground,
-                body: Row(
-                  children: <Widget>[
-                    SafeArea(
-                      child: NavigationRail(
-                        selectedIndex: railIndex,
-                        labelType: NavigationRailLabelType.all,
-                        onDestinationSelected: (int index) => navigationShell
-                            .goBranch(index < 2 ? index : index + 1),
-                        destinations: const <NavigationRailDestination>[
-                          NavigationRailDestination(
-                            icon: Icon(Icons.home_outlined),
-                            selectedIcon: Icon(Icons.home_rounded),
-                            label: Text('Home'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(Icons.receipt_long_outlined),
-                            selectedIcon: Icon(Icons.receipt_long_rounded),
-                            label: Text('Journal'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(Icons.insights_outlined),
-                            selectedIcon: Icon(Icons.insights_rounded),
-                            label: Text('Analytics'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(Icons.settings_outlined),
-                            selectedIcon: Icon(Icons.settings_rounded),
-                            label: Text('Settings'),
-                          ),
-                        ],
-                        trailing: Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: FloatingActionButton.small(
-                            key: const ValueKey<String>('rail-add'),
-                            onPressed: () => navigationShell.goBranch(2),
-                            tooltip: 'Add transaction',
-                            child: const Icon(Icons.add_rounded),
+        builder:
+            (
+              BuildContext context,
+              BoxConstraints constraints,
+              WindowSizeClass sizeClass,
+            ) {
+              if (sizeClass.isExpanded) {
+                final int? railIndex = switch (navigationShell.currentIndex) {
+                  0 => 0,
+                  1 => 1,
+                  2 => null,
+                  3 => 2,
+                  4 => 3,
+                  _ => 0,
+                };
+                return Scaffold(
+                  backgroundColor: context.appColors.pageBackground,
+                  body: Row(
+                    children: <Widget>[
+                      SafeArea(
+                        child: NavigationRail(
+                          selectedIndex: railIndex,
+                          labelType: NavigationRailLabelType.all,
+                          onDestinationSelected: (int index) =>
+                              _navigateToBranch(index < 2 ? index : index + 1),
+                          destinations: const <NavigationRailDestination>[
+                            NavigationRailDestination(
+                              icon: Icon(Icons.home_outlined),
+                              selectedIcon: Icon(Icons.home_rounded),
+                              label: Text('Home'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.receipt_long_outlined),
+                              selectedIcon: Icon(Icons.receipt_long_rounded),
+                              label: Text('Journal'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.insights_outlined),
+                              selectedIcon: Icon(Icons.insights_rounded),
+                              label: Text('Analytics'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.settings_outlined),
+                              selectedIcon: Icon(Icons.settings_rounded),
+                              label: Text('Settings'),
+                            ),
+                          ],
+                          trailing: Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: FloatingActionButton.small(
+                              key: const ValueKey<String>('rail-add'),
+                              onPressed: () => _navigateToBranch(2),
+                              tooltip: 'Add transaction',
+                              child: const Icon(Icons.add_rounded),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const VerticalDivider(width: 1),
-                    Expanded(
-                      child: Column(
-                        children: <Widget>[
-                          Expanded(child: navigationShell),
-                          const SafeArea(
-                            top: false,
-                            left: false,
-                            right: false,
-                            child: AdSlot(
-                              key: ValueKey<String>('app-shell-bottom-ad-slot'),
+                      const VerticalDivider(width: 1),
+                      Expanded(
+                        child: Column(
+                          children: <Widget>[
+                            Expanded(child: navigationShell),
+                            const SafeArea(
+                              top: false,
+                              left: false,
+                              right: false,
+                              child: AdSlot(
+                                key: ValueKey<String>(
+                                  'app-shell-bottom-ad-slot',
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }
-
-            return Scaffold(
-              backgroundColor: AppColors.pageBackground,
-              body: navigationShell,
-              bottomNavigationBar: Material(
-                color: AppColors.card,
-                child: SafeArea(
-                  top: false,
-                  left: false,
-                  right: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      AppBottomNav(
-                        selectedIndex: navigationShell.currentIndex,
-                        onDestinationSelected: navigationShell.goBranch,
-                        onAdd: () => navigationShell.goBranch(2),
-                        includeBottomSafeArea: false,
-                      ),
-                      const AdSlot(
-                        key: ValueKey<String>('app-shell-bottom-ad-slot'),
+                          ],
+                        ),
                       ),
                     ],
                   ),
+                );
+              }
+
+              return Scaffold(
+                backgroundColor: context.appColors.pageBackground,
+                body: navigationShell,
+                bottomNavigationBar: Material(
+                  color: context.appColors.card,
+                  child: SafeArea(
+                    top: false,
+                    left: false,
+                    right: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        AppBottomNav(
+                          selectedIndex: navigationShell.currentIndex,
+                          onDestinationSelected: _navigateToBranch,
+                          onAdd: () => _navigateToBranch(2),
+                          includeBottomSafeArea: false,
+                        ),
+                        const AdSlot(
+                          key: ValueKey<String>('app-shell-bottom-ad-slot'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            );
-          },
-    ),
+              );
+            },
+      ),
     );
+  }
+
+  Future<void> _navigateToBranch(int targetBranch) async {
+    if (_handlingBack || !mounted) return;
+    final int current = widget.navigationShell.currentIndex;
+    if (current == targetBranch) return;
+    _handlingBack = true;
+    try {
+      final bool canLeave = await _canLeaveBranch(current);
+      if (!canLeave || !mounted) return;
+      widget.navigationShell.goBranch(targetBranch);
+    } finally {
+      _handlingBack = false;
+    }
+  }
+
+  Future<bool> _canLeaveBranch(int branch) async {
+    if (branch != 2) return true;
+    final BackNavigationCoordinator coordinator = ref.read(
+      backNavigationCoordinatorProvider,
+    );
+    final Future<bool> Function()? guard = coordinator.unsavedAddGuard;
+    if (guard == null) return true;
+    final bool allowLeave = await guard();
+    if (!allowLeave || !mounted) return false;
+    coordinator.resetUnsavedAddForm?.call();
+    return true;
   }
 
   Future<void> _handleSystemBack() async {
@@ -204,33 +235,24 @@ class AppShellState extends ConsumerState<AppShell> {
     try {
       final int branch = widget.navigationShell.currentIndex;
       if (branch != 0) {
-        if (branch == 2) {
-          final BackNavigationCoordinator coordinator = ref.read(
-            backNavigationCoordinatorProvider,
-          );
-          final Future<bool> Function()? guard = coordinator.unsavedAddGuard;
-          if (guard != null) {
-            final bool allowLeave = await guard();
-            if (!allowLeave || !mounted) return;
-            coordinator.resetUnsavedAddForm?.call();
-          }
-        }
+        final bool canLeave = await _canLeaveBranch(branch);
+        if (!canLeave || !mounted) return;
         widget.navigationShell.goBranch(0);
         return;
       }
 
       final DateTime now = ref.read(clockProvider)();
       final DateTime? last = _lastHomeBackPressAt;
-      if (last != null &&
-          now.difference(last) <= const Duration(seconds: 2)) {
+      if (last != null && now.difference(last) <= const Duration(seconds: 2)) {
         _lastHomeBackPressAt = null;
         await ref.read(exitAppHandlerProvider)();
         return;
       }
 
       _lastHomeBackPressAt = now;
-      final ScaffoldMessengerState? messenger =
-          ScaffoldMessenger.maybeOf(context);
+      final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(
+        context,
+      );
       messenger?.hideCurrentSnackBar();
       messenger?.showSnackBar(
         const SnackBar(

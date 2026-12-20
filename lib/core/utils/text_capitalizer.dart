@@ -9,9 +9,7 @@ abstract final class TextCapitalizer {
     r'^(https?:\/\/|www\.|mailto:|file:\/\/)',
     caseSensitive: false,
   );
-  static final RegExp _sheetOrDriveIdPattern = RegExp(
-    r'^[A-Za-z0-9_-]{20,}$',
-  );
+  static final RegExp _sheetOrDriveIdPattern = RegExp(r'^[A-Za-z0-9_-]{20,}$');
   static final RegExp _leadingLetterPattern = RegExp(r'[A-Za-z]');
 
   static const Set<String> _preservedTokens = <String>{

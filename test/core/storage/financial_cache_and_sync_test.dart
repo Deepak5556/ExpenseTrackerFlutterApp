@@ -41,7 +41,10 @@ class _FakeExpenseRepository extends ExpenseRepository {
         const ExpenseSnapshot(
           transactions: <ExpenseTransaction>[],
           categories: <ExpenseCategory>[],
-          settings: <String, String>{'currency': 'INR', 'salaryMinor': '5000000'},
+          settings: <String, String>{
+            'currency': 'INR',
+            'salaryMinor': '5000000',
+          },
           budgets: <String, int>{},
         );
   }
@@ -58,40 +61,43 @@ void main() {
       cacheManager = SharedPreferencesCacheManager(prefs);
     });
 
-    test('Isolates selected spreadsheet metadata per Google account ID', () async {
-      final connA = AccountSpreadsheetConnection(
-        accountId: 'acc-111',
-        accountEmail: 'alice@gmail.com',
-        spreadsheetId: 'sheet-alice',
-        spreadsheetName: 'Expense_Tracker_Data',
-        parentFolderId: 'folder-2026-a',
-        financialYear: 2026,
-        lastValidatedAt: DateTime.utc(2026, 12, 6),
-      );
-      final connB = AccountSpreadsheetConnection(
-        accountId: 'acc-222',
-        accountEmail: 'bob@gmail.com',
-        spreadsheetId: 'sheet-bob',
-        spreadsheetName: 'Expense_Tracker_Data_001',
-        parentFolderId: 'folder-2026-b',
-        financialYear: 2026,
-        lastValidatedAt: DateTime.utc(2026, 12, 6),
-      );
+    test(
+      'Isolates selected spreadsheet metadata per Google account ID',
+      () async {
+        final connA = AccountSpreadsheetConnection(
+          accountId: 'acc-111',
+          accountEmail: 'alice@gmail.com',
+          spreadsheetId: 'sheet-alice',
+          spreadsheetName: 'Expense_Tracker_Data',
+          parentFolderId: 'folder-2026-a',
+          financialYear: 2026,
+          lastValidatedAt: DateTime.utc(2026, 12, 6),
+        );
+        final connB = AccountSpreadsheetConnection(
+          accountId: 'acc-222',
+          accountEmail: 'bob@gmail.com',
+          spreadsheetId: 'sheet-bob',
+          spreadsheetName: 'Expense_Tracker_Data_001',
+          parentFolderId: 'folder-2026-b',
+          financialYear: 2026,
+          lastValidatedAt: DateTime.utc(2026, 12, 6),
+        );
 
-      await cacheManager.saveAccountConnection(connA);
-      await cacheManager.saveAccountConnection(connB);
+        await cacheManager.saveAccountConnection(connA);
+        await cacheManager.saveAccountConnection(connB);
 
-      final loadedA = cacheManager.getAccountConnection('acc-111');
-      final loadedB = cacheManager.getAccountConnection('acc-222');
+        final loadedA = cacheManager.getAccountConnection('acc-111');
+        final loadedB = cacheManager.getAccountConnection('acc-222');
 
-      expect(loadedA?.spreadsheetId, 'sheet-alice');
-      expect(loadedA?.accountEmail, 'alice@gmail.com');
-      expect(loadedA?.parentFolderId, 'folder-2026-a');
+        expect(loadedA?.spreadsheetId, 'sheet-alice');
+        expect(loadedA?.accountEmail, 'alice@gmail.com');
+        expect(loadedA?.parentFolderId, 'folder-2026-a');
 
-      expect(loadedB?.spreadsheetId, 'sheet-bob');
-      expect(loadedB?.accountEmail, 'bob@gmail.com');
-      expect(loadedB?.spreadsheetName, 'Expense_Tracker_Data_001');
-    });
+        expect(loadedB?.spreadsheetId, 'sheet-bob');
+        expect(loadedB?.accountEmail, 'bob@gmail.com');
+        expect(loadedB?.spreadsheetName, 'Expense_Tracker_Data_001');
+      },
+    );
 
     test('Persists and restores structured financial cache cleanly', () async {
       final now = DateTime.utc(2026, 12, 6, 10, 30);
@@ -158,7 +164,8 @@ void main() {
       expect(freshSnapshot.isCategoriesStale(now), isFalse);
 
       final staleTime = now.add(
-        CachePolicyConfig.categoriesRefreshInterval + const Duration(minutes: 1),
+        CachePolicyConfig.categoriesRefreshInterval +
+            const Duration(minutes: 1),
       );
       expect(freshSnapshot.isDashboardStale(staleTime), isTrue);
       expect(freshSnapshot.isTransactionsStale(staleTime), isTrue);

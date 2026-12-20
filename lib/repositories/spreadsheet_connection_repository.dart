@@ -114,7 +114,8 @@ class SpreadsheetConnectionRepository {
     try {
       final client = await auth.authorizedClient();
       try {
-        final String? resolvedFolderId = (folderId != null && folderId.isNotEmpty)
+        final String? resolvedFolderId =
+            (folderId != null && folderId.isNotEmpty)
             ? folderId
             : (await _drive.getOrCreateYearFolder(client, year: year)).id;
         if (resolvedFolderId == null || resolvedFolderId.isEmpty) {
@@ -138,13 +139,14 @@ class SpreadsheetConnectionRepository {
   }) {
     final Future<SpreadsheetConnectionSnapshot>? active = _inFlight;
     if (active != null) return active;
-    final Future<SpreadsheetConnectionSnapshot> run = _selectExistingSpreadsheet(
-      id,
-      name: name,
-      parentFolderId: parentFolderId,
-      year: year,
-      onStatus: onStatus,
-    );
+    final Future<SpreadsheetConnectionSnapshot> run =
+        _selectExistingSpreadsheet(
+          id,
+          name: name,
+          parentFolderId: parentFolderId,
+          year: year,
+          onStatus: onStatus,
+        );
     _inFlight = run;
     return run.whenComplete(() {
       if (identical(_inFlight, run)) _inFlight = null;
@@ -502,7 +504,8 @@ class SpreadsheetConnectionRepository {
         : (_cache?.getAccountConnection(user.id) ??
               _cache?.getAccountConnection(user.email));
 
-    final String? savedId = scopedConn?.spreadsheetId ?? prefs.getString(_idKey);
+    final String? savedId =
+        scopedConn?.spreadsheetId ?? prefs.getString(_idKey);
     final String? savedEmail =
         scopedConn?.accountEmail ?? prefs.getString(_emailKey);
     final String? currentEmail = user?.email;
@@ -525,7 +528,10 @@ class SpreadsheetConnectionRepository {
     try {
       final client = await auth.authorizedClient();
       try {
-        final drive.File metadata = await _drive.getFileMetadata(client, savedId);
+        final drive.File metadata = await _drive.getFileMetadata(
+          client,
+          savedId,
+        );
         if (metadata.trashed == true) {
           await _markConnectionStatus('missing');
           return const SpreadsheetConnectionSnapshot(
@@ -910,7 +916,9 @@ class SpreadsheetConnectionRepository {
       final drive.File metadata = await _drive.getFileMetadata(client, id);
       final String name = metadata.name ?? 'Google Spreadsheet';
       final String owner = resolveOwnerLabel(metadata);
-      final bool appCreated = GoogleDriveService.isAppCreatedSpreadsheet(metadata);
+      final bool appCreated = GoogleDriveService.isAppCreatedSpreadsheet(
+        metadata,
+      );
 
       if (metadata.trashed == true) {
         return SpreadsheetConnectionSnapshot(
@@ -920,8 +928,7 @@ class SpreadsheetConnectionRepository {
           owner: owner,
           isAppCreated: appCreated,
           isTrashed: true,
-          warning:
-              'This spreadsheet is in your Google Drive Trash. Restore it in Drive or select another workbook.',
+          warning: 'This spreadsheet is in your Google Drive Trash. Restore it in Drive or select another workbook.',
         );
       }
 
@@ -932,8 +939,7 @@ class SpreadsheetConnectionRepository {
           name: name,
           owner: owner,
           isAppCreated: appCreated,
-          warning:
-              'Excel (.xlsx/.xls) files cannot be edited via the Google Sheets API. Open the file in Google Drive -> File -> Save as Google Sheets, then paste the new Google Sheet link.',
+          warning: 'Excel (.xlsx/.xls) files cannot be edited via the Google Sheets API. Open the file in Google Drive -> File -> Save as Google Sheets, then paste the new Google Sheet link.',
         );
       }
 
@@ -986,8 +992,7 @@ class SpreadsheetConnectionRepository {
           owner: owner,
           isAppCreated: appCreated,
           inspection: inspection,
-          warning:
-              'This workbook is missing required tabs or headers. Confirm below to add only what is missing without touching other tabs.',
+          warning: 'This workbook is missing required tabs or headers. Confirm below to add only what is missing without touching other tabs.',
         );
       }
 
@@ -1005,8 +1010,7 @@ class SpreadsheetConnectionRepository {
       if (failure.kind == AppFailureKind.missing) {
         return const SpreadsheetConnectionSnapshot(
           SpreadsheetConnectionStatus.missing,
-          warning:
-              'Spreadsheet not found or inaccessible under drive.file. Under Google’s drive.file permission, pasted links only open workbooks created by or already shared with this app.',
+          warning: 'Spreadsheet not found or inaccessible under drive.file. Under Google’s drive.file permission, pasted links only open workbooks created by or already shared with this app.',
         );
       }
       if (failure.kind == AppFailureKind.permission) {

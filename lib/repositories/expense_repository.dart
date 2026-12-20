@@ -5,8 +5,11 @@ import 'package:googleapis_auth/googleapis_auth.dart' as google_auth;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/expense_allocation_model.dart';
 import '../models/expense_category.dart';
 import '../models/expense_transaction.dart';
+import '../models/person_model.dart';
+import '../models/settlement_model.dart';
 import '../services/google_auth_service.dart';
 import '../services/google_drive_service.dart';
 import '../services/google_sheets_service.dart';
@@ -21,12 +24,18 @@ class ExpenseSnapshot {
     required this.categories,
     required this.settings,
     required this.budgets,
+    this.people = const <PersonModel>[],
+    this.allocations = const <ExpenseAllocationModel>[],
+    this.settlements = const <SettlementModel>[],
   });
 
   final List<ExpenseTransaction> transactions;
   final List<ExpenseCategory> categories;
   final Map<String, String> settings;
   final Map<String, int> budgets;
+  final List<PersonModel> people;
+  final List<ExpenseAllocationModel> allocations;
+  final List<SettlementModel> settlements;
 }
 
 /// Google Sheets is the system of record. SharedPreferences holds only the
@@ -101,15 +110,10 @@ class ExpenseRepository {
     final String id = _requireSpreadsheet();
     final google_auth.AuthClient client = await _auth.authorizedClient();
     try {
-      final List<List<List<Object?>>> ranges =
-          await _sheets.readMultipleRanges(
+      final List<List<List<Object?>>> ranges = await _sheets.readMultipleRanges(
         client,
         id,
-        const <String>[
-          'Transactions!A:M',
-          'Categories!A:E',
-          'Settings!A:B',
-        ],
+        const <String>['Transactions!A:Q', 'Categories!A:E', 'Settings!A:B'],
       );
       final List<List<Object?>> transactionRows = ranges[0];
       final List<List<Object?>> categoryRows = ranges[1];
@@ -117,15 +121,18 @@ class ExpenseRepository {
 
       List<List<Object?>> budgetRows = const <List<Object?>>[];
       try {
-        budgetRows = await _sheets.readRows(
-          client,
-          id,
-          'Budgets',
-          'A:C',
-        );
+        budgetRows = await _sheets.readRows(client, id, 'Budgets', 'A:C');
       } catch (_) {
         // Older spreadsheets created without a Budgets tab remain compatible.
       }
+
+      final List<PersonModel> people = await _sheets.readPeople(client, id);
+      final List<ExpenseAllocationModel> allocations = await _sheets
+          .readAllocations(client, id);
+      final List<SettlementModel> settlements = await _sheets.readSettlements(
+        client,
+        id,
+      );
 
       final Map<String, String> settings = <String, String>{};
       for (final List<Object?> row in settingRows.skip(1)) {
@@ -144,6 +151,9 @@ class ExpenseRepository {
         categories: parseCategories(categoryRows),
         settings: settings,
         budgets: budgets,
+        people: people,
+        allocations: allocations,
+        settlements: settlements,
       );
     } finally {
       client.close();
@@ -160,6 +170,10 @@ class ExpenseRepository {
     String notes = '',
     String paidBy = 'Me',
     String paidFor = 'Me',
+    String paidById = '',
+    List<String> paidForIds = const <String>[],
+    SplitMethod splitMethod = SplitMethod.equally,
+    String allocationRef = '',
   }) async {
     final String id = _requireSpreadsheet();
     final ExpenseTransaction item = ExpenseTransaction(
@@ -175,22 +189,29 @@ class ExpenseRepository {
       updatedAt: DateTime.now().toUtc().toIso8601String(),
       paidBy: paidBy.trim().isEmpty ? 'Me' : paidBy.trim(),
       paidFor: paidFor.trim().isEmpty ? 'Me' : paidFor.trim(),
+      paidById: paidById.trim(),
+      paidForIds: paidForIds,
+      splitMethod: splitMethod,
+      allocationRef: allocationRef.trim(),
     );
     final google_auth.AuthClient client = await _auth.authorizedClient();
     try {
       final List<Object?> row = item.toFullSheetRow();
       await appendWithIdempotencyCheck(
-        append: () => _sheets.appendRow(client, id, 'Transactions!A:M', row),
+        append: () => _sheets.appendRow(client, id, 'Transactions!A:Q', row),
         alreadyExists: () async {
           final List<List<Object?>> existing = await _sheets.readRows(
             client,
             id,
             'Transactions',
-            'A:M',
+            'A:Q',
           );
           return existing
               .skip(1)
-              .any((List<Object?> r) => r.isNotEmpty && '${r[0]}'.trim() == item.id);
+              .any(
+                (List<Object?> r) =>
+                    r.isNotEmpty && '${r[0]}'.trim() == item.id,
+              );
         },
       );
       return ExpenseTransaction.fromSheetRow(row);
@@ -207,7 +228,7 @@ class ExpenseRepository {
         client,
         id,
         'Transactions',
-        'A:M',
+        'A:Q',
       );
       final int index = rows.indexWhere(
         (List<Object?> row) => row.isNotEmpty && '${row[0]}' == item.id,
@@ -233,7 +254,7 @@ class ExpenseRepository {
       await _sheets.updateRow(
         client,
         id,
-        'Transactions!A${index + 1}:M${index + 1}',
+        'Transactions!A${index + 1}:Q${index + 1}',
         row,
       );
       return ExpenseTransaction.fromSheetRow(row);
@@ -471,6 +492,84 @@ class ExpenseRepository {
     }
   }
 
+  Future<void> addPersonRecord(PersonModel person) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.appendPerson(client, id, person);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> updatePersonRecord(PersonModel person) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.updatePerson(client, id, person);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> deletePersonRecord(String personId) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.deletePerson(client, id, personId);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> replaceTransactionAllocations(
+    String transactionId,
+    List<ExpenseAllocationModel> allocations,
+  ) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.replaceTransactionAllocations(
+        client,
+        id,
+        transactionId,
+        allocations,
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> addSettlementRecord(SettlementModel settlement) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.appendSettlement(client, id, settlement);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> updateSettlementRecord(SettlementModel settlement) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.updateSettlement(client, id, settlement);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> deleteSettlementRecord(String settlementId) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.deleteSettlement(client, id, settlementId);
+    } finally {
+      client.close();
+    }
+  }
+
   Future<void> _saveId(String id) async {
     final SharedPreferences preferences = await SharedPreferences.getInstance();
     await preferences.setString(_spreadsheetPreferenceKey, id);
@@ -513,5 +612,9 @@ phase4.TransactionModel _toPhase4(ExpenseTransaction transaction) {
     updatedAt: transaction.updatedAt,
     paidBy: transaction.paidBy,
     paidFor: transaction.paidFor,
+    paidById: transaction.paidById,
+    paidForIds: transaction.paidForIds,
+    splitMethod: transaction.splitMethod,
+    allocationRef: transaction.allocationRef,
   );
 }

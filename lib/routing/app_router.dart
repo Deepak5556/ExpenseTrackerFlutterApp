@@ -8,6 +8,10 @@ import '../features/authentication/presentation/auth_screens.dart';
 import '../features/analytics/presentation/analytics_screen.dart';
 import '../features/dashboard/presentation/home_screen.dart';
 import '../features/expenses/presentation/add_transaction_screen.dart';
+import '../features/people/presentation/people_management_screen.dart';
+import '../features/reports/presentation/monthly_report_screen.dart';
+import '../features/reports/presentation/pdf_reports_screen.dart';
+import '../features/settings/presentation/appearance_settings_screen.dart';
 import '../features/settings/presentation/budgets_screen.dart';
 import '../features/settings/presentation/categories_screen.dart';
 import '../features/settings/presentation/google_sheets_connection_screen.dart';
@@ -17,6 +21,8 @@ import '../features/settings/presentation/profile_screen.dart';
 import '../features/settings/presentation/privacy_screen.dart';
 import '../features/settings/presentation/spreadsheet_selection_screen.dart';
 import '../features/settings/presentation/salary_screen.dart';
+import '../features/splits/presentation/person_split_detail_screen.dart';
+import '../features/splits/presentation/splits_settlements_screen.dart';
 import '../features/transactions/presentation/transaction_detail_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/transactions/presentation/journal_screen.dart';
@@ -79,7 +85,8 @@ GoRouter createAppRouter({
                 final String? savedId = cache?.spreadsheetId;
                 final String? savedEmail = cache?.connectedAccountEmail;
                 final String currentEmail = auth.user.email;
-                final bool accountMatches = savedEmail == null ||
+                final bool accountMatches =
+                    savedEmail == null ||
                     savedEmail.isEmpty ||
                     savedEmail.toLowerCase() == currentEmail.toLowerCase();
                 if (savedId != null && savedId.isNotEmpty && accountMatches) {
@@ -214,8 +221,35 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: '/categories',
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const CategoriesScreen(), secondaryBackToHome: true),
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          const CategoriesScreen(),
+          secondaryBackToHome: true,
+        ),
+      ),
+      GoRoute(
+        path: '/people',
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          const PeopleManagementScreen(),
+          secondaryBackToHome: true,
+        ),
+      ),
+      GoRoute(
+        path: '/splits',
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          const SplitsSettlementsScreen(),
+          secondaryBackToHome: true,
+        ),
+      ),
+      GoRoute(
+        path: '/splits/person/:personId',
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          PersonSplitDetailScreen(personId: state.pathParameters['personId']!),
+          secondaryBackToHome: true,
+        ),
       ),
       GoRoute(
         path: '/transaction/:id',
@@ -239,23 +273,35 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: '/connect-spreadsheet',
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const GoogleSheetsConnectionScreen(), secondaryBackToHome: true),
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          const GoogleSheetsConnectionScreen(),
+          secondaryBackToHome: true,
+        ),
       ),
       GoRoute(
         path: '/notifications',
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const NotificationsScreen(), secondaryBackToHome: true),
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          const NotificationsScreen(),
+          secondaryBackToHome: true,
+        ),
       ),
       GoRoute(
         path: '/account-settings',
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const NavigationSettingsScreen(), secondaryBackToHome: true),
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          const NavigationSettingsScreen(),
+          secondaryBackToHome: true,
+        ),
       ),
       GoRoute(
         path: '/navigation-settings',
-        pageBuilder: (BuildContext context, GoRouterState state) =>
-            _fadePage(state, const NavigationSettingsScreen(), secondaryBackToHome: true),
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          const NavigationSettingsScreen(),
+          secondaryBackToHome: true,
+        ),
       ),
       GoRoute(
         path: '/budgets',
@@ -272,6 +318,35 @@ GoRouter createAppRouter({
         pageBuilder: (BuildContext context, GoRouterState state) =>
             _fadePage(state, const PrivacyScreen(), secondaryBackToHome: true),
       ),
+      GoRoute(
+        path: '/reports',
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          MonthlyReportScreen(
+            initialYear: int.tryParse(state.uri.queryParameters['year'] ?? ''),
+            initialMonth: int.tryParse(
+              state.uri.queryParameters['month'] ?? '',
+            ),
+          ),
+          secondaryBackToHome: true,
+        ),
+      ),
+      GoRoute(
+        path: '/pdf-reports',
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          const PdfReportsScreen(),
+          secondaryBackToHome: true,
+        ),
+      ),
+      GoRoute(
+        path: '/appearance',
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          const AppearanceSettingsScreen(),
+          secondaryBackToHome: true,
+        ),
+      ),
     ],
   );
 }
@@ -285,12 +360,13 @@ CustomTransitionPage<void> _fadePage(
   transitionDuration: AppMotion.page,
   reverseTransitionDuration: AppMotion.page,
   child: secondaryBackToHome ? _SecondaryBackGuard(child: child) : child,
-  transitionsBuilder: (
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => MediaQuery.disableAnimationsOf(context)
+  transitionsBuilder:
+      (
+        BuildContext context,
+        Animation<double> animation,
+        Animation<double> secondaryAnimation,
+        Widget child,
+      ) => MediaQuery.disableAnimationsOf(context)
       ? child
       : FadeTransition(opacity: animation, child: child),
 );

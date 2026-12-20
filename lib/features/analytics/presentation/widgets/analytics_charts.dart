@@ -30,7 +30,9 @@ class GradientMonthlyBarChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool hasAnySpend = points.any((MonthlySpendPoint p) => p.expensesMinor > 0);
+    final bool hasAnySpend = points.any(
+      (MonthlySpendPoint p) => p.expensesMinor > 0,
+    );
     final double maxY = FinanceCalculator.safeChartMaxY(
       points.map((MonthlySpendPoint p) => p.expensesMinor / 100.0),
       fallback: 100,
@@ -65,25 +67,25 @@ class GradientMonthlyBarChart extends StatelessWidget {
                         },
                     touchTooltipData: BarTouchTooltipData(
                       getTooltipColor: (_) => const Color(0xFF2B120C),
-                      getTooltipItem: (
-                        BarChartGroupData group,
-                        int groupIndex,
-                        BarChartRodData rod,
-                        int rodIndex,
-                      ) {
-                        final MonthlySpendPoint pt = points[group.x];
-                        final String label = FinanceCalculator.monthAxisLabel(
-                          pt.month,
-                        );
-                        return BarTooltipItem(
-                          '$label\n${formatMoney(pt.expensesMinor, currency: currency)}',
-                          const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                          ),
-                        );
-                      },
+                      getTooltipItem:
+                          (
+                            BarChartGroupData group,
+                            int groupIndex,
+                            BarChartRodData rod,
+                            int rodIndex,
+                          ) {
+                            final MonthlySpendPoint pt = points[group.x];
+                            final String label =
+                                FinanceCalculator.monthAxisLabel(pt.month);
+                            return BarTooltipItem(
+                              '$label\n${formatMoney(pt.expensesMinor, currency: currency)}',
+                              const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            );
+                          },
                     ),
                   ),
                   titlesData: FlTitlesData(
@@ -299,9 +301,8 @@ class CategoryHighlightCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.x2),
                 Text(
                   emptyText,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.labels,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.labels),
                 ),
               ],
             )
@@ -339,9 +340,8 @@ class CategoryHighlightCard extends StatelessWidget {
                         TextCapitalizer.label(item.categoryName),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
                   ],
@@ -365,9 +365,8 @@ class CategoryHighlightCard extends StatelessWidget {
                       : '${item.transactionCount} transaction${item.transactionCount == 1 ? '' : 's'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.textSecondary),
                 ),
               ],
             ),
@@ -404,10 +403,13 @@ class IncomeVsExpensesCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const SectionHeader(
+          SectionHeader(
             title: 'Income vs Expenses',
             subtitle: 'Monthly grouped totals for the selected year',
-            leading: Icon(Icons.bar_chart_rounded, color: AppColors.brandStart),
+            leading: Icon(
+              Icons.bar_chart_rounded,
+              color: context.appColors.brandStart,
+            ),
           ),
           const SizedBox(height: AppSpacing.x3),
           if (!hasData)
@@ -417,8 +419,7 @@ class IncomeVsExpensesCard extends StatelessWidget {
             )
           else ...<Widget>[
             Semantics(
-              label:
-                  'Grouped bar chart comparing monthly income and expenses from January to December.',
+              label: 'Grouped bar chart comparing monthly income and expenses from January to December.',
               child: RepaintBoundary(
                 child: SizedBox(
                   height: 205,
@@ -435,28 +436,29 @@ class IncomeVsExpensesCard extends StatelessWidget {
                         enabled: true,
                         touchTooltipData: BarTouchTooltipData(
                           getTooltipColor: (_) => AppColors.textPrimary,
-                          getTooltipItem: (
-                            BarChartGroupData group,
-                            int groupIndex,
-                            BarChartRodData rod,
-                            int rodIndex,
-                          ) {
-                            final MonthlySpendPoint pt = points[group.x];
-                            final String label =
-                                FinanceCalculator.monthAxisLabel(pt.month);
-                            final bool isExpense = rodIndex == 0;
-                            final int amount = isExpense
-                                ? pt.expensesMinor
-                                : pt.incomeMinor;
-                            return BarTooltipItem(
-                              '$label · ${isExpense ? 'Expenses' : 'Income'}\n${formatMoney(amount, currency: currency)}',
-                              const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
-                            );
-                          },
+                          getTooltipItem:
+                              (
+                                BarChartGroupData group,
+                                int groupIndex,
+                                BarChartRodData rod,
+                                int rodIndex,
+                              ) {
+                                final MonthlySpendPoint pt = points[group.x];
+                                final String label =
+                                    FinanceCalculator.monthAxisLabel(pt.month);
+                                final bool isExpense = rodIndex == 0;
+                                final int amount = isExpense
+                                    ? pt.expensesMinor
+                                    : pt.incomeMinor;
+                                return BarTooltipItem(
+                                  '$label · ${isExpense ? 'Expenses' : 'Income'}\n${formatMoney(amount, currency: currency)}',
+                                  const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12,
+                                  ),
+                                );
+                              },
                         ),
                       ),
                       titlesData: FlTitlesData(
@@ -500,7 +502,7 @@ class IncomeVsExpensesCard extends StatelessWidget {
                             barRods: <BarChartRodData>[
                               BarChartRodData(
                                 toY: points[i].expensesMinor / 100.0,
-                                color: AppColors.brandStart,
+                                color: context.appColors.brandStart,
                                 width: shortMonthLabels ? 5 : 7,
                                 borderRadius: const BorderRadius.vertical(
                                   top: Radius.circular(3),
@@ -508,7 +510,7 @@ class IncomeVsExpensesCard extends StatelessWidget {
                               ),
                               BarChartRodData(
                                 toY: points[i].incomeMinor / 100.0,
-                                color: AppColors.income,
+                                color: context.appColors.income,
                                 width: shortMonthLabels ? 5 : 7,
                                 borderRadius: const BorderRadius.vertical(
                                   top: Radius.circular(3),
@@ -519,20 +521,26 @@ class IncomeVsExpensesCard extends StatelessWidget {
                       ],
                     ),
                     duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : kChartAnimDuration,
+                        ? Duration.zero
+                        : kChartAnimDuration,
                     curve: Curves.easeOutCubic,
                   ),
                 ),
               ),
             ),
             const SizedBox(height: AppSpacing.x2),
-            const Row(
+            Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                _ChartLegendDot(color: AppColors.brandStart, label: 'Expenses'),
-                SizedBox(width: AppSpacing.x4),
-                _ChartLegendDot(color: AppColors.income, label: 'Income'),
+                _ChartLegendDot(
+                  color: context.appColors.brandStart,
+                  label: 'Expenses',
+                ),
+                const SizedBox(width: AppSpacing.x4),
+                _ChartLegendDot(
+                  color: context.appColors.income,
+                  label: 'Income',
+                ),
               ],
             ),
           ],
@@ -574,7 +582,8 @@ class SavingsTrendCard extends StatelessWidget {
           if (!hasData)
             const _ChartEmptyState(
               icon: Icons.show_chart_rounded,
-              message: 'Add income and expenses to plot your monthly savings rate.',
+              message:
+                  'Add income and expenses to plot your monthly savings rate.',
             )
           else
             Semantics(
@@ -597,20 +606,24 @@ class SavingsTrendCard extends StatelessWidget {
                         touchTooltipData: LineTouchTooltipData(
                           getTooltipColor: (_) => AppColors.textPrimary,
                           getTooltipItems: (List<LineBarSpot> spots) {
-                            return spots.map((LineBarSpot spot) {
-                              final int idx = spot.x.toInt().clamp(0, 11);
-                              final MonthlySpendPoint pt = points[idx];
-                              final String label =
-                                  FinanceCalculator.monthAxisLabel(pt.month);
-                              return LineTooltipItem(
-                                '$label: ${pt.savingsRatePercent}% saved\n${formatMoney(pt.savingsMinor, currency: currency)}',
-                                const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12,
-                                ),
-                              );
-                            }).toList(growable: false);
+                            return spots
+                                .map((LineBarSpot spot) {
+                                  final int idx = spot.x.toInt().clamp(0, 11);
+                                  final MonthlySpendPoint pt = points[idx];
+                                  final String label =
+                                      FinanceCalculator.monthAxisLabel(
+                                        pt.month,
+                                      );
+                                  return LineTooltipItem(
+                                    '$label: ${pt.savingsRatePercent}% saved\n${formatMoney(pt.savingsMinor, currency: currency)}',
+                                    const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 12,
+                                    ),
+                                  );
+                                })
+                                .toList(growable: false);
                           },
                         ),
                       ),
@@ -673,17 +686,18 @@ class SavingsTrendCard extends StatelessWidget {
                           barWidth: 3,
                           dotData: FlDotData(
                             show: true,
-                            getDotPainter: (
-                              FlSpot spot,
-                              double percent,
-                              LineChartBarData bar,
-                              int index,
-                            ) => FlDotCirclePainter(
-                              radius: 3.5,
-                              color: Colors.white,
-                              strokeWidth: 2,
-                              strokeColor: AppColors.income,
-                            ),
+                            getDotPainter:
+                                (
+                                  FlSpot spot,
+                                  double percent,
+                                  LineChartBarData bar,
+                                  int index,
+                                ) => FlDotCirclePainter(
+                                  radius: 3.5,
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                  strokeColor: AppColors.income,
+                                ),
                           ),
                           belowBarData: BarAreaData(
                             show: true,
@@ -700,8 +714,8 @@ class SavingsTrendCard extends StatelessWidget {
                       ],
                     ),
                     duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : kChartAnimDuration,
+                        ? Duration.zero
+                        : kChartAnimDuration,
                     curve: Curves.easeOutCubic,
                   ),
                 ),
@@ -778,31 +792,33 @@ class _CategorySpendingCardState extends State<CategorySpendingCard> {
                           sectionsSpace: 3,
                           pieTouchData: PieTouchData(
                             enabled: true,
-                            touchCallback: (
-                              FlTouchEvent event,
-                              PieTouchResponse? response,
-                            ) {
-                              if (!event.isInterestedForInteractions ||
-                                  response?.touchedSection == null) {
-                                if (_touchedIndex != -1) {
-                                  setState(() => _touchedIndex = -1);
-                                }
-                                return;
-                              }
-                              final int next = response!
-                                  .touchedSection!
-                                  .touchedSectionIndex;
-                              if (next != _touchedIndex) {
-                                setState(() => _touchedIndex = next);
-                              }
-                            },
+                            touchCallback:
+                                (
+                                  FlTouchEvent event,
+                                  PieTouchResponse? response,
+                                ) {
+                                  if (!event.isInterestedForInteractions ||
+                                      response?.touchedSection == null) {
+                                    if (_touchedIndex != -1) {
+                                      setState(() => _touchedIndex = -1);
+                                    }
+                                    return;
+                                  }
+                                  final int next = response!
+                                      .touchedSection!
+                                      .touchedSectionIndex;
+                                  if (next != _touchedIndex) {
+                                    setState(() => _touchedIndex = next);
+                                  }
+                                },
                           ),
                           sections: <PieChartSectionData>[
                             for (int i = 0; i < widget.breakdown.length; i++)
                               PieChartSectionData(
-                                value: widget.breakdown[i].amountMinor.toDouble(),
-                                color: AppColors
-                                    .chartPalette[i %
+                                value: widget.breakdown[i].amountMinor
+                                    .toDouble(),
+                                color:
+                                    AppColors.chartPalette[i %
                                         AppColors.chartPalette.length],
                                 radius: i == _touchedIndex ? 52 : 44,
                                 title: '',
@@ -810,13 +826,14 @@ class _CategorySpendingCardState extends State<CategorySpendingCard> {
                           ],
                         ),
                         duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : kChartAnimDuration,
+                            ? Duration.zero
+                            : kChartAnimDuration,
                         curve: Curves.easeOutCubic,
                       ),
                       Builder(
                         builder: (BuildContext context) {
-                          final bool hasTouched = _touchedIndex >= 0 &&
+                          final bool hasTouched =
+                              _touchedIndex >= 0 &&
                               _touchedIndex < widget.breakdown.length;
                           final CategorySpendSummary? active = hasTouched
                               ? widget.breakdown[_touchedIndex]
@@ -826,9 +843,7 @@ class _CategorySpendingCardState extends State<CategorySpendingCard> {
                             children: <Widget>[
                               Text(
                                 active != null
-                                    ? TextCapitalizer.label(
-                                        active.categoryName,
-                                      )
+                                    ? TextCapitalizer.label(active.categoryName)
                                     : 'Total spent',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -909,9 +924,8 @@ class _RankedCategoryRow extends StatelessWidget {
                   TextCapitalizer.label(item.categoryName),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 4),
                 ClipRRect(
@@ -1000,16 +1014,16 @@ class DailyAverageCard extends StatelessWidget {
                     children: <Widget>[
                       Text(
                         currentLabel,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: AppColors.textSecondary),
                       ),
                       Text(
                         '${formatMoney(stats.currentDailyMinor, currency: currency)} / day',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.brandStart,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: context.appColors.brandStart,
+                            ),
                       ),
                     ],
                   ),
@@ -1020,16 +1034,16 @@ class DailyAverageCard extends StatelessWidget {
                     children: <Widget>[
                       Text(
                         previousLabel,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: AppColors.textSecondary),
                       ),
                       Text(
                         '${formatMoney(stats.previousDailyMinor, currency: currency)} / day',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textSecondary,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textSecondary,
+                            ),
                       ),
                     ],
                   ),
@@ -1054,22 +1068,23 @@ class DailyAverageCard extends StatelessWidget {
                         enabled: true,
                         touchTooltipData: BarTouchTooltipData(
                           getTooltipColor: (_) => AppColors.textPrimary,
-                          getTooltipItem: (
-                            BarChartGroupData group,
-                            int groupIndex,
-                            BarChartRodData rod,
-                            int rodIndex,
-                          ) {
-                            final bool isCurrent = group.x == 1;
-                            return BarTooltipItem(
-                              '${isCurrent ? currentLabel : previousLabel}\n${formatMoney(isCurrent ? stats.currentDailyMinor : stats.previousDailyMinor, currency: currency)} / day',
-                              const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            );
-                          },
+                          getTooltipItem:
+                              (
+                                BarChartGroupData group,
+                                int groupIndex,
+                                BarChartRodData rod,
+                                int rodIndex,
+                              ) {
+                                final bool isCurrent = group.x == 1;
+                                return BarTooltipItem(
+                                  '${isCurrent ? currentLabel : previousLabel}\n${formatMoney(isCurrent ? stats.currentDailyMinor : stats.previousDailyMinor, currency: currency)} / day',
+                                  const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                );
+                              },
                         ),
                       ),
                       titlesData: FlTitlesData(
@@ -1093,9 +1108,9 @@ class DailyAverageCard extends StatelessWidget {
                                     value.toInt() == 0
                                         ? previousLabel
                                         : currentLabel,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.labelSmall,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall,
                                   ),
                                 ),
                           ),
@@ -1131,8 +1146,8 @@ class DailyAverageCard extends StatelessWidget {
                       ],
                     ),
                     duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : kChartAnimDuration,
+                        ? Duration.zero
+                        : kChartAnimDuration,
                     curve: Curves.easeOutCubic,
                   ),
                 ),
@@ -1165,7 +1180,10 @@ class MonthlyComparisonCard extends StatelessWidget {
     final List<CategoryMonthlyComparisonItem> topItems = items
         .take(5)
         .toList(growable: false);
-    final int maxPeak = topItems.fold<int>(0, (int peak, CategoryMonthlyComparisonItem e) {
+    final int maxPeak = topItems.fold<int>(0, (
+      int peak,
+      CategoryMonthlyComparisonItem e,
+    ) {
       final int localMax = e.currentMinor > e.previousMinor
           ? e.currentMinor
           : e.previousMinor;
@@ -1270,9 +1288,8 @@ class _CategoryComparisonRow extends StatelessWidget {
                   TextCapitalizer.label(item.categoryName),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
               Text(
@@ -1350,9 +1367,8 @@ class _ChartEmptyState extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppColors.textSecondary),
           ),
         ],
       ),

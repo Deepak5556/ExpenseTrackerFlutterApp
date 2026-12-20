@@ -190,7 +190,6 @@ class SheetsSettingsRepository extends _SheetsRepositoryBase
     (c, id) => sheets.updateSettings(id, settings.toSheetRows(), client: c),
   );
   @override
-  Future<void> upsertSettings(Map<String, Object?> updates) => withClient(
-    (c, id) => sheets.updateSettings(id, updates, client: c),
-  );
+  Future<void> upsertSettings(Map<String, Object?> updates) =>
+      withClient((c, id) => sheets.updateSettings(id, updates, client: c));
 }

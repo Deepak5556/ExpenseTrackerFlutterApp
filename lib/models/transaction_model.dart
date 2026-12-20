@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
+import 'expense_allocation_model.dart';
 import 'expense_transaction.dart' show sheetRowVersion;
 
 enum TransactionType { expense, income }
@@ -20,6 +23,10 @@ class TransactionModel {
     this.notes = '',
     this.paidBy = 'Me',
     this.paidFor = 'Me',
+    this.paidById = '',
+    this.paidForIds = const <String>[],
+    this.splitMethod = SplitMethod.equally,
+    this.allocationRef = '',
   });
 
   final String transactionId;
@@ -37,6 +44,10 @@ class TransactionModel {
   final String updatedAt;
   final String paidBy;
   final String paidFor;
+  final String paidById;
+  final List<String> paidForIds;
+  final SplitMethod splitMethod;
+  final String allocationRef;
 
   TransactionModel copyWith({
     String? title,
@@ -50,6 +61,10 @@ class TransactionModel {
     String? updatedAt,
     String? paidBy,
     String? paidFor,
+    String? paidById,
+    List<String>? paidForIds,
+    SplitMethod? splitMethod,
+    String? allocationRef,
   }) => TransactionModel(
     transactionId: transactionId,
     type: type,
@@ -64,6 +79,10 @@ class TransactionModel {
     updatedAt: updatedAt ?? this.updatedAt,
     paidBy: paidBy ?? this.paidBy,
     paidFor: paidFor ?? this.paidFor,
+    paidById: paidById ?? this.paidById,
+    paidForIds: paidForIds ?? this.paidForIds,
+    splitMethod: splitMethod ?? this.splitMethod,
+    allocationRef: allocationRef ?? this.allocationRef,
   );
 
   List<Object?> toSheetRow() => <Object?>[
@@ -80,6 +99,10 @@ class TransactionModel {
     updatedAt,
     _safe(paidBy.trim().isEmpty ? 'Me' : paidBy),
     _safe(paidFor.trim().isEmpty ? 'Me' : paidFor),
+    _safe(paidById),
+    paidForIds.isEmpty ? '' : jsonEncode(paidForIds),
+    splitMethod.name,
+    _safe(allocationRef),
   ];
 
   factory TransactionModel.fromSheetRow(List<Object?> row) {
@@ -99,6 +122,10 @@ class TransactionModel {
         : <String>[dateTime, ''];
     final String rawPaidBy = _unescape(cell(11)).trim();
     final String rawPaidFor = _unescape(cell(12)).trim();
+    final String rawPaidById = _unescape(cell(13)).trim();
+    final List<String> parsedForIds = _decodeIds(_unescape(cell(14)));
+    final SplitMethod method = SplitMethodX.fromStorage(cell(15));
+    final String rawAllocRef = _unescape(cell(16)).trim();
     return TransactionModel(
       transactionId: cell(0),
       type: TransactionType.values.byName(cell(1)),
@@ -113,6 +140,10 @@ class TransactionModel {
       updatedAt: sheetRowVersion(row),
       paidBy: rawPaidBy.isEmpty ? 'Me' : rawPaidBy,
       paidFor: rawPaidFor.isEmpty ? 'Me' : rawPaidFor,
+      paidById: rawPaidById,
+      paidForIds: parsedForIds,
+      splitMethod: method,
+      allocationRef: rawAllocRef,
     );
   }
 
@@ -131,7 +162,11 @@ class TransactionModel {
       notes == other.notes &&
       updatedAt == other.updatedAt &&
       paidBy == other.paidBy &&
-      paidFor == other.paidFor;
+      paidFor == other.paidFor &&
+      paidById == other.paidById &&
+      listEquals(paidForIds, other.paidForIds) &&
+      splitMethod == other.splitMethod &&
+      allocationRef == other.allocationRef;
   @override
   int get hashCode => Object.hash(
     transactionId,
@@ -147,6 +182,10 @@ class TransactionModel {
     updatedAt,
     paidBy,
     paidFor,
+    paidById,
+    Object.hashAll(paidForIds),
+    splitMethod,
+    allocationRef,
   );
 }
 
@@ -162,3 +201,24 @@ String _unescape(String value) =>
         RegExp(r'^[=+\-@]').hasMatch(value.substring(1))
     ? value.substring(1)
     : value;
+
+List<String> _decodeIds(String raw) {
+  final String trimmed = raw.trim();
+  if (trimmed.isEmpty) return const <String>[];
+  if (trimmed.startsWith('[')) {
+    try {
+      final Object? decoded = jsonDecode(trimmed);
+      if (decoded is List<dynamic>) {
+        return decoded
+            .map((dynamic e) => '$e'.trim())
+            .where((String s) => s.isNotEmpty)
+            .toList(growable: false);
+      }
+    } catch (_) {}
+  }
+  return trimmed
+      .split(',')
+      .map((String s) => s.trim())
+      .where((String s) => s.isNotEmpty)
+      .toList(growable: false);
+}

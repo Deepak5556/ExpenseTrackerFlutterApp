@@ -311,12 +311,13 @@ class AuthController extends Notifier<AuthState> {
     if (state.account is CachedGoogleAccount) {
       final CachedGoogleAccount cached = state.account as CachedGoogleAccount;
       try {
-        final GoogleSignInAccount? restored = await _service.restoreSavedSession(
-          accountId: cached.id,
-          email: cached.email,
-          displayName: cached.displayName,
-          photoUrl: cached.photoUrl,
-        );
+        final GoogleSignInAccount? restored = await _service
+            .restoreSavedSession(
+              accountId: cached.id,
+              email: cached.email,
+              displayName: cached.displayName,
+              photoUrl: cached.photoUrl,
+            );
         if (restored != null) {
           final authorization = await _service.authorizationForScopes();
           if (authorization == null) {

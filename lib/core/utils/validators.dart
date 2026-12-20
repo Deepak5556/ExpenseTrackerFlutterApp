@@ -59,7 +59,8 @@ abstract final class FormValidators {
   static const int maxSalaryMinor = FinancialLimits.maxSalaryMinor;
 
   /// Reusable decimal input formatter for all monetary fields.
-  static List<TextInputFormatter> amountInputFormatters() => <TextInputFormatter>[
+  static List<TextInputFormatter> amountInputFormatters() =>
+      <TextInputFormatter>[
         DecimalAmountInputFormatter(
           maxDecimalPlaces: FinancialLimits.maxDecimalPlaces,
         ),

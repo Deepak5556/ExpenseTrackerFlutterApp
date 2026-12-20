@@ -54,7 +54,7 @@ class _GoogleSheetsConnectionScreenState
     final String? error = _localError ?? data.error;
 
     return Scaffold(
-      backgroundColor: AppColors.pageBackground,
+      backgroundColor: context.appColors.pageBackground,
       appBar: AppBar(title: const Text('Google Sheets connection')),
       body: ResponsiveListView(
         children: <Widget>[
@@ -64,8 +64,7 @@ class _GoogleSheetsConnectionScreenState
               children: <Widget>[
                 const SectionHeader(
                   title: 'Your spreadsheet is your data store',
-                  subtitle:
-                      'Transactions, categories, and settings live in your Google Sheet, with a local read cache on this device for fast offline startup.',
+                  subtitle: 'Transactions, categories, and settings live in your Google Sheet, with a local read cache on this device for fast offline startup.',
                   leading: Icon(
                     Icons.table_chart_rounded,
                     color: AppColors.brandStart,
@@ -220,13 +219,16 @@ class _GoogleSheetsConnectionScreenState
                           )
                         : const Icon(Icons.check_circle_outline_rounded),
                     label: Text(
-                      _inspecting ? 'Checking access…' : 'Connect by link or ID',
+                      _inspecting
+                          ? 'Checking access…'
+                          : 'Connect by link or ID',
                     ),
                   ),
                 ),
                 if (_inspectionResult != null &&
                     _inspectionResult!.status ==
-                        SpreadsheetConnectionStatus.xlsxNotSupported) ...<Widget>[
+                        SpreadsheetConnectionStatus
+                            .xlsxNotSupported) ...<Widget>[
                   const SizedBox(height: AppSpacing.x3),
                   _XlsxGuidanceCard(name: _inspectionResult!.name),
                 ] else if (_inspectionResult != null &&
@@ -382,7 +384,9 @@ class _GoogleSheetsConnectionScreenState
         if (!confirmedSwitch || !mounted) return;
       }
 
-      await ref.read(expenseDataProvider.notifier).safeSwitchSpreadsheet(
+      await ref
+          .read(expenseDataProvider.notifier)
+          .safeSwitchSpreadsheet(
             targetSpreadsheetId: result.id!,
             targetName: result.name ?? 'Google Spreadsheet',
             ownerName: result.owner ?? '',
@@ -425,9 +429,13 @@ class _GoogleSheetsConnectionScreenState
             Text('“$name” needs minor structure setup to sync properly:'),
             const SizedBox(height: 10),
             if (inspection.missingWorksheets.isNotEmpty)
-              Text('• Missing tabs: ${inspection.missingWorksheets.join(', ')}'),
+              Text(
+                '• Missing tabs: ${inspection.missingWorksheets.join(', ')}',
+              ),
             if (inspection.missingHeaders.isNotEmpty)
-              Text('• Empty header rows: ${inspection.missingHeaders.join(', ')}'),
+              Text(
+                '• Empty header rows: ${inspection.missingHeaders.join(', ')}',
+              ),
             const SizedBox(height: 10),
             const Text(
               'Only missing app tabs/headers will be added. Other existing tabs and data in this workbook will NOT be touched.',
@@ -548,7 +556,10 @@ class _XlsxGuidanceCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.description_outlined, color: AppColors.amberPillText),
+              const Icon(
+                Icons.description_outlined,
+                color: AppColors.amberPillText,
+              ),
               const SizedBox(width: AppSpacing.x2),
               Expanded(
                 child: Text(

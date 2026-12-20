@@ -62,13 +62,26 @@ abstract final class CategoryVisuals {
     'other': Icons.category_outlined,
   };
 
+  static const List<(Color bg, Color fg)> paletteOptions = <(Color, Color)>[
+    ..._warmExpensePalette,
+    ..._incomePalette,
+  ];
+
   static final Map<String, String> _customIconKeysByCategoryId =
       <String, String>{};
+  static final Map<String, int> _customColorIndexByCategoryId = <String, int>{};
 
   static void setCustomIconKey(String categoryId, String iconKey) {
     final String cleanId = categoryId.trim();
     if (cleanId.isNotEmpty && selectableIcons.containsKey(iconKey)) {
       _customIconKeysByCategoryId[cleanId] = iconKey;
+    }
+  }
+
+  static void setCustomColorIndex(String categoryId, int index) {
+    final String cleanId = categoryId.trim();
+    if (cleanId.isNotEmpty && index >= 0 && index < paletteOptions.length) {
+      _customColorIndexByCategoryId[cleanId] = index;
     }
   }
 
@@ -78,8 +91,17 @@ abstract final class CategoryVisuals {
       ..addAll(map);
   }
 
+  static void hydrateCustomColorIndices(Map<String, int> map) {
+    _customColorIndexByCategoryId
+      ..clear()
+      ..addAll(map);
+  }
+
   static String? customIconKeyFor(String categoryId) =>
       _customIconKeysByCategoryId[categoryId.trim()];
+
+  static int? customColorIndexFor(String categoryId) =>
+      _customColorIndexByCategoryId[categoryId.trim()];
 
   static const Map<String, IconData> _defaultIcons = <String, IconData>{
     'food': Icons.restaurant_rounded,
@@ -160,6 +182,18 @@ abstract final class CategoryVisuals {
         _defaultIcons[normalizedId] ??
         (isIncome ? Icons.south_west_rounded : Icons.label_outline_rounded);
 
+    final int? customColorIdx = _customColorIndexByCategoryId[id.trim()];
+    if (customColorIdx != null &&
+        customColorIdx >= 0 &&
+        customColorIdx < paletteOptions.length) {
+      final (Color bg, Color fg) chosen = paletteOptions[customColorIdx];
+      return CategoryVisual(
+        icon: icon,
+        background: chosen.$1,
+        foreground: chosen.$2,
+      );
+    }
+
     final (Color bg, Color fg)? explicitColor =
         _defaultColors[normalizedName] ?? _defaultColors[normalizedId];
     if (explicitColor != null) {
@@ -177,7 +211,11 @@ abstract final class CategoryVisuals {
         ? _incomePalette
         : _warmExpensePalette;
     final (Color bg, Color fg) chosen = pool[hash % pool.length];
-    return CategoryVisual(icon: icon, background: chosen.$1, foreground: chosen.$2);
+    return CategoryVisual(
+      icon: icon,
+      background: chosen.$1,
+      foreground: chosen.$2,
+    );
   }
 
   /// Stable FNV-1a 32-bit hash so custom category colors stay deterministic

@@ -39,7 +39,9 @@ String formatMoney(
   String locale = 'en_IN',
   String currency = 'INR',
 }) {
-  final String code = currency.trim().isEmpty ? 'INR' : currency.trim().toUpperCase();
+  final String code = currency.trim().isEmpty
+      ? 'INR'
+      : currency.trim().toUpperCase();
   final String symbol = currencySymbol(code);
   final String resolvedLocale = _localeForCurrency(code, locale);
   final bool isNegative = minorUnits < 0;

@@ -42,7 +42,8 @@ class _ThrowingBannerHandle implements BannerAdHandle {
   double get heightDp => 50;
 
   @override
-  Future<void> load() => Future<void>.error(StateError('Platform load failure'));
+  Future<void> load() =>
+      Future<void>.error(StateError('Platform load failure'));
 
   @override
   Future<void> dispose() async {
@@ -131,101 +132,100 @@ void main() {
       expect(parsed.monthlySalary, 75000);
       expect(parsed.monthlyBudget, 30000);
       expect(parsed.toSheetRows()['currency'], 'USD');
-      expect(
-        parsed,
-        parsed.copyWith(displayName: 'Deepak'),
-      );
+      expect(parsed, parsed.copyWith(displayName: 'Deepak'));
     });
   });
 
   group('Currency display consistency & AdSlot error recovery', () {
-    testWidgets('HomeScreen CategorySummary and BudgetsScreen honor non-INR currency', (
-      WidgetTester tester,
-    ) async {
-      final DateTime now = DateTime.now();
-      final ExpenseDataState usdState = ExpenseDataState(
-        initialized: true,
-        hasLoadedOnce: true,
-        spreadsheetId: 'sheet-usd',
-        spreadsheetName: 'USD Ledger',
-        accountName: 'Google Account Name',
-        accountEmail: 'user@example.com',
-        categories: const <ExpenseCategory>[
-          ExpenseCategory(
-            id: 'cat-food',
-            name: 'Food',
-            type: 'expense',
-            monthlyBudgetMinor: 10000,
+    testWidgets(
+      'HomeScreen CategorySummary and BudgetsScreen honor non-INR currency',
+      (WidgetTester tester) async {
+        final DateTime now = DateTime.now();
+        final ExpenseDataState usdState = ExpenseDataState(
+          initialized: true,
+          hasLoadedOnce: true,
+          spreadsheetId: 'sheet-usd',
+          spreadsheetName: 'USD Ledger',
+          accountName: 'Google Account Name',
+          accountEmail: 'user@example.com',
+          categories: const <ExpenseCategory>[
+            ExpenseCategory(
+              id: 'cat-food',
+              name: 'Food',
+              type: 'expense',
+              monthlyBudgetMinor: 10000,
+            ),
+          ],
+          transactions: <ExpenseTransaction>[
+            ExpenseTransaction(
+              id: 'tx-usd-1',
+              type: TransactionType.expense,
+              title: 'Lunch',
+              amountMinor: 2500,
+              categoryId: 'cat-food',
+              categoryName: 'Food',
+              occurredAt: now,
+            ),
+          ],
+          settings: const <String, String>{
+            'currency': 'USD',
+            'displayName': 'Deepak',
+            'salaryMinor': '500000',
+          },
+          budgets: <String, int>{
+            '${now.year}-${now.month.toString().padLeft(2, '0')}|cat-food':
+                10000,
+          },
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              expenseDataProvider.overrideWith(
+                () => _SeededDataController(usdState),
+              ),
+            ],
+            child: const MaterialApp(home: Scaffold(body: HomeScreen())),
           ),
-        ],
-        transactions: <ExpenseTransaction>[
-          ExpenseTransaction(
-            id: 'tx-usd-1',
-            type: TransactionType.expense,
-            title: 'Lunch',
-            amountMinor: 2500,
-            categoryId: 'cat-food',
-            categoryName: 'Food',
-            occurredAt: now,
+        );
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.text('Category spend'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Total \$25'), findsOneWidget);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              expenseDataProvider.overrideWith(
+                () => _SeededDataController(usdState),
+              ),
+            ],
+            child: const MaterialApp(home: BudgetsScreen()),
           ),
-        ],
-        settings: const <String, String>{
-          'currency': 'USD',
-          'displayName': 'Deepak',
-          'salaryMinor': '500000',
-        },
-        budgets: <String, int>{
-          '${now.year}-${now.month.toString().padLeft(2, '0')}|cat-food': 10000,
-        },
-      );
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('\$25 / \$100'), findsOneWidget);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            expenseDataProvider.overrideWith(
-              () => _SeededDataController(usdState),
-            ),
-          ],
-          child: const MaterialApp(home: Scaffold(body: HomeScreen())),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.scrollUntilVisible(
-        find.text('Category spend'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Total \$25'), findsOneWidget);
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            expenseDataProvider.overrideWith(
-              () => _SeededDataController(usdState),
-            ),
-          ],
-          child: const MaterialApp(home: BudgetsScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('\$25 / \$100'), findsOneWidget);
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            expenseDataProvider.overrideWith(
-              () => _SeededDataController(usdState),
-            ),
-          ],
-          child: const MaterialApp(home: ProfileScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Deepak'), findsOneWidget);
-      expect(find.text('user@example.com'), findsOneWidget);
-    });
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              expenseDataProvider.overrideWith(
+                () => _SeededDataController(usdState),
+              ),
+            ],
+            child: const MaterialApp(home: ProfileScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Deepak'), findsOneWidget);
+        expect(find.text('user@example.com'), findsOneWidget);
+      },
+    );
 
     testWidgets('AdSlot recovers cleanly and hides if handle.load() throws', (
       WidgetTester tester,

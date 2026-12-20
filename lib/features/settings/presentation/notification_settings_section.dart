@@ -11,10 +11,9 @@ import '../notification_settings_controller.dart';
 /// Controls whether [AppShell] automatically displays the first-time
 /// notification permission dialog. Enabled automatically in production when
 /// [notificationSharedPreferencesProvider] is initialized in `main.dart`.
-final Provider<bool> autoPromptFirstTimeNotificationsProvider =
-    Provider<bool>(
-      (Ref ref) => ref.watch(notificationSharedPreferencesProvider) != null,
-    );
+final Provider<bool> autoPromptFirstTimeNotificationsProvider = Provider<bool>(
+  (Ref ref) => ref.watch(notificationSharedPreferencesProvider) != null,
+);
 
 Future<void> showFirstTimeNotificationPermissionDialog(
   BuildContext context,
@@ -86,10 +85,8 @@ class _FirstTimeNotificationPermissionDialogState
             permanentlyDenied
                 ? 'Notification permission is currently turned off in Android Settings. Open Settings and allow notifications for Kanakupillai to receive breakfast, lunch, and dinner reminders.'
                 : 'Enable notifications so Kanakupillai can remind you to record your breakfast, lunch, and dinner expenses every day with a fresh message.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
-              height: 1.45,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: AppColors.textSecondary, height: 1.45),
           ),
           const SizedBox(height: AppSpacing.x3),
           const Wrap(
@@ -247,8 +244,7 @@ class _NotificationSettingsSectionState
         const SizedBox(height: AppSpacing.x3),
         _PermissionStatusCard(
           permissionState: state.permissionState,
-          onRequestPermission: () =>
-              controller.requestNotificationPermission(),
+          onRequestPermission: () => controller.requestNotificationPermission(),
           onOpenSettings: controller.openSystemNotificationSettings,
         ),
         const SizedBox(height: AppSpacing.x2),
@@ -384,9 +380,7 @@ class _NotificationSettingsSectionState
                           const SizedBox(height: 2),
                           Text(
                             summary,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
+                            style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: AppColors.textSecondary),
                           ),
                         ],
@@ -553,9 +547,8 @@ class _ReminderSlotTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String formattedTime = MaterialLocalizations.of(
-      context,
-    ).formatTimeOfDay(time);
+    final String formattedTime = MaterialLocalizations.of(context)
+        .formatTimeOfDay(time);
     final bool canInteract = !busy;
 
     return Padding(
@@ -565,8 +558,8 @@ class _ReminderSlotTile extends StatelessWidget {
           Icon(
             icon,
             color: (masterEnabled && enabled)
-                ? AppColors.brandStart
-                : AppColors.textSecondary,
+                ? context.appColors.brandStart
+                : context.appColors.textSecondary,
           ),
           const SizedBox(width: AppSpacing.x3),
           Expanded(
@@ -578,16 +571,16 @@ class _ReminderSlotTile extends StatelessWidget {
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     color: masterEnabled
-                        ? AppColors.textPrimary
-                        : AppColors.textSecondary,
+                        ? context.appColors.textPrimary
+                        : context.appColors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '$subtitlePrefix • $formattedTime',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                   ),
                 ),
               ],

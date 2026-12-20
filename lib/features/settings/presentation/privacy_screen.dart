@@ -12,7 +12,7 @@ class PrivacyScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.pageBackground,
+    backgroundColor: context.appColors.pageBackground,
     appBar: AppBar(title: const Text('Privacy and data')),
     body: ResponsiveListView(
       children: <Widget>[
@@ -22,8 +22,7 @@ class PrivacyScreen extends StatelessWidget {
             children: const <Widget>[
               SectionHeader(
                 title: 'Privacy Policy · Your data stays with you',
-                subtitle:
-                    'No developer backend server — your Google Sheet is the source of truth.',
+                subtitle: 'No developer backend server — your Google Sheet is the source of truth.',
                 leading: Icon(
                   Icons.privacy_tip_outlined,
                   color: AppColors.brandStart,
@@ -32,28 +31,23 @@ class PrivacyScreen extends StatelessWidget {
               SizedBox(height: AppSpacing.x3),
               _PrivacyItem(
                 title: 'Spreadsheet access',
-                body:
-                    'This app requests only Google Drive’s drive.file permission, allowing access solely to workbooks created by or explicitly opened with this app.',
+                body: 'This app requests only Google Drive’s drive.file permission, allowing access solely to workbooks created by or explicitly opened with this app.',
               ),
               _PrivacyItem(
                 title: 'Cloud data ownership (No app server)',
-                body:
-                    'All financial records—transactions, categories, monthly salary, budgets, and currency preferences—live exclusively inside your own Google Sheet. Kanakupillai has no developer server or central database.',
+                body: 'All financial records—transactions, categories, monthly salary, budgets, and currency preferences—live exclusively inside your own Google Sheet. Kanakupillai has no developer server or central database.',
               ),
               _PrivacyItem(
                 title: 'On-device storage & cache',
-                body:
-                    'Device SharedPreferences stores your selected workbook ID, 10-day inactivity session timestamps, reminder notification preferences, and a local JSON read cache for instant startup and offline viewing. Google OAuth tokens are handled directly by Google Sign-In and are never written by the app.',
+                body: 'Device SharedPreferences stores your selected workbook ID, 10-day inactivity session timestamps, reminder notification preferences, and a local JSON read cache for instant startup and offline viewing. Google OAuth tokens are handled directly by Google Sign-In and are never written by the app.',
               ),
               _PrivacyItem(
                 title: 'Log out, disconnect & deletion',
-                body:
-                    'Logging out clears the local session on this device. Disconnecting revokes this app’s Google authorization without modifying your workbook. Deleting a workbook is permitted only for app-created files after typing DELETE.',
+                body: 'Logging out clears the local session on this device. Disconnecting revokes this app’s Google authorization without modifying your workbook. Deleting a workbook is permitted only for app-created files after typing DELETE.',
               ),
               _PrivacyItem(
                 title: 'Advertising & third-party sharing (Phase 12)',
-                body:
-                    'Your financial records, amounts, and categories are never sent to AdMob, shared, or sold. The app displays a single banner advertisement below the bottom navigation bar using Google Mobile Ads SDK and Google’s User Messaging Platform (UMP) to honor your consent choices.',
+                body: 'Your financial records, amounts, and categories are never sent to AdMob, shared, or sold. The app displays a single banner advertisement below the bottom navigation bar using Google Mobile Ads SDK and Google’s User Messaging Platform (UMP) to honor your consent choices.',
               ),
             ],
           ),
@@ -125,9 +119,8 @@ class _PrivacyItem extends StatelessWidget {
         const SizedBox(height: AppSpacing.x1),
         Text(
           body,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: AppColors.textSecondary,
-          ),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: AppColors.textSecondary),
         ),
       ],
     ),

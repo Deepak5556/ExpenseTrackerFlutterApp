@@ -4,7 +4,7 @@ import 'validators.dart';
 /// rounding drift (e.g. `0.1 + 0.2 == 0.3` exact) during arithmetic.
 class _Rational {
   _Rational(BigInt numerator, BigInt denominator)
-      : assert(denominator != BigInt.zero) {
+    : assert(denominator != BigInt.zero) {
     if (denominator.isNegative) {
       numerator = -numerator;
       denominator = -denominator;
@@ -76,7 +76,9 @@ class _Rational {
     final BigInt quotient = scaledNum ~/ denominator;
     final BigInt remainder = scaledNum.remainder(denominator);
     if (remainder.abs() * BigInt.two >= denominator) {
-      return scaledNum.isNegative ? quotient - BigInt.one : quotient + BigInt.one;
+      return scaledNum.isNegative
+          ? quotient - BigInt.one
+          : quotient + BigInt.one;
     }
     return quotient;
   }
@@ -93,8 +95,8 @@ class CalculationResult {
   }) : errorMessage = null;
 
   const CalculationResult.failure(String this.errorMessage)
-      : minorUnits = null,
-        formattedAmount = null;
+    : minorUnits = null,
+      formattedAmount = null;
 
   final int? minorUnits;
   final String? formattedAmount;
@@ -142,7 +144,8 @@ abstract final class AmountCalculator {
       if (minorBig < BigInt.zero) {
         return const CalculationResult.failure('Amount cannot be negative');
       }
-      if (requirePositiveAmount && minorBig < BigInt.from(FinancialLimits.minAmountMinor)) {
+      if (requirePositiveAmount &&
+          minorBig < BigInt.from(FinancialLimits.minAmountMinor)) {
         return const CalculationResult.failure('Amount must be greater than 0');
       }
       if (minorBig > BigInt.from(FinancialLimits.maxAmountMinor)) {

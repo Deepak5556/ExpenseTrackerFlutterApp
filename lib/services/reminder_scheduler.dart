@@ -56,10 +56,7 @@ class ReminderScheduler {
     final List<ReminderSlot> slots = prefs.activeSlots;
     if (slots.isEmpty) return const <ScheduledReminderItem>[];
 
-    final tz.TZDateTime nowInLocation = tz.TZDateTime.from(
-      nowLocal,
-      location,
-    );
+    final tz.TZDateTime nowInLocation = tz.TZDateTime.from(nowLocal, location);
     final DateTime cycleStart =
         prefs.cycleStartDate ??
         DateTime(nowInLocation.year, nowInLocation.month, nowInLocation.day);
@@ -75,8 +72,7 @@ class ReminderScheduler {
         time.hour,
         time.minute,
       );
-      final int startDayOffset =
-          todayCandidate.isAfter(nowInLocation) ? 0 : 1;
+      final int startDayOffset = todayCandidate.isAfter(nowInLocation) ? 0 : 1;
 
       for (int index = 0; index < scheduleHorizonDays; index++) {
         final tz.TZDateTime scheduledAt = tz.TZDateTime(
@@ -91,7 +87,9 @@ class ReminderScheduler {
           cycleStartDate: cycleStart,
           targetDate: scheduledAt,
         );
-        final String message = _messageRepository.messagesForSlot(slot)[dayIndex];
+        final String message = _messageRepository.messagesForSlot(
+          slot,
+        )[dayIndex];
         items.add(
           ScheduledReminderItem(
             id: slot.notificationIdForDayOffset(index),

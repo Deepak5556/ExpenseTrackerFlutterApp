@@ -42,33 +42,43 @@ void main() {
       expect(TextCapitalizer.sentenceCase('income'), 'Income');
       expect(TextCapitalizer.sentenceCase('food expense'), 'Food expense');
       expect(TextCapitalizer.sentenceCase('monthly report'), 'Monthly report');
-      expect(TextCapitalizer.sentenceCase('add transaction'), 'Add transaction');
+      expect(
+        TextCapitalizer.sentenceCase('add transaction'),
+        'Add transaction',
+      );
       expect(
         TextCapitalizer.sentenceCase('no transactions yet'),
         'No transactions yet',
       );
     });
 
-    test('preserves emails, URLs, spreadsheet IDs, acronyms, and brand names', () {
-      expect(
-        TextCapitalizer.sentenceCase('user@example.com'),
-        'user@example.com',
-      );
-      expect(
-        TextCapitalizer.sentenceCase('https://docs.google.com/spreadsheets/d/123'),
-        'https://docs.google.com/spreadsheets/d/123',
-      );
-      expect(
-        TextCapitalizer.sentenceCase('1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'),
-        '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms',
-      );
-      expect(TextCapitalizer.label('upi'), 'UPI');
-      expect(TextCapitalizer.label('atm withdrawal'), 'ATM withdrawal');
-      expect(TextCapitalizer.label('kanakupillai'), 'Kanakupillai');
-      expect(TextCapitalizer.label('Kanakupillai'), 'Kanakupillai');
-      expect(TextCapitalizer.label('Google Sheets'), 'Google Sheets');
-      expect(TextCapitalizer.label(''), '');
-    });
+    test(
+      'preserves emails, URLs, spreadsheet IDs, acronyms, and brand names',
+      () {
+        expect(
+          TextCapitalizer.sentenceCase('user@example.com'),
+          'user@example.com',
+        );
+        expect(
+          TextCapitalizer.sentenceCase(
+            'https://docs.google.com/spreadsheets/d/123',
+          ),
+          'https://docs.google.com/spreadsheets/d/123',
+        );
+        expect(
+          TextCapitalizer.sentenceCase(
+            '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms',
+          ),
+          '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms',
+        );
+        expect(TextCapitalizer.label('upi'), 'UPI');
+        expect(TextCapitalizer.label('atm withdrawal'), 'ATM withdrawal');
+        expect(TextCapitalizer.label('kanakupillai'), 'Kanakupillai');
+        expect(TextCapitalizer.label('Kanakupillai'), 'Kanakupillai');
+        expect(TextCapitalizer.label('Google Sheets'), 'Google Sheets');
+        expect(TextCapitalizer.label(''), '');
+      },
+    );
   });
 
   group('CacheManager write throttling', () {

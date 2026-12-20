@@ -52,10 +52,7 @@ class JournalDateWindow {
 }
 
 class JournalPageSlice {
-  const JournalPageSlice({
-    required this.window,
-    required this.items,
-  });
+  const JournalPageSlice({required this.window, required this.items});
 
   final JournalDateWindow window;
   final List<ExpenseTransaction> items;

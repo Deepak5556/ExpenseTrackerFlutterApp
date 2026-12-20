@@ -198,23 +198,26 @@ void main() {
       );
     });
 
-    test('retryGoogleRequest uses 20s timeout and fails cleanly on timeout', () async {
-      await expectLater(
-        () => retryGoogleRequest<void>(
-          () async => Future<void>.delayed(const Duration(milliseconds: 80)),
-          timeout: const Duration(milliseconds: 10),
-          maxAttempts: 2,
-          wait: (_) async {},
-        ),
-        throwsA(
-          isA<AppFailure>().having(
-            (AppFailure f) => f.kind,
-            'kind',
-            AppFailureKind.timeout,
+    test(
+      'retryGoogleRequest uses 20s timeout and fails cleanly on timeout',
+      () async {
+        await expectLater(
+          () => retryGoogleRequest<void>(
+            () async => Future<void>.delayed(const Duration(milliseconds: 80)),
+            timeout: const Duration(milliseconds: 10),
+            maxAttempts: 2,
+            wait: (_) async {},
           ),
-        ),
-      );
-    });
+          throwsA(
+            isA<AppFailure>().having(
+              (AppFailure f) => f.kind,
+              'kind',
+              AppFailureKind.timeout,
+            ),
+          ),
+        );
+      },
+    );
 
     test('ConflictFailure retains remote version and exposes user-friendly message', () {
       const remote = v4.TransactionModel(
@@ -255,12 +258,14 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      await container.read(expenseDataProvider.notifier).onSpreadsheetSelected(
-        'sheet-auto-1',
-        spreadsheetName: 'MySheet',
-      );
+      await container
+          .read(expenseDataProvider.notifier)
+          .onSpreadsheetSelected('sheet-auto-1', spreadsheetName: 'MySheet');
 
-      expect(container.read(expenseDataProvider).syncStatus, SyncStatus.offline);
+      expect(
+        container.read(expenseDataProvider).syncStatus,
+        SyncStatus.offline,
+      );
       expect(repo.loadCalls, 1);
 
       // Flip network online -> ConnectivityMonitor checkOnce triggers automatic refresh.
@@ -280,263 +285,294 @@ void main() {
   });
 
   group('Phase 11 Recovery Screens (All 6 states)', () {
-    testWidgets('ReconnectScreen supports Offline, Session expired, Permission revoked, Missing, Quota, and Schema mismatch', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            authControllerProvider.overrideWith(_FixedAuthController.new),
-            expenseDataProvider.overrideWith(
-              () => _StaticDataController(
-                const ExpenseDataState(
-                  spreadsheetId: 'sheet-rec-1',
-                  spreadsheetName: 'Kanakupillai_2026',
-                  accountEmail: 'qa@kanakupillai.app',
+    testWidgets(
+      'ReconnectScreen supports Offline, Session expired, Permission revoked, Missing, Quota, and Schema mismatch',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              authControllerProvider.overrideWith(_FixedAuthController.new),
+              expenseDataProvider.overrideWith(
+                () => _StaticDataController(
+                  const ExpenseDataState(
+                    spreadsheetId: 'sheet-rec-1',
+                    spreadsheetName: 'Kanakupillai_2026',
+                    accountEmail: 'qa@kanakupillai.app',
+                  ),
                 ),
               ),
+            ],
+            child: const MaterialApp(
+              home: ReconnectScreen(initialReason: ReconnectReason.offline),
             ),
-          ],
-          child: const MaterialApp(
-            home: ReconnectScreen(initialReason: ReconnectReason.offline),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('You are offline'), findsOneWidget);
+        expect(find.text('You are offline'), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const Key('reconnect-tab-session')));
-      await tester.tap(find.byKey(const Key('reconnect-tab-session')));
-      await tester.pumpAndSettle();
-      expect(find.text('Your Google session expired'), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const Key('reconnect-tab-session')),
+        );
+        await tester.tap(find.byKey(const Key('reconnect-tab-session')));
+        await tester.pumpAndSettle();
+        expect(find.text('Your Google session expired'), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const Key('reconnect-tab-revoked')));
-      await tester.tap(find.byKey(const Key('reconnect-tab-revoked')));
-      await tester.pumpAndSettle();
-      expect(find.text('Restore Google Drive access'), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const Key('reconnect-tab-revoked')),
+        );
+        await tester.tap(find.byKey(const Key('reconnect-tab-revoked')));
+        await tester.pumpAndSettle();
+        expect(find.text('Restore Google Drive access'), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const Key('reconnect-tab-missing')));
-      await tester.tap(find.byKey(const Key('reconnect-tab-missing')));
-      await tester.pumpAndSettle();
-      expect(find.text('Workbook missing or in Trash'), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const Key('reconnect-tab-missing')),
+        );
+        await tester.tap(find.byKey(const Key('reconnect-tab-missing')));
+        await tester.pumpAndSettle();
+        expect(find.text('Workbook missing or in Trash'), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const Key('reconnect-tab-quota')));
-      await tester.tap(find.byKey(const Key('reconnect-tab-quota')));
-      await tester.pumpAndSettle();
-      expect(find.text('Google quota reached'), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const Key('reconnect-tab-quota')),
+        );
+        await tester.tap(find.byKey(const Key('reconnect-tab-quota')));
+        await tester.pumpAndSettle();
+        expect(find.text('Google quota reached'), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const Key('reconnect-tab-schema')));
-      await tester.tap(find.byKey(const Key('reconnect-tab-schema')));
-      await tester.pumpAndSettle();
-      expect(find.text('Schema mismatch detected'), findsOneWidget);
-      expect(find.text('Repair spreadsheet'), findsOneWidget);
-    });
+        await tester.ensureVisible(
+          find.byKey(const Key('reconnect-tab-schema')),
+        );
+        await tester.tap(find.byKey(const Key('reconnect-tab-schema')));
+        await tester.pumpAndSettle();
+        expect(find.text('Schema mismatch detected'), findsOneWidget);
+        expect(find.text('Repair spreadsheet'), findsOneWidget);
+      },
+    );
   });
 
   group('Phase 11 Performance: 2,000 Transactions & Isolate Parsing', () {
-    test('parseTransactionsIsolated parses 2,000 rows in Isolate.run cleanly', () async {
-      final List<List<Object?>> rows = <List<Object?>>[
-        transactionHeaders,
-        for (int i = 0; i < 2000; i++)
-          <Object?>[
-            'iso-tx-$i',
-            i % 10 == 0 ? 'income' : 'expense',
-            'Item $i',
-            15000 + i,
-            i % 10 == 0 ? 'salary' : 'food',
-            i % 10 == 0 ? 'Salary' : 'Food',
-            '2026-12-01T10:00:00.000',
-            'UPI',
-            'Note $i',
-            '',
-            '2026-12-01T10:00:00.000Z',
+    test(
+      'parseTransactionsIsolated parses 2,000 rows in Isolate.run cleanly',
+      () async {
+        final List<List<Object?>> rows = <List<Object?>>[
+          transactionHeaders,
+          for (int i = 0; i < 2000; i++)
+            <Object?>[
+              'iso-tx-$i',
+              i % 10 == 0 ? 'income' : 'expense',
+              'Item $i',
+              15000 + i,
+              i % 10 == 0 ? 'salary' : 'food',
+              i % 10 == 0 ? 'Salary' : 'Food',
+              '2026-12-01T10:00:00.000',
+              'UPI',
+              'Note $i',
+              '',
+              '2026-12-01T10:00:00.000Z',
+            ],
+        ];
+
+        final Stopwatch sw = Stopwatch()..start();
+        final List<ExpenseTransaction> parsed =
+            await const GoogleSheetsService().parseTransactionsIsolated(rows);
+        sw.stop();
+
+        expect(parsed, hasLength(2000));
+        expect(parsed.first.id, 'iso-tx-0');
+        expect(parsed.last.id, 'iso-tx-1999');
+        expect(sw.elapsedMilliseconds, lessThan(4000));
+      },
+    );
+
+    testWidgets(
+      'Dashboard, Journal, and Analytics render & filter 2,000 transactions cleanly',
+      (WidgetTester tester) async {
+        final List<ExpenseTransaction> txs = _generate2000Transactions();
+        final state = ExpenseDataState(
+          initialized: true,
+          hasLoadedOnce: true,
+          spreadsheetId: 'sheet-perf',
+          spreadsheetName: 'PerfSheet',
+          transactions: txs,
+          categories: defaultExpenseCategories,
+          settings: const <String, String>{
+            'salaryMinor': '8000000',
+            'monthlyBudgetMinor': '3000000',
+            'currency': 'INR',
+          },
+        );
+
+        final Stopwatch calcSw = Stopwatch()..start();
+        final points = FinanceCalculator.yearlySeries(
+          transactions: txs,
+          year: 2026,
+          salarySettingMinor: 8000000,
+        );
+        final breakdown = FinanceCalculator.categoryBreakdown(
+          transactions: txs,
+          categories: defaultExpenseCategories,
+        );
+        calcSw.stop();
+        expect(points, hasLength(12));
+        expect(breakdown, isNotEmpty);
+        expect(calcSw.elapsedMilliseconds, lessThan(500));
+
+        Widget wrap(Widget child) => ProviderScope(
+          overrides: [
+            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+            expenseDataProvider.overrideWith(
+              () => _StaticDataController(state),
+            ),
           ],
-      ];
+          child: MaterialApp(home: child),
+        );
 
-      final Stopwatch sw = Stopwatch()..start();
-      final List<ExpenseTransaction> parsed =
-          await const GoogleSheetsService().parseTransactionsIsolated(rows);
-      sw.stop();
+        await tester.pumpWidget(wrap(const HomeScreen()));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('MONTHLY BALANCE'), findsOneWidget);
 
-      expect(parsed, hasLength(2000));
-      expect(parsed.first.id, 'iso-tx-0');
-      expect(parsed.last.id, 'iso-tx-1999');
-      expect(sw.elapsedMilliseconds, lessThan(4000));
-    });
+        await tester.pumpWidget(wrap(const Scaffold(body: JournalScreen())));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('Expense Journal'), findsOneWidget);
 
-    testWidgets('Dashboard, Journal, and Analytics render & filter 2,000 transactions cleanly', (
-      WidgetTester tester,
-    ) async {
-      final List<ExpenseTransaction> txs = _generate2000Transactions();
-      final state = ExpenseDataState(
-        initialized: true,
-        hasLoadedOnce: true,
-        spreadsheetId: 'sheet-perf',
-        spreadsheetName: 'PerfSheet',
-        transactions: txs,
-        categories: defaultExpenseCategories,
-        settings: const <String, String>{
-          'salaryMinor': '8000000',
-          'monthlyBudgetMinor': '3000000',
-          'currency': 'INR',
-        },
-      );
-
-      final Stopwatch calcSw = Stopwatch()..start();
-      final points = FinanceCalculator.yearlySeries(
-        transactions: txs,
-        year: 2026,
-        salarySettingMinor: 8000000,
-      );
-      final breakdown = FinanceCalculator.categoryBreakdown(
-        transactions: txs,
-        categories: defaultExpenseCategories,
-      );
-      calcSw.stop();
-      expect(points, hasLength(12));
-      expect(breakdown, isNotEmpty);
-      expect(calcSw.elapsedMilliseconds, lessThan(500));
-
-      Widget wrap(Widget child) => ProviderScope(
-        overrides: [
-          cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-          expenseDataProvider.overrideWith(() => _StaticDataController(state)),
-        ],
-        child: MaterialApp(home: child),
-      );
-
-      await tester.pumpWidget(wrap(const HomeScreen()));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('MONTHLY BALANCE'), findsOneWidget);
-
-      await tester.pumpWidget(wrap(const Scaffold(body: JournalScreen())));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Expense Journal'), findsOneWidget);
-
-      await tester.pumpWidget(wrap(const AnalyticsScreen()));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Analytics'), findsOneWidget);
-    });
+        await tester.pumpWidget(wrap(const AnalyticsScreen()));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('Analytics'), findsOneWidget);
+      },
+    );
   });
 
   group('Phase 11 Accessibility: Contrast >= 4.5:1, Touch Targets >= 48dp, TextScale 1.3 & Reduced Motion', () {
-    test('all primary text/surface color pairs achieve WCAG 2.1 contrast >= 4.5:1', () {
-      final List<(String, Color, Color)> pairs = <(String, Color, Color)>[
-        ('white on brandStart', Colors.white, AppColors.brandStart),
-        ('white on brandMiddle', Colors.white, AppColors.brandMiddle),
-        ('white on brandEnd', Colors.white, AppColors.brandEnd),
-        ('white on pressed', Colors.white, AppColors.pressed),
-        ('white on accentOrange', Colors.white, AppColors.accentOrange),
-        (
-          'onGradientSecondary on brandEnd',
-          AppColors.onGradientSecondary,
-          AppColors.brandEnd,
-        ),
-        ('textPrimary on card', AppColors.textPrimary, AppColors.card),
-        ('textSecondary on card', AppColors.textSecondary, AppColors.card),
-        ('labels on card', AppColors.labels, AppColors.card),
-        (
-          'labels on pageBackground',
-          AppColors.labels,
-          AppColors.pageBackground,
-        ),
-        ('income on card', AppColors.income, AppColors.card),
-        ('income on incomeSurface', AppColors.income, AppColors.incomeSurface),
-        (
-          'orangePillText on orangePillSurface',
-          AppColors.orangePillText,
-          AppColors.orangePillSurface,
-        ),
-        (
-          'amberPillText on amberPillSurface',
-          AppColors.amberPillText,
-          AppColors.amberPillSurface,
-        ),
-      ];
+    test(
+      'all primary text/surface color pairs achieve WCAG 2.1 contrast >= 4.5:1',
+      () {
+        final List<(String, Color, Color)> pairs = <(String, Color, Color)>[
+          ('white on brandStart', Colors.white, AppColors.brandStart),
+          ('white on brandMiddle', Colors.white, AppColors.brandMiddle),
+          ('white on brandEnd', Colors.white, AppColors.brandEnd),
+          ('white on pressed', Colors.white, AppColors.pressed),
+          ('white on accentOrange', Colors.white, AppColors.accentOrange),
+          (
+            'onGradientSecondary on brandEnd',
+            AppColors.onGradientSecondary,
+            AppColors.brandEnd,
+          ),
+          ('textPrimary on card', AppColors.textPrimary, AppColors.card),
+          ('textSecondary on card', AppColors.textSecondary, AppColors.card),
+          ('labels on card', AppColors.labels, AppColors.card),
+          (
+            'labels on pageBackground',
+            AppColors.labels,
+            AppColors.pageBackground,
+          ),
+          ('income on card', AppColors.income, AppColors.card),
+          (
+            'income on incomeSurface',
+            AppColors.income,
+            AppColors.incomeSurface,
+          ),
+          (
+            'orangePillText on orangePillSurface',
+            AppColors.orangePillText,
+            AppColors.orangePillSurface,
+          ),
+          (
+            'amberPillText on amberPillSurface',
+            AppColors.amberPillText,
+            AppColors.amberPillSurface,
+          ),
+        ];
 
-      for (final (String name, Color fg, Color bg) in pairs) {
-        final double ratio = _contrastRatio(fg, bg);
-        expect(
-          ratio,
-          greaterThanOrEqualTo(4.5),
-          reason: '$name contrast was ${ratio.toStringAsFixed(2)}:1',
+        for (final (String name, Color fg, Color bg) in pairs) {
+          final double ratio = _contrastRatio(fg, bg);
+          expect(
+            ratio,
+            greaterThanOrEqualTo(4.5),
+            reason: '$name contrast was ${ratio.toStringAsFixed(2)}:1',
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'HomeScreen, AnalyticsScreen & OfflineBanner keep 48dp targets, semantics, 1.3 scale & reduced motion',
+      (WidgetTester tester) async {
+        final txs = _generate2000Transactions().take(20).toList();
+        final state = ExpenseDataState(
+          initialized: true,
+          hasLoadedOnce: true,
+          spreadsheetId: 'sheet-a11y',
+          transactions: txs,
+          categories: defaultExpenseCategories,
+          settings: const <String, String>{
+            'salaryMinor': '5000000',
+            'monthlyBudgetMinor': '2000000',
+            'currency': 'INR',
+          },
+          error: 'Network offline',
+          failure: const AppFailure(AppFailureKind.network, 'Network offline'),
         );
-      }
-    });
 
-    testWidgets('HomeScreen, AnalyticsScreen & OfflineBanner keep 48dp targets, semantics, 1.3 scale & reduced motion', (
-      WidgetTester tester,
-    ) async {
-      final txs = _generate2000Transactions().take(20).toList();
-      final state = ExpenseDataState(
-        initialized: true,
-        hasLoadedOnce: true,
-        spreadsheetId: 'sheet-a11y',
-        transactions: txs,
-        categories: defaultExpenseCategories,
-        settings: const <String, String>{
-          'salaryMinor': '5000000',
-          'monthlyBudgetMinor': '2000000',
-          'currency': 'INR',
-        },
-        error: 'Network offline',
-        failure: const AppFailure(AppFailureKind.network, 'Network offline'),
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(() => _StaticDataController(state)),
-          ],
-          child: const MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(
-                size: Size(360, 800),
-                textScaler: TextScaler.linear(1.3),
-                disableAnimations: true,
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseDataProvider.overrideWith(
+                () => _StaticDataController(state),
               ),
-              child: HomeScreen(),
+            ],
+            child: const MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: Size(360, 800),
+                  textScaler: TextScaler.linear(1.3),
+                  disableAnimations: true,
+                ),
+                child: HomeScreen(),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(
-        find.bySemanticsLabel(RegExp(r'Monthly balance')),
-        findsOneWidget,
-      );
-      final Size retrySize =
-          tester.getSize(find.widgetWithText(TextButton, 'Retry'));
-      expect(retrySize.height, greaterThanOrEqualTo(48));
+        expect(
+          find.bySemanticsLabel(RegExp(r'Monthly balance')),
+          findsOneWidget,
+        );
+        final Size retrySize = tester.getSize(
+          find.widgetWithText(TextButton, 'Retry'),
+        );
+        expect(retrySize.height, greaterThanOrEqualTo(48));
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(() => _StaticDataController(state)),
-          ],
-          child: const MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(
-                size: Size(360, 800),
-                textScaler: TextScaler.linear(1.3),
-                disableAnimations: true,
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseDataProvider.overrideWith(
+                () => _StaticDataController(state),
               ),
-              child: AnalyticsScreen(),
+            ],
+            child: const MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: Size(360, 800),
+                  textScaler: TextScaler.linear(1.3),
+                  disableAnimations: true,
+                ),
+                child: AnalyticsScreen(),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final Size backSize =
-          tester.getSize(find.byKey(const Key('analytics-back-btn')));
-      expect(backSize.width, greaterThanOrEqualTo(48));
-      expect(backSize.height, greaterThanOrEqualTo(48));
-    });
+        final Size backSize = tester.getSize(
+          find.byKey(const Key('analytics-back-btn')),
+        );
+        expect(backSize.width, greaterThanOrEqualTo(48));
+        expect(backSize.height, greaterThanOrEqualTo(48));
+      },
+    );
   });
 }

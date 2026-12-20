@@ -148,46 +148,49 @@ void main() {
   });
 
   group('FinanceCalculator Unit Tests', () {
-    test('yearlySeries computes 12 months with salary-override and savings rate', () {
-      final List<MonthlySpendPoint> series = FinanceCalculator.yearlySeries(
-        transactions: _sampleTransactions(2026),
-        year: 2026,
-        salarySettingMinor: 4000000,
-        setupMonth: '2026-10',
-      );
+    test(
+      'yearlySeries computes 12 months with salary-override and savings rate',
+      () {
+        final List<MonthlySpendPoint> series = FinanceCalculator.yearlySeries(
+          transactions: _sampleTransactions(2026),
+          year: 2026,
+          salarySettingMinor: 4000000,
+          setupMonth: '2026-10',
+        );
 
-      expect(series.length, 12);
-      // Sep (before setupMonth): 0 recurring salary
-      expect(series[8].effectiveSalaryMinor, 0);
-      expect(series[8].incomeMinor, 0);
-      // Oct (>= setupMonth): uses recurring 40,000 salary, expenses 10,000 => 75% savings
-      expect(series[9].effectiveSalaryMinor, 4000000);
-      expect(series[9].expensesMinor, 1000000);
-      expect(series[9].savingsRatePercent, 75);
-      // Nov: salary overridden by 50,000 + extra 10,000 = 60,000; expenses 8,800
-      expect(series[10].effectiveSalaryMinor, 5000000);
-      expect(series[10].extraIncomeMinor, 1000000);
-      expect(series[10].incomeMinor, 6000000);
-      expect(series[10].expensesMinor, 880000);
-      expect(series[10].expenseCount, 4);
+        expect(series.length, 12);
+        // Sep (before setupMonth): 0 recurring salary
+        expect(series[8].effectiveSalaryMinor, 0);
+        expect(series[8].incomeMinor, 0);
+        // Oct (>= setupMonth): uses recurring 40,000 salary, expenses 10,000 => 75% savings
+        expect(series[9].effectiveSalaryMinor, 4000000);
+        expect(series[9].expensesMinor, 1000000);
+        expect(series[9].savingsRatePercent, 75);
+        // Nov: salary overridden by 50,000 + extra 10,000 = 60,000; expenses 8,800
+        expect(series[10].effectiveSalaryMinor, 5000000);
+        expect(series[10].extraIncomeMinor, 1000000);
+        expect(series[10].incomeMinor, 6000000);
+        expect(series[10].expensesMinor, 880000);
+        expect(series[10].expenseCount, 4);
 
-      expect(
-        FinanceCalculator.periodExpensesMinor(
-          yearlyPoints: series,
-          mode: AnalyticsPeriodMode.month,
-          selectedMonth: 11,
-        ),
-        880000,
-      );
-      expect(
-        FinanceCalculator.periodExpensesMinor(
-          yearlyPoints: series,
-          mode: AnalyticsPeriodMode.year,
-          selectedMonth: 11,
-        ),
-        1000000 + 880000 + 1200000,
-      );
-    });
+        expect(
+          FinanceCalculator.periodExpensesMinor(
+            yearlyPoints: series,
+            mode: AnalyticsPeriodMode.month,
+            selectedMonth: 11,
+          ),
+          880000,
+        );
+        expect(
+          FinanceCalculator.periodExpensesMinor(
+            yearlyPoints: series,
+            mode: AnalyticsPeriodMode.year,
+            selectedMonth: 11,
+          ),
+          1000000 + 880000 + 1200000,
+        );
+      },
+    );
 
     test('periodComparison detects lower/higher %, cross-year Jan/Dec, and hides missing previous data', () {
       final List<ExpenseTransaction> txs = _sampleTransactions(2026);
@@ -227,12 +230,13 @@ void main() {
     });
 
     test('categoryBreakdown distinguishes highest expense vs frequent spend and never divides by zero', () {
-      final List<ExpenseTransaction> novTx = FinanceCalculator.periodTransactions(
-        transactions: _sampleTransactions(2026),
-        mode: AnalyticsPeriodMode.month,
-        year: 2026,
-        month: 11,
-      );
+      final List<ExpenseTransaction> novTx =
+          FinanceCalculator.periodTransactions(
+            transactions: _sampleTransactions(2026),
+            mode: AnalyticsPeriodMode.month,
+            year: 2026,
+            month: 11,
+          );
       final List<CategorySpendSummary> breakdown =
           FinanceCalculator.categoryBreakdown(
             transactions: novTx,
@@ -253,10 +257,11 @@ void main() {
       expect(frequent?.amountMinor, 180000);
 
       // Empty breakdown edge cases
-      final List<CategorySpendSummary> empty = FinanceCalculator.categoryBreakdown(
-        transactions: const <ExpenseTransaction>[],
-        categories: _sampleCategories(),
-      );
+      final List<CategorySpendSummary> empty =
+          FinanceCalculator.categoryBreakdown(
+            transactions: const <ExpenseTransaction>[],
+            categories: _sampleCategories(),
+          );
       expect(empty, isEmpty);
       expect(FinanceCalculator.highestExpenseCategory(empty), isNull);
       expect(FinanceCalculator.mostFrequentCategory(empty), isNull);
@@ -302,175 +307,187 @@ void main() {
   });
 
   group('Phase 9 AnalyticsScreen Widget Tests', () {
-    testWidgets('Renders gradient bar chart, delta pill, categories spend, and all 5 white cards', (
-      WidgetTester tester,
-    ) async {
-      tester.view.physicalSize = const Size(430, 1200);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'Renders gradient bar chart, delta pill, categories spend, and all 5 white cards',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      final DateTime now = DateTime.now();
-      final ExpenseDataState seeded = ExpenseDataState(
-        spreadsheetId: 'sheet-p9',
-        initialized: true,
-        hasLoadedOnce: true,
-        transactions: _sampleTransactions(now.year),
-        categories: _sampleCategories(),
-        settings: const <String, String>{
-          'salaryMinor': '4000000',
-          'monthlyBudgetMinor': '1500000',
-          'currency': 'INR',
-          'setupMonth': '2026-01',
-        },
-      );
+        final DateTime now = DateTime.now();
+        final ExpenseDataState seeded = ExpenseDataState(
+          spreadsheetId: 'sheet-p9',
+          initialized: true,
+          hasLoadedOnce: true,
+          transactions: _sampleTransactions(now.year),
+          categories: _sampleCategories(),
+          settings: const <String, String>{
+            'salaryMinor': '4000000',
+            'monthlyBudgetMinor': '1500000',
+            'currency': 'INR',
+            'setupMonth': '2026-01',
+          },
+        );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(
-              () => _SeededExpenseController(seeded),
-            ),
-          ],
-          child: const MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: true),
-              child: AnalyticsScreen(),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Analytics'), findsOneWidget);
-      expect(find.byKey(const Key('analytics-back-btn')), findsOneWidget);
-      expect(find.byKey(const Key('analytics-range-dropdown')), findsOneWidget);
-      expect(find.byKey(const Key('analytics-year-selector')), findsOneWidget);
-      expect(find.text('Spent in December'), findsOneWidget);
-      expect(find.byKey(const Key('analytics-delta-pill')), findsOneWidget);
-      expect(find.text('Categories spend'), findsOneWidget);
-      expect(
-        find.byKey(const Key('analytics-highest-expense-card')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('analytics-frequent-spend-card')),
-        findsOneWidget,
-      );
-
-      // Verify side-by-side category highlights in December: Home highest, Tea / Coffee frequent
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('analytics-highest-expense-card')),
-          matching: find.text('Home'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('analytics-frequent-spend-card')),
-          matching: find.text('Tea / Coffee'),
-        ),
-        findsOneWidget,
-      );
-
-      // Verify all 5 white chart cards exist inside scroll
-      expect(find.text('Income vs Expenses'), findsOneWidget);
-      expect(find.text('Savings trend'), findsOneWidget);
-      expect(find.text('Category-wise spending'), findsOneWidget);
-      expect(find.text('Daily average'), findsOneWidget);
-      expect(find.text('Monthly comparison'), findsOneWidget);
-
-      // Switch range dropdown to Year -> updates hero label to "Spent in <Year>"
-      await tester.tap(find.byKey(const Key('analytics-range-dropdown')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Year').last);
-      await tester.pumpAndSettle();
-      expect(find.text('Spent in ${now.year}'), findsOneWidget);
-    });
-
-    testWidgets('Renders empty-data states at 320 dp with shortened month labels and zero overflows', (
-      WidgetTester tester,
-    ) async {
-      tester.view.physicalSize = const Size(320, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      const ExpenseDataState emptyState = ExpenseDataState(
-        spreadsheetId: 'sheet-empty',
-        initialized: true,
-        hasLoadedOnce: true,
-        transactions: <ExpenseTransaction>[],
-        categories: <ExpenseCategory>[],
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(
-              () => _SeededExpenseController(emptyState),
-            ),
-          ],
-          child: const MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: true),
-              child: AnalyticsScreen(),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseDataProvider.overrideWith(
+                () => _SeededExpenseController(seeded),
+              ),
+            ],
+            child: const MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: AnalyticsScreen(),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Shortened single-letter month labels at 320 dp & delta pill hidden
-      expect(find.byKey(const Key('analytics-delta-pill')), findsNothing);
-      expect(find.text('No spending recorded for this year'), findsOneWidget);
-      expect(find.text('No expenses yet'), findsOneWidget);
-      expect(find.text('No transactions'), findsOneWidget);
-      expect(find.text('D'), findsWidgets);
-    });
+        expect(find.text('Analytics'), findsOneWidget);
+        expect(find.byKey(const Key('analytics-back-btn')), findsOneWidget);
+        expect(
+          find.byKey(const Key('analytics-range-dropdown')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('analytics-year-selector')),
+          findsOneWidget,
+        );
+        expect(find.text('Spent in December'), findsOneWidget);
+        expect(find.byKey(const Key('analytics-delta-pill')), findsOneWidget);
+        expect(find.text('Categories spend'), findsOneWidget);
+        expect(
+          find.byKey(const Key('analytics-highest-expense-card')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('analytics-frequent-spend-card')),
+          findsOneWidget,
+        );
 
-    testWidgets('Expanded layout renders two-column masonry of chart cards cleanly', (
-      WidgetTester tester,
-    ) async {
-      tester.view.physicalSize = const Size(1100, 1200);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+        // Verify side-by-side category highlights in December: Home highest, Tea / Coffee frequent
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('analytics-highest-expense-card')),
+            matching: find.text('Home'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('analytics-frequent-spend-card')),
+            matching: find.text('Tea / Coffee'),
+          ),
+          findsOneWidget,
+        );
 
-      final DateTime now = DateTime.now();
-      final ExpenseDataState seeded = ExpenseDataState(
-        spreadsheetId: 'sheet-expanded',
-        initialized: true,
-        hasLoadedOnce: true,
-        transactions: _sampleTransactions(now.year),
-        categories: _sampleCategories(),
-        settings: const <String, String>{'salaryMinor': '4000000'},
-      );
+        // Verify all 5 white chart cards exist inside scroll
+        expect(find.text('Income vs Expenses'), findsOneWidget);
+        expect(find.text('Savings trend'), findsOneWidget);
+        expect(find.text('Category-wise spending'), findsOneWidget);
+        expect(find.text('Daily average'), findsOneWidget);
+        expect(find.text('Monthly comparison'), findsOneWidget);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(
-              () => _SeededExpenseController(seeded),
-            ),
-          ],
-          child: const MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: true),
-              child: AnalyticsScreen(),
+        // Switch range dropdown to Year -> updates hero label to "Spent in <Year>"
+        await tester.tap(find.byKey(const Key('analytics-range-dropdown')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Year').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Spent in ${now.year}'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Renders empty-data states at 320 dp with shortened month labels and zero overflows',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        const ExpenseDataState emptyState = ExpenseDataState(
+          spreadsheetId: 'sheet-empty',
+          initialized: true,
+          hasLoadedOnce: true,
+          transactions: <ExpenseTransaction>[],
+          categories: <ExpenseCategory>[],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseDataProvider.overrideWith(
+                () => _SeededExpenseController(emptyState),
+              ),
+            ],
+            child: const MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: AnalyticsScreen(),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('analytics-expanded-masonry')), findsOneWidget);
-      expect(find.text('Income vs Expenses'), findsOneWidget);
-      expect(find.text('Savings trend'), findsOneWidget);
-      expect(find.text('Category-wise spending'), findsOneWidget);
-      expect(find.text('Daily average'), findsOneWidget);
-      expect(find.text('Monthly comparison'), findsOneWidget);
-    });
+        // Shortened single-letter month labels at 320 dp & delta pill hidden
+        expect(find.byKey(const Key('analytics-delta-pill')), findsNothing);
+        expect(find.text('No spending recorded for this year'), findsOneWidget);
+        expect(find.text('No expenses yet'), findsOneWidget);
+        expect(find.text('No transactions'), findsOneWidget);
+        expect(find.text('D'), findsWidgets);
+      },
+    );
+
+    testWidgets(
+      'Expanded layout renders two-column masonry of chart cards cleanly',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1100, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final DateTime now = DateTime.now();
+        final ExpenseDataState seeded = ExpenseDataState(
+          spreadsheetId: 'sheet-expanded',
+          initialized: true,
+          hasLoadedOnce: true,
+          transactions: _sampleTransactions(now.year),
+          categories: _sampleCategories(),
+          settings: const <String, String>{'salaryMinor': '4000000'},
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseDataProvider.overrideWith(
+                () => _SeededExpenseController(seeded),
+              ),
+            ],
+            child: const MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: AnalyticsScreen(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('analytics-expanded-masonry')),
+          findsOneWidget,
+        );
+        expect(find.text('Income vs Expenses'), findsOneWidget);
+        expect(find.text('Savings trend'), findsOneWidget);
+        expect(find.text('Category-wise spending'), findsOneWidget);
+        expect(find.text('Daily average'), findsOneWidget);
+        expect(find.text('Monthly comparison'), findsOneWidget);
+      },
+    );
   });
 }

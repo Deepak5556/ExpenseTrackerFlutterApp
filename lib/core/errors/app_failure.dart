@@ -52,10 +52,7 @@ String sanitizeLogMessage(Object raw) => raw
       RegExp(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'),
       '[EMAIL_REDACTED]',
     )
-    .replaceAll(
-      RegExp(r'\b[A-Za-z0-9_-]{28,}\b'),
-      '[ID_REDACTED]',
-    );
+    .replaceAll(RegExp(r'\b[A-Za-z0-9_-]{28,}\b'), '[ID_REDACTED]');
 
 void _logFailureDebug(Object error, {String? stage}) {
   if (!kDebugMode) return;
@@ -89,8 +86,10 @@ int? _extractHttpStatus(String text) {
 }
 
 String _stageFailurePrefix(String? stage) => switch (stage) {
-  'folder_creation' => 'Could not create the ExpenseTracker folder in Google Drive.',
-  'folder_lookup' => 'Could not open your ExpenseTracker folder in Google Drive.',
+  'folder_creation' =>
+    'Could not create the ExpenseTracker folder in Google Drive.',
+  'folder_lookup' =>
+    'Could not open your ExpenseTracker folder in Google Drive.',
   'spreadsheet_creation' => 'Could not create your Google Spreadsheet.',
   'worksheet_initialization' =>
     'Created the spreadsheet, but could not initialize its worksheets.',
@@ -107,11 +106,7 @@ AppFailure mapGoogleFailure(Object error, {String? stage}) {
   _logFailureDebug(error, stage: stage);
 
   if (error is AuthNetworkFailure) {
-    return AppFailure(
-      AppFailureKind.network,
-      error.message,
-      cause: error,
-    );
+    return AppFailure(AppFailureKind.network, error.message, cause: error);
   }
   if (error is AuthTokenExpired) {
     return AppFailure(
@@ -130,11 +125,7 @@ AppFailure mapGoogleFailure(Object error, {String? stage}) {
     );
   }
   if (error is AuthFailure) {
-    return AppFailure(
-      AppFailureKind.auth,
-      error.message,
-      cause: error,
-    );
+    return AppFailure(AppFailureKind.auth, error.message, cause: error);
   }
   if (error is TimeoutException) {
     return AppFailure(

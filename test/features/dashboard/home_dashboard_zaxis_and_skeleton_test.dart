@@ -24,112 +24,113 @@ void main() {
   });
 
   group('Home Dashboard Z-Axis & Skeleton Loading Tests', () {
-    testWidgets('Quick action card is elevated in a top Stack layer with Material elevation', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-          ],
-          child: const MaterialApp(
-            home: Scaffold(body: HomeScreen()),
+    testWidgets(
+      'Quick action card is elevated in a top Stack layer with Material elevation',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+            ],
+            child: const MaterialApp(home: Scaffold(body: HomeScreen())),
           ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 200));
+        );
+        await tester.pump(const Duration(milliseconds: 200));
 
-      // FloatingActionCard is rendered inside a Stack and backed by elevated Material
-      final stackFinder = find.ancestor(
-        of: find.byType(FloatingActionCard),
-        matching: find.byType(Stack),
-      );
-      expect(stackFinder, findsWidgets);
+        // FloatingActionCard is rendered inside a Stack and backed by elevated Material
+        final stackFinder = find.ancestor(
+          of: find.byType(FloatingActionCard),
+          matching: find.byType(Stack),
+        );
+        expect(stackFinder, findsWidgets);
 
-      final material = tester.widget<Material>(
-        find
-            .descendant(
-              of: find.byType(FloatingActionCard),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      expect(material.elevation, greaterThan(0));
+        final material = tester.widget<Material>(
+          find
+              .descendant(
+                of: find.byType(FloatingActionCard),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(material.elevation, greaterThan(0));
 
-      expect(find.text('Expense'), findsOneWidget);
-      expect(find.text('Income'), findsOneWidget);
-      expect(find.text('Journal'), findsOneWidget);
-      expect(find.text('More'), findsOneWidget);
-    });
+        expect(find.text('Expense'), findsOneWidget);
+        expect(find.text('Income'), findsOneWidget);
+        expect(find.text('Journal'), findsOneWidget);
+        expect(find.text('More'), findsOneWidget);
+      },
+    );
 
-    testWidgets('Displays skeleton loaders and hides ₹0 balance during initial connected load', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(
-              () => _TestExpenseDataController(
-                const ExpenseDataState(
-                  spreadsheetId: 'sheet-123',
-                  loading: true,
-                  hasLoadedOnce: false,
+    testWidgets(
+      'Displays skeleton loaders and hides ₹0 balance during initial connected load',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseDataProvider.overrideWith(
+                () => _TestExpenseDataController(
+                  const ExpenseDataState(
+                    spreadsheetId: 'sheet-123',
+                    loading: true,
+                    hasLoadedOnce: false,
+                  ),
                 ),
               ),
-            ),
-          ],
-          child: const MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: true),
-              child: Scaffold(body: HomeScreen()),
-            ),
-          ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 100));
-
-      // Skeletons must appear while connected and waiting for first snapshot
-      expect(find.byType(DashboardSkeleton), findsOneWidget);
-      expect(find.byType(SkeletonBox), findsWidgets);
-
-      // Should NOT display fake ₹0 KPIs or fake balance text before data arrives
-      expect(find.text('₹0'), findsNothing);
-      expect(find.text('Monthly salary'), findsNothing);
-    });
-
-    testWidgets('Transitions from skeleton to real dashboard cards once loaded', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(
-              () => _TestExpenseDataController(
-                const ExpenseDataState(
-                  spreadsheetId: 'sheet-123',
-                  initialized: true,
-                  hasLoadedOnce: true,
-                  loading: false,
-                  settings: <String, String>{'salaryMinor': '5000000'},
-                ),
+            ],
+            child: const MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: Scaffold(body: HomeScreen()),
               ),
             ),
-          ],
-          child: const MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: true),
-              child: Scaffold(body: HomeScreen()),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+
+        // Skeletons must appear while connected and waiting for first snapshot
+        expect(find.byType(DashboardSkeleton), findsOneWidget);
+        expect(find.byType(SkeletonBox), findsWidgets);
+
+        // Should NOT display fake ₹0 KPIs or fake balance text before data arrives
+        expect(find.text('₹0'), findsNothing);
+        expect(find.text('Monthly salary'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Transitions from skeleton to real dashboard cards once loaded',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseDataProvider.overrideWith(
+                () => _TestExpenseDataController(
+                  const ExpenseDataState(
+                    spreadsheetId: 'sheet-123',
+                    initialized: true,
+                    hasLoadedOnce: true,
+                    loading: false,
+                    settings: <String, String>{'salaryMinor': '5000000'},
+                  ),
+                ),
+              ),
+            ],
+            child: const MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: Scaffold(body: HomeScreen()),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 200));
+        );
+        await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.byType(DashboardSkeleton), findsNothing);
-      expect(find.text('MONTHLY SALARY'), findsOneWidget);
-      expect(find.text('EXPENSES'), findsOneWidget);
-    });
+        expect(find.byType(DashboardSkeleton), findsNothing);
+        expect(find.text('MONTHLY SALARY'), findsOneWidget);
+        expect(find.text('EXPENSES'), findsOneWidget);
+      },
+    );
   });
 }

@@ -122,59 +122,63 @@ abstract final class CategoryOrganizer {
         ),
       ];
 
-  static const List<CuratedCategorySuggestion> otherCuratedSuggestions =
-      <CuratedCategorySuggestion>[
-        CuratedCategorySuggestion(id: 'cat-gifts', name: 'Gifts', isPrimary: false),
-        CuratedCategorySuggestion(id: 'cat-fitness', name: 'Fitness', isPrimary: false),
-        CuratedCategorySuggestion(
-          id: 'cat-electronics',
-          name: 'Electronics',
-          isPrimary: false,
-        ),
-        CuratedCategorySuggestion(
-          id: 'cat-insurance',
-          name: 'Insurance',
-          isPrimary: false,
-        ),
-        CuratedCategorySuggestion(
-          id: 'cat-investments',
-          name: 'Investments',
-          isPrimary: false,
-        ),
-        CuratedCategorySuggestion(id: 'cat-pets', name: 'Pets', isPrimary: false),
-        CuratedCategorySuggestion(
-          id: 'cat-donations',
-          name: 'Donations',
-          isPrimary: false,
-        ),
-        CuratedCategorySuggestion(
-          id: 'cat-maintenance',
-          name: 'Maintenance',
-          isPrimary: false,
-        ),
-        CuratedCategorySuggestion(
-          id: 'cat-subscriptions',
-          name: 'Subscriptions',
-          isPrimary: false,
-        ),
-        CuratedCategorySuggestion(id: 'cat-taxes', name: 'Taxes', isPrimary: false),
-        CuratedCategorySuggestion(
-          id: 'cat-family',
-          name: 'Family Expenses',
-          isPrimary: false,
-          aliases: <String>['family', 'family expenses'],
-        ),
-        CuratedCategorySuggestion(
-          id: 'cat-other',
-          name: 'Other Miscellaneous Expenses',
-          isPrimary: false,
-          aliases: <String>[
-            'other',
-            'other miscellaneous expenses',
-            'miscellaneous',
-          ],
-        ),
-      ];
+  static const List<CuratedCategorySuggestion>
+  otherCuratedSuggestions = <CuratedCategorySuggestion>[
+    CuratedCategorySuggestion(id: 'cat-gifts', name: 'Gifts', isPrimary: false),
+    CuratedCategorySuggestion(
+      id: 'cat-fitness',
+      name: 'Fitness',
+      isPrimary: false,
+    ),
+    CuratedCategorySuggestion(
+      id: 'cat-electronics',
+      name: 'Electronics',
+      isPrimary: false,
+    ),
+    CuratedCategorySuggestion(
+      id: 'cat-insurance',
+      name: 'Insurance',
+      isPrimary: false,
+    ),
+    CuratedCategorySuggestion(
+      id: 'cat-investments',
+      name: 'Investments',
+      isPrimary: false,
+    ),
+    CuratedCategorySuggestion(id: 'cat-pets', name: 'Pets', isPrimary: false),
+    CuratedCategorySuggestion(
+      id: 'cat-donations',
+      name: 'Donations',
+      isPrimary: false,
+    ),
+    CuratedCategorySuggestion(
+      id: 'cat-maintenance',
+      name: 'Maintenance',
+      isPrimary: false,
+    ),
+    CuratedCategorySuggestion(
+      id: 'cat-subscriptions',
+      name: 'Subscriptions',
+      isPrimary: false,
+    ),
+    CuratedCategorySuggestion(id: 'cat-taxes', name: 'Taxes', isPrimary: false),
+    CuratedCategorySuggestion(
+      id: 'cat-family',
+      name: 'Family Expenses',
+      isPrimary: false,
+      aliases: <String>['family', 'family expenses'],
+    ),
+    CuratedCategorySuggestion(
+      id: 'cat-other',
+      name: 'Other Miscellaneous Expenses',
+      isPrimary: false,
+      aliases: <String>[
+        'other',
+        'other miscellaneous expenses',
+        'miscellaneous',
+      ],
+    ),
+  ];
 
   static OrganizedExpenseCategories partitionExpenseCategories(
     List<CategoryModel> activeExpenseCategories,

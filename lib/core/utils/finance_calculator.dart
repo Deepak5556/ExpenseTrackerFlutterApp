@@ -137,7 +137,8 @@ abstract final class FinanceCalculator {
     for (final ExpenseTransaction tx in transactions) {
       years.add(tx.occurredAt.year);
     }
-    final List<int> sorted = years.toList()..sort((int a, int b) => b.compareTo(a));
+    final List<int> sorted = years.toList()
+      ..sort((int a, int b) => b.compareTo(a));
     return sorted;
   }
 
@@ -197,7 +198,8 @@ abstract final class FinanceCalculator {
     return transactions
         .where((ExpenseTransaction tx) {
           if (tx.occurredAt.year != year) return false;
-          if (mode == AnalyticsPeriodMode.month && tx.occurredAt.month != month) {
+          if (mode == AnalyticsPeriodMode.month &&
+              tx.occurredAt.month != month) {
             return false;
           }
           return true;
@@ -271,7 +273,8 @@ abstract final class FinanceCalculator {
       );
     }
 
-    final double pct = ((currentMinor - previousMinor).abs() / previousMinor) * 100;
+    final double pct =
+        ((currentMinor - previousMinor).abs() / previousMinor) * 100;
     return PeriodComparisonDelta(
       currentMinor: currentMinor,
       previousMinor: previousMinor,
@@ -302,33 +305,42 @@ abstract final class FinanceCalculator {
       final String fallbackName = tx.categoryName.trim().isEmpty
           ? 'Other'
           : tx.categoryName.trim();
-      totals.update(id, (int v) => v + tx.amountMinor, ifAbsent: () => tx.amountMinor);
+      totals.update(
+        id,
+        (int v) => v + tx.amountMinor,
+        ifAbsent: () => tx.amountMinor,
+      );
       counts.update(id, (int v) => v + 1, ifAbsent: () => 1);
       names.putIfAbsent(id, () => categoryById[id]?.name ?? fallbackName);
       grandTotal += tx.amountMinor;
     }
 
-    final List<CategorySpendSummary> result = totals.entries
-        .where((MapEntry<String, int> e) => e.value > 0)
-        .map((MapEntry<String, int> e) {
-          final int amount = e.value;
-          final double share = grandTotal <= 0 ? 0.0 : (amount * 100.0) / grandTotal;
-          return CategorySpendSummary(
-            categoryId: e.key,
-            categoryName: names[e.key] ?? 'Other',
-            amountMinor: amount,
-            transactionCount: counts[e.key] ?? 0,
-            sharePercent: share,
-          );
-        })
-        .toList(growable: false)
-      ..sort((CategorySpendSummary a, CategorySpendSummary b) {
-        final int byAmount = b.amountMinor.compareTo(a.amountMinor);
-        if (byAmount != 0) return byAmount;
-        final int byCount = b.transactionCount.compareTo(a.transactionCount);
-        if (byCount != 0) return byCount;
-        return a.categoryName.compareTo(b.categoryName);
-      });
+    final List<CategorySpendSummary> result =
+        totals.entries
+            .where((MapEntry<String, int> e) => e.value > 0)
+            .map((MapEntry<String, int> e) {
+              final int amount = e.value;
+              final double share = grandTotal <= 0
+                  ? 0.0
+                  : (amount * 100.0) / grandTotal;
+              return CategorySpendSummary(
+                categoryId: e.key,
+                categoryName: names[e.key] ?? 'Other',
+                amountMinor: amount,
+                transactionCount: counts[e.key] ?? 0,
+                sharePercent: share,
+              );
+            })
+            .toList(growable: false)
+          ..sort((CategorySpendSummary a, CategorySpendSummary b) {
+            final int byAmount = b.amountMinor.compareTo(a.amountMinor);
+            if (byAmount != 0) return byAmount;
+            final int byCount = b.transactionCount.compareTo(
+              a.transactionCount,
+            );
+            if (byCount != 0) return byCount;
+            return a.categoryName.compareTo(b.categoryName);
+          });
 
     return result;
   }
@@ -380,13 +392,19 @@ abstract final class FinanceCalculator {
       final int currentTotal = sumExpenses(year, null);
       final int previousTotal = sumExpenses(year - 1, null);
       final int currentDays = year == reference.year
-          ? (reference.difference(DateTime(year, 1, 1)).inDays + 1).clamp(1, 366)
+          ? (reference.difference(DateTime(year, 1, 1)).inDays + 1).clamp(
+              1,
+              366,
+            )
           : daysInYear(year).clamp(1, 366);
       final int previousDays = daysInYear(year - 1).clamp(1, 366);
 
-      final int currentDaily = currentTotal <= 0 ? 0 : currentTotal ~/ currentDays;
-      final int previousDaily =
-          previousTotal <= 0 ? 0 : previousTotal ~/ previousDays;
+      final int currentDaily = currentTotal <= 0
+          ? 0
+          : currentTotal ~/ currentDays;
+      final int previousDaily = previousTotal <= 0
+          ? 0
+          : previousTotal ~/ previousDays;
       final double? pct = previousDaily <= 0
           ? null
           : ((currentDaily - previousDaily) / previousDaily) * 100.0;
@@ -408,15 +426,17 @@ abstract final class FinanceCalculator {
     final int previousTotal = sumExpenses(prevYear, prevMonth);
 
     final int fullMonthDays = daysInMonth(year, month);
-    final int currentDays =
-        (year == reference.year && month == reference.month)
+    final int currentDays = (year == reference.year && month == reference.month)
         ? reference.day.clamp(1, fullMonthDays)
         : fullMonthDays.clamp(1, 31);
     final int previousDays = daysInMonth(prevYear, prevMonth).clamp(1, 31);
 
-    final int currentDaily = currentTotal <= 0 ? 0 : currentTotal ~/ currentDays;
-    final int previousDaily =
-        previousTotal <= 0 ? 0 : previousTotal ~/ previousDays;
+    final int currentDaily = currentTotal <= 0
+        ? 0
+        : currentTotal ~/ currentDays;
+    final int previousDaily = previousTotal <= 0
+        ? 0
+        : previousTotal ~/ previousDays;
     final double? pct = previousDaily <= 0
         ? null
         : ((currentDaily - previousDaily) / previousDaily) * 100.0;
@@ -463,47 +483,67 @@ abstract final class FinanceCalculator {
           ? 'Other'
           : tx.categoryName.trim();
 
-      final bool isCurrent = tx.occurredAt.year == year &&
+      final bool isCurrent =
+          tx.occurredAt.year == year &&
           (mode == AnalyticsPeriodMode.year || tx.occurredAt.month == month);
-      final bool isPrevious = tx.occurredAt.year == prevYear &&
+      final bool isPrevious =
+          tx.occurredAt.year == prevYear &&
           (prevMonth == null || tx.occurredAt.month == prevMonth);
 
       if (isCurrent) {
-        currentMap.update(id, (int v) => v + tx.amountMinor, ifAbsent: () => tx.amountMinor);
+        currentMap.update(
+          id,
+          (int v) => v + tx.amountMinor,
+          ifAbsent: () => tx.amountMinor,
+        );
         names.putIfAbsent(id, () => categoryById[id]?.name ?? fallbackName);
       } else if (isPrevious) {
-        previousMap.update(id, (int v) => v + tx.amountMinor, ifAbsent: () => tx.amountMinor);
+        previousMap.update(
+          id,
+          (int v) => v + tx.amountMinor,
+          ifAbsent: () => tx.amountMinor,
+        );
         names.putIfAbsent(id, () => categoryById[id]?.name ?? fallbackName);
       }
     }
 
-    final Set<String> allIds = <String>{...currentMap.keys, ...previousMap.keys};
-    final List<CategoryMonthlyComparisonItem> items = allIds.map((String id) {
-      final int current = currentMap[id] ?? 0;
-      final int previous = previousMap[id] ?? 0;
-      final int delta = current - previous;
-      final double? pct =
-          previous <= 0 ? null : ((current - previous) / previous) * 100.0;
-      return CategoryMonthlyComparisonItem(
-        categoryId: id,
-        categoryName: names[id] ?? 'Other',
-        currentMinor: current,
-        previousMinor: previous,
-        deltaMinor: delta,
-        percentChange: pct,
-      );
-    }).toList(growable: false)
-      ..sort((CategoryMonthlyComparisonItem a, CategoryMonthlyComparisonItem b) {
-        final int aMax = a.currentMinor > a.previousMinor
-            ? a.currentMinor
-            : a.previousMinor;
-        final int bMax = b.currentMinor > b.previousMinor
-            ? b.currentMinor
-            : b.previousMinor;
-        final int byPeak = bMax.compareTo(aMax);
-        if (byPeak != 0) return byPeak;
-        return a.categoryName.compareTo(b.categoryName);
-      });
+    final Set<String> allIds = <String>{
+      ...currentMap.keys,
+      ...previousMap.keys,
+    };
+    final List<CategoryMonthlyComparisonItem> items =
+        allIds
+            .map((String id) {
+              final int current = currentMap[id] ?? 0;
+              final int previous = previousMap[id] ?? 0;
+              final int delta = current - previous;
+              final double? pct = previous <= 0
+                  ? null
+                  : ((current - previous) / previous) * 100.0;
+              return CategoryMonthlyComparisonItem(
+                categoryId: id,
+                categoryName: names[id] ?? 'Other',
+                currentMinor: current,
+                previousMinor: previous,
+                deltaMinor: delta,
+                percentChange: pct,
+              );
+            })
+            .toList(growable: false)
+          ..sort((
+            CategoryMonthlyComparisonItem a,
+            CategoryMonthlyComparisonItem b,
+          ) {
+            final int aMax = a.currentMinor > a.previousMinor
+                ? a.currentMinor
+                : a.previousMinor;
+            final int bMax = b.currentMinor > b.previousMinor
+                ? b.currentMinor
+                : b.previousMinor;
+            final int byPeak = bMax.compareTo(aMax);
+            if (byPeak != 0) return byPeak;
+            return a.categoryName.compareTo(b.categoryName);
+          });
 
     return items;
   }
@@ -553,8 +593,9 @@ abstract final class FinanceCalculator {
     final DateTime currentMonth = DateTime(refNow.year, refNow.month);
     final DateTime previousMonth = DateTime(refNow.year, refNow.month - 1);
 
-    final List<ExpenseTransaction> deduped =
-        deduplicateExpenseTransactions(transactions);
+    final List<ExpenseTransaction> deduped = deduplicateExpenseTransactions(
+      transactions,
+    );
     final Map<String, int> paidByTotals = <String, int>{};
     final Map<String, int> paidByCounts = <String, int>{};
     final Map<String, String> paidByCanonical = <String, String>{};
@@ -604,8 +645,9 @@ abstract final class FinanceCalculator {
       );
       paidByCounts.update(byKey, (int v) => v + 1, ifAbsent: () => 1);
 
-      final String rawFor =
-          tx.paidFor.trim().isEmpty ? 'Me' : tx.paidFor.trim();
+      final String rawFor = tx.paidFor.trim().isEmpty
+          ? 'Me'
+          : tx.paidFor.trim();
       final String forKey = rawFor.toLowerCase();
       paidForCanonical.putIfAbsent(forKey, () => rawFor);
       paidForTotals.update(
@@ -621,20 +663,23 @@ abstract final class FinanceCalculator {
       Map<String, int> counts,
       Map<String, String> names,
     ) {
-      final List<PersonSpendTotal> list = totals.entries
-          .map(
-            (MapEntry<String, int> e) => PersonSpendTotal(
-              personName: names[e.key] ?? 'Me',
-              totalMinor: e.value,
-              transactionCount: counts[e.key] ?? 0,
-            ),
-          )
-          .toList(growable: false)
-        ..sort((PersonSpendTotal a, PersonSpendTotal b) {
-          final int cmp = b.totalMinor.compareTo(a.totalMinor);
-          if (cmp != 0) return cmp;
-          return a.personName.toLowerCase().compareTo(b.personName.toLowerCase());
-        });
+      final List<PersonSpendTotal> list =
+          totals.entries
+              .map(
+                (MapEntry<String, int> e) => PersonSpendTotal(
+                  personName: names[e.key] ?? 'Me',
+                  totalMinor: e.value,
+                  transactionCount: counts[e.key] ?? 0,
+                ),
+              )
+              .toList(growable: false)
+            ..sort((PersonSpendTotal a, PersonSpendTotal b) {
+              final int cmp = b.totalMinor.compareTo(a.totalMinor);
+              if (cmp != 0) return cmp;
+              return a.personName.toLowerCase().compareTo(
+                b.personName.toLowerCase(),
+              );
+            });
       return list;
     }
 
@@ -645,7 +690,11 @@ abstract final class FinanceCalculator {
 
     return PaidByForSummary(
       paidByTotals: buildSorted(paidByTotals, paidByCounts, paidByCanonical),
-      paidForTotals: buildSorted(paidForTotals, paidForCounts, paidForCanonical),
+      paidForTotals: buildSorted(
+        paidForTotals,
+        paidForCounts,
+        paidForCanonical,
+      ),
       transactions: matchingTransactions,
     );
   }

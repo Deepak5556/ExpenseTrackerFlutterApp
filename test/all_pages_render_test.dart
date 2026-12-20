@@ -52,7 +52,9 @@ void main() {
       expect(find.text('Kanakupillai'), findsOneWidget);
     });
 
-    testWidgets('OnboardingScreen renders with page indicator and button', (tester) async {
+    testWidgets('OnboardingScreen renders with page indicator and button', (
+      tester,
+    ) async {
       await tester.pumpWidget(createTestApp(const OnboardingScreen()));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Continue'), findsOneWidget);
@@ -65,23 +67,35 @@ void main() {
       expect(find.text('Continue with Google'), findsOneWidget);
     });
 
-    testWidgets('HomeScreen renders balance and dashboard elements', (tester) async {
-      await tester.pumpWidget(createTestApp(const Scaffold(body: HomeScreen())));
+    testWidgets('HomeScreen renders balance and dashboard elements', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        createTestApp(const Scaffold(body: HomeScreen())),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('MONTHLY BALANCE'), findsOneWidget);
     });
 
-    testWidgets('JournalScreen renders filters and empty state', (tester) async {
-      await tester.pumpWidget(createTestApp(const Scaffold(body: JournalScreen())));
+    testWidgets('JournalScreen renders filters and empty state', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        createTestApp(const Scaffold(body: JournalScreen())),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Expense Journal'), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
     });
 
-    testWidgets('AnalyticsScreen renders insights header and segments', (tester) async {
-      await tester.pumpWidget(createTestApp(const Scaffold(body: AnalyticsScreen())));
+    testWidgets('AnalyticsScreen renders insights header and segments', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        createTestApp(const Scaffold(body: AnalyticsScreen())),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Analytics'), findsOneWidget);
@@ -101,23 +115,28 @@ void main() {
       expect(find.text('Categories'), findsOneWidget);
     });
 
-    testWidgets('SettingsScreen renders main Settings groups and Account Settings page renders moved groups', (tester) async {
-      await tester.pumpWidget(createTestApp(const SettingsScreen()));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Settings'), findsOneWidget);
-      expect(find.text('Account Settings'), findsOneWidget);
-      expect(find.text('Monthly salary'), findsOneWidget);
-      expect(find.text('Monthly budget goal'), findsOneWidget);
-      expect(find.text('Notification Preferences'), findsOneWidget);
+    testWidgets(
+      'SettingsScreen renders main Settings groups and Account Settings page renders moved groups',
+      (tester) async {
+        await tester.pumpWidget(createTestApp(const SettingsScreen()));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Settings'), findsOneWidget);
+        expect(find.text('Account Settings'), findsOneWidget);
+        expect(find.text('Monthly salary'), findsOneWidget);
+        expect(find.text('Monthly budget goal'), findsOneWidget);
+        expect(find.text('Notification Preferences'), findsOneWidget);
 
-      await tester.pumpWidget(createTestApp(const NavigationSettingsScreen()));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Account Settings'), findsOneWidget);
-      expect(find.text('Profile'), findsOneWidget);
-      expect(find.text('Google Sheets'), findsOneWidget);
-    });
+        await tester.pumpWidget(
+          createTestApp(const NavigationSettingsScreen()),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Account Settings'), findsOneWidget);
+        expect(find.text('Profile'), findsOneWidget);
+        expect(find.text('Google Sheets'), findsOneWidget);
+      },
+    );
 
     testWidgets('SalaryScreen renders form inputs', (tester) async {
       await tester.pumpWidget(createTestApp(const SalaryScreen()));
@@ -150,8 +169,12 @@ void main() {
       expect(find.text('Spreadsheet access'), findsOneWidget);
     });
 
-    testWidgets('AddTransactionScreen renders transaction forms', (tester) async {
-      await tester.pumpWidget(createTestApp(const AddTransactionScreen(initialType: 'expense')));
+    testWidgets('AddTransactionScreen renders transaction forms', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        createTestApp(const AddTransactionScreen(initialType: 'expense')),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Add expense'), findsOneWidget);
@@ -160,26 +183,38 @@ void main() {
       expect(find.text('CATEGORY'), findsOneWidget);
     });
 
-    testWidgets('EditTransactionScreen renders edit form with transaction ID', (tester) async {
-      await tester.pumpWidget(createTestApp(const EditTransactionScreen(transactionId: 'test-123')));
+    testWidgets('EditTransactionScreen renders edit form with transaction ID', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        createTestApp(const EditTransactionScreen(transactionId: 'test-123')),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Edit transaction'), findsOneWidget);
     });
 
-    testWidgets('TransactionDetailScreen renders transaction detail view', (tester) async {
-      await tester.pumpWidget(createTestApp(const TransactionDetailScreen(transactionId: 'test-123')));
+    testWidgets('TransactionDetailScreen renders transaction detail view', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        createTestApp(const TransactionDetailScreen(transactionId: 'test-123')),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Transaction details'), findsOneWidget);
     });
 
-    testWidgets('GoogleSheetsConnectionScreen renders connection actions', (tester) async {
+    testWidgets('GoogleSheetsConnectionScreen renders connection actions', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(800, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(createTestApp(const GoogleSheetsConnectionScreen()));
+      await tester.pumpWidget(
+        createTestApp(const GoogleSheetsConnectionScreen()),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Google Sheets connection'), findsOneWidget);
@@ -187,11 +222,16 @@ void main() {
       expect(find.text('Use an existing workbook'), findsOneWidget);
     });
 
-    testWidgets('SpreadsheetSelectionScreen renders title and loading or empty state', (tester) async {
-      await tester.pumpWidget(createTestApp(const SpreadsheetSelectionScreen()));
-      await tester.pump();
-      expect(find.text('Spreadsheet Selection'), findsOneWidget);
-      expect(find.text('Select Your Expense Spreadsheet'), findsOneWidget);
-    });
+    testWidgets(
+      'SpreadsheetSelectionScreen renders title and loading or empty state',
+      (tester) async {
+        await tester.pumpWidget(
+          createTestApp(const SpreadsheetSelectionScreen()),
+        );
+        await tester.pump();
+        expect(find.text('Spreadsheet Selection'), findsOneWidget);
+        expect(find.text('Select Your Expense Spreadsheet'), findsOneWidget);
+      },
+    );
   });
 }

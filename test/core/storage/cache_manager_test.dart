@@ -71,15 +71,18 @@ void main() {
       expect(cacheManager.notificationsEnabled, isTrue);
     });
 
-    test('clearConnection clears spreadsheet ID, name, email and sync timestamp', () async {
-      await cacheManager.clearConnection();
-      expect(cacheManager.spreadsheetId, isNull);
-      expect(cacheManager.spreadsheetName, isNull);
-      expect(cacheManager.connectedAccountEmail, isNull);
-      expect(cacheManager.lastSyncTime, isNull);
-      // Currency and UI prefs remain preserved
-      expect(cacheManager.selectedCurrency, 'USD');
-    });
+    test(
+      'clearConnection clears spreadsheet ID, name, email and sync timestamp',
+      () async {
+        await cacheManager.clearConnection();
+        expect(cacheManager.spreadsheetId, isNull);
+        expect(cacheManager.spreadsheetName, isNull);
+        expect(cacheManager.connectedAccountEmail, isNull);
+        expect(cacheManager.lastSyncTime, isNull);
+        // Currency and UI prefs remain preserved
+        expect(cacheManager.selectedCurrency, 'USD');
+      },
+    );
   });
 
   group('InMemoryCacheManager Tests', () {

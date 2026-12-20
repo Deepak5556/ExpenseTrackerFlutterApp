@@ -9,7 +9,8 @@ enum ReminderSlot {
     ReminderSlot.night => 3000,
   };
 
-  int notificationIdForDayOffset(int dayOffset) => baseNotificationId + dayOffset;
+  int notificationIdForDayOffset(int dayOffset) =>
+      baseNotificationId + dayOffset;
 
   String get title => switch (this) {
     ReminderSlot.morning => 'Breakfast Expense Reminder',
@@ -177,7 +178,8 @@ class ReminderMessageRepository {
       targetDate.day,
     );
     final int daysElapsed = targetDay.difference(startDay).inDays;
-    return ((daysElapsed % cycleLengthDays) + cycleLengthDays) % cycleLengthDays;
+    return ((daysElapsed % cycleLengthDays) + cycleLengthDays) %
+        cycleLengthDays;
   }
 
   String messageFor({

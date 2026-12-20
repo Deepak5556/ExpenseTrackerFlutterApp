@@ -56,7 +56,8 @@ void main() {
       AppFailureKind.network,
     );
     expect(
-      mapGoogleFailure(Exception('ClientException: Connection reset')).retryable,
+      mapGoogleFailure(Exception('ClientException: Connection reset'))
+          .retryable,
       isTrue,
     );
   });

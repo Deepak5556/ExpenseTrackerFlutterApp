@@ -13,7 +13,11 @@ import 'features/settings/notification_settings_controller.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   FlutterError.onError = (FlutterErrorDetails details) {
-    reportUncaughtError(details.exception, details.stack, source: 'FlutterError');
+    reportUncaughtError(
+      details.exception,
+      details.stack,
+      source: 'FlutterError',
+    );
     if (kDebugMode) {
       FlutterError.presentError(details);
     }

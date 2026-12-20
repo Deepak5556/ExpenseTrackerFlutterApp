@@ -7,9 +7,11 @@ import '../../../core/errors/conflict_failure.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/app_feedback.dart';
+import '../../../core/utils/category_organizer.dart';
 import '../../../core/utils/category_visuals.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/text_capitalizer.dart';
+import '../../../core/widgets/common_ui.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../features/data/expense_data_provider.dart';
@@ -25,20 +27,53 @@ class CategoriesScreen extends ConsumerStatefulWidget {
 }
 
 class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
+  final TextEditingController _searchController = TextEditingController();
   String _type = 'expense';
+  String _query = '';
   bool _showInactive = false;
+
+  static final Set<String> _protectedDefaultIds = <String>{
+    for (final ExpenseCategory c in defaultExpenseCategories)
+      c.id.toLowerCase(),
+    for (final CuratedCategorySuggestion s
+        in CategoryOrganizer.primarySuggestions)
+      s.id.toLowerCase(),
+    'cat-salary',
+    'cat-freelance',
+    'cat-business',
+    'cat-other-income',
+    'cat-other',
+  };
+
+  bool _isDefaultCategory(ExpenseCategory cat) =>
+      _protectedDefaultIds.contains(cat.id.trim().toLowerCase());
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final ExpenseDataState data = ref.watch(expenseDataProvider);
+    final String normalizedQuery = _query.trim().toLowerCase();
     final Set<String> seenCatIds = <String>{};
     final List<ExpenseCategory> categories = <ExpenseCategory>[
       for (final ExpenseCategory item in data.categories)
         if (item.type == _type &&
             (_showInactive || item.isActive) &&
-            seenCatIds.add(item.id))
+            seenCatIds.add(item.id) &&
+            (normalizedQuery.isEmpty ||
+                item.name.toLowerCase().contains(normalizedQuery)))
           item,
     ];
+    final List<ExpenseCategory> defaultCategories = categories
+        .where(_isDefaultCategory)
+        .toList(growable: false);
+    final List<ExpenseCategory> customCategories = categories
+        .where((ExpenseCategory c) => !_isDefaultCategory(c))
+        .toList(growable: false);
     final Map<String, int> usageByCategoryId = <String, int>{};
     for (final ExpenseTransaction item in data.transactions) {
       usageByCategoryId.update(
@@ -49,7 +84,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.pageBackground,
+      backgroundColor: context.appColors.pageBackground,
       appBar: AppBar(
         title: const Text('Categories'),
         actions: <Widget>[
@@ -67,13 +102,19 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
               child: EmptyState(
                 icon: Icons.category_outlined,
                 title: 'Connect your spreadsheet',
-                message:
-                    'Your expense and income categories are stored in the Categories tab of your workbook.',
+                message: 'Your expense and income categories are stored in the Categories tab of your workbook.',
                 actionLabel: 'Connect spreadsheet',
                 onAction: () => context.push('/connect-spreadsheet'),
               ),
             )
           else ...<Widget>[
+            CommonSearchField(
+              key: const Key('categories-search-field'),
+              controller: _searchController,
+              hintText: 'Search categories',
+              onChanged: (String value) => setState(() => _query = value),
+            ),
+            const SizedBox(height: AppSpacing.x3),
             SegmentedButton<String>(
               segments: const <ButtonSegment<String>>[
                 ButtonSegment<String>(
@@ -86,81 +127,62 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
               onSelectionChanged: (Set<String> value) =>
                   setState(() => _type = value.single),
             ),
-            const SizedBox(height: AppSpacing.x3),
-            SurfaceCard(
-              child: Column(
-                children: <Widget>[
-                  for (
-                    int index = 0;
-                    index < categories.length;
-                    index++
-                  ) ...<Widget>[
-                    if (index > 0) const Divider(height: 1),
-                    Builder(
-                      builder: (BuildContext context) {
-                        final ExpenseCategory cat = categories[index];
-                        final int usage = usageByCategoryId[cat.id] ?? 0;
-                        return Dismissible(
-                          key: ValueKey<String>('cat-dismiss-${cat.id}'),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.x4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.orangePillSurface,
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.tile,
-                              ),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Icon(
-                                  Icons.delete_outline_rounded,
-                                  color: AppColors.brandStart,
-                                ),
-                                SizedBox(width: 6),
-                                Text(
-                                  'Delete',
-                                  style: TextStyle(
-                                    color: AppColors.brandStart,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          confirmDismiss: (_) => _handleDeleteRequest(
-                            category: cat,
-                            usage: usage,
-                          ),
-                          child: _CategoryTile(
-                            category: cat,
-                            usage: usage,
-                            currency: data.currency,
-                            onEdit: () => _openCategorySheet(cat),
-                            onArchive: () => _archiveCategory(cat),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                  if (categories.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(AppSpacing.x4),
-                      child: EmptyState(
-                        icon: Icons.category_outlined,
-                        title: 'No categories here yet',
-                        message: 'Add a category to classify your ${_type}s.',
-                        actionLabel: 'Add category',
-                        onAction: () => _openCategorySheet(),
-                      ),
-                    ),
-                ],
+            const SizedBox(height: AppSpacing.x4),
+            if (categories.isEmpty)
+              SurfaceCard(
+                child: EmptyState(
+                  icon: Icons.category_outlined,
+                  title: normalizedQuery.isNotEmpty
+                      ? 'No matching categories'
+                      : 'No categories here yet',
+                  message: normalizedQuery.isNotEmpty
+                      ? 'No $_type categories matched "$_query".'
+                      : 'Add a category to classify your ${_type}s.',
+                  actionLabel: 'Add category',
+                  onAction: () => _openCategorySheet(),
+                ),
+              )
+            else ...<Widget>[
+              if (defaultCategories.isNotEmpty) ...<Widget>[
+                CommonSectionHeader(
+                  title: 'Default categories (${defaultCategories.length})',
+                  padding: const EdgeInsets.only(bottom: AppSpacing.x2),
+                ),
+                _buildCategorySectionCard(
+                  categories: defaultCategories,
+                  usageByCategoryId: usageByCategoryId,
+                  currency: data.currency,
+                  allowDelete: false,
+                ),
+                const SizedBox(height: AppSpacing.x4),
+              ],
+              CommonSectionHeader(
+                title: 'Custom categories (${customCategories.length})',
+                padding: const EdgeInsets.only(bottom: AppSpacing.x2),
               ),
-            ),
+              if (customCategories.isEmpty)
+                SurfaceCard(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.x2,
+                    ),
+                    child: Text(
+                      normalizedQuery.isNotEmpty
+                          ? 'No custom $_type categories match your search.'
+                          : 'No custom $_type categories yet. Tap Add category below to create one.',
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ),
+                )
+              else
+                _buildCategorySectionCard(
+                  categories: customCategories,
+                  usageByCategoryId: usageByCategoryId,
+                  currency: data.currency,
+                  allowDelete: true,
+                ),
+            ],
+            const SizedBox(height: AppSpacing.x2),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: _showInactive,
@@ -171,7 +193,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             const Padding(
               padding: EdgeInsets.only(bottom: AppSpacing.x2),
               child: Text(
-                'Swipe left on any category to delete or reassign its transactions.',
+                'Default categories are protected from deletion; custom categories can be edited, archived, or safely reassigned.',
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
               ),
             ),
@@ -196,6 +218,74 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     );
   }
 
+  Widget _buildCategorySectionCard({
+    required List<ExpenseCategory> categories,
+    required Map<String, int> usageByCategoryId,
+    required String currency,
+    required bool allowDelete,
+  }) {
+    return SurfaceCard(
+      child: Column(
+        children: <Widget>[
+          for (int index = 0; index < categories.length; index++) ...<Widget>[
+            if (index > 0) const Divider(height: 1),
+            Builder(
+              builder: (BuildContext context) {
+                final ExpenseCategory cat = categories[index];
+                final int usage = usageByCategoryId[cat.id] ?? 0;
+                return Dismissible(
+                  key: ValueKey<String>('cat-dismiss-${cat.id}'),
+                  direction: DismissDirection.endToStart,
+                  background: Container(
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.x4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.orangePillSurface,
+                      borderRadius: BorderRadius.circular(AppRadius.tile),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.delete_outline_rounded,
+                          color: AppColors.brandStart,
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Delete',
+                          style: TextStyle(
+                            color: AppColors.brandStart,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  confirmDismiss: (_) =>
+                      _handleDeleteRequest(category: cat, usage: usage),
+                  child: _CategoryTile(
+                    category: cat,
+                    usage: usage,
+                    currency: currency,
+                    isDefault: !allowDelete,
+                    onEdit: () => _openCategorySheet(cat),
+                    onArchive: () => _archiveCategory(cat),
+                    onDelete: allowDelete
+                        ? () =>
+                              _handleDeleteRequest(category: cat, usage: usage)
+                        : null,
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Future<void> _openCategorySheet([ExpenseCategory? category]) async {
     final List<CategoryModel> existingModels = ref
         .read(expenseDataProvider)
@@ -213,21 +303,21 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
 
     final _CategoryEditorResult? result =
         await showModalBottomSheet<_CategoryEditorResult>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AppColors.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
-        ),
-      ),
-      builder: (BuildContext sheetContext) => _CategoryEditorSheet(
-        category: category,
-        initialType: category?.type ?? _type,
-        existingModels: existingModels,
-      ),
-    );
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          backgroundColor: context.appColors.card,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AppRadius.sheet),
+            ),
+          ),
+          builder: (BuildContext sheetContext) => _CategoryEditorSheet(
+            category: category,
+            initialType: category?.type ?? _type,
+            existingModels: existingModels,
+          ),
+        );
     if (result == null || !mounted) return;
     try {
       if (category == null) {
@@ -239,10 +329,14 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             .read(expenseDataProvider.notifier)
             .updateCategory(result.category);
       }
-      if (result.iconKey != null) {
+      if (result.iconKey != null || result.colorIndex != null) {
         await ref
             .read(expenseDataProvider.notifier)
-            .setCategoryIconKey(result.category.id, result.iconKey!);
+            .setCategoryVisual(
+              categoryId: result.category.id,
+              iconKey: result.iconKey,
+              colorIndex: result.colorIndex,
+            );
       }
     } catch (error) {
       if (mounted) {
@@ -258,17 +352,33 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     required ExpenseCategory category,
     required int usage,
   }) async {
+    if (_isDefaultCategory(category)) {
+      final bool archiveInstead = await AppFeedback.showConfirmationDialog(
+        context,
+        title: 'Default category protected',
+        message:
+            '“${category.name}” is a default category and cannot be permanently deleted. Would you like to archive it instead so existing transactions stay intact?',
+        confirmLabel: category.isActive ? 'Archive' : 'OK',
+      );
+      if (archiveInstead && category.isActive && mounted) {
+        await _archiveCategory(category);
+      }
+      return false;
+    }
     if (usage == 0) {
       final bool confirmed = await AppFeedback.showConfirmationDialog(
         context,
         title: 'Delete “${category.name}”?',
-        message: 'This category has no transactions and will be removed.',
+        message: 'Are you sure you want to delete this category?',
         confirmLabel: 'Delete',
+        cancelLabel: 'Cancel',
         isDestructive: true,
       );
       if (!confirmed || !mounted) return false;
       try {
-        await ref.read(expenseDataProvider.notifier).deleteCategory(category.id);
+        await ref
+            .read(expenseDataProvider.notifier)
+            .deleteCategory(category.id);
         if (mounted) {
           AppFeedback.showSuccess(context, 'Category deleted');
         }
@@ -284,7 +394,84 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       }
     }
 
-    // Usage > 0: block delete and prompt reassignment first.
+    // Usage > 0: block unsafe deletion and present explicit migration or archive options.
+    final String? choice = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        title: const Text(
+          'Category Is In Use',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              'This category is linked to existing expenses. What would you like to do?',
+            ),
+            const SizedBox(height: AppSpacing.x2),
+            Text(
+              '$usage transaction${usage == 1 ? '' : 's'} currently use “${category.name}”.',
+              style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(
+          AppSpacing.x4,
+          0,
+          AppSpacing.x4,
+          AppSpacing.x4,
+        ),
+        actions: <Widget>[
+          SizedBox(
+            width: double.infinity,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                FilledButton(
+                  key: const Key('cat-inuse-move-btn'),
+                  onPressed: () => Navigator.of(dialogContext).pop('move'),
+                  child: const Text(
+                    'Move Existing Transactions to Another Category',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.x2),
+                OutlinedButton(
+                  key: const Key('cat-inuse-archive-btn'),
+                  onPressed: () => Navigator.of(dialogContext).pop('archive'),
+                  child: const Text(
+                    'Keep Existing Transactions and Archive This Category',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.x1),
+                TextButton(
+                  key: const Key('cat-inuse-cancel-btn'),
+                  onPressed: () => Navigator.of(dialogContext).pop('cancel'),
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null || choice == 'cancel') return false;
+    if (choice == 'archive') {
+      if (category.isActive) {
+        await _archiveCategory(category);
+      }
+      return false;
+    }
+
     return _showReassignSheet(category: category, usage: usage);
   }
 
@@ -313,6 +500,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     }
 
     String selectedTargetId = candidates.first.id;
+    String searchQuery = '';
     bool running = false;
     int processed = 0;
     String? conflictOrError;
@@ -322,7 +510,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: AppColors.card,
+      backgroundColor: context.appColors.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -332,7 +520,28 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             final ExpenseCategory target = candidates.firstWhere(
               (ExpenseCategory c) => c.id == selectedTargetId,
             );
+            final String normalized = searchQuery.trim().toLowerCase();
+            final List<ExpenseCategory> filteredCandidates = normalized.isEmpty
+                ? candidates
+                : candidates
+                      .where(
+                        (ExpenseCategory c) =>
+                            c.name.toLowerCase().contains(normalized),
+                      )
+                      .toList(growable: false);
+
             Future<void> runReassign({required bool deleteOld}) async {
+              final bool
+              confirmedMove = await AppFeedback.showConfirmationDialog(
+                context,
+                title: 'Confirm transaction move',
+                message:
+                    'You are about to move $usage transaction${usage == 1 ? '' : 's'} from ${category.name} to ${target.name}.',
+                confirmLabel: 'Confirm',
+                cancelLabel: 'Cancel',
+                isDestructive: deleteOld,
+              );
+              if (!confirmedMove || !sheetContext.mounted) return;
               setSheetState(() {
                 running = true;
                 processed = 0;
@@ -357,15 +566,14 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                   AppFeedback.showSuccess(
                     context,
                     deleteOld
-                        ? 'Reassigned $usage transactions and deleted ${category.name}'
-                        : 'Reassigned $usage transactions and archived ${category.name}',
+                        ? 'Moved $usage transactions to ${target.name} and deleted ${category.name}'
+                        : 'Moved $usage transactions to ${target.name} and archived ${category.name}',
                   );
                 }
               } on ConflictFailure {
                 setSheetState(() {
                   running = false;
-                  conflictOrError =
-                      'A transaction was modified externally in Google Sheets. Refresh data and retry.';
+                  conflictOrError = 'A transaction was modified externally in Google Sheets. Refresh data and retry.';
                 });
               } catch (error) {
                 setSheetState(() {
@@ -379,11 +587,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             }
 
             return Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 AppSpacing.x4,
                 AppSpacing.x1,
                 AppSpacing.x4,
-                AppSpacing.x5,
+                MediaQuery.viewInsetsOf(context).bottom + AppSpacing.x5,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -391,38 +599,86 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                 children: <Widget>[
                   Text(
                     'Reassign $usage transaction${usage == 1 ? '' : 's'} to…',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '“${category.name}” cannot be deleted while transactions reference it. Move all $usage transaction${usage == 1 ? '' : 's'} in one batch update first.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+                    'Select a target category for the $usage transaction${usage == 1 ? '' : 's'} in “${category.name}”. Amounts, dates, notes, Paid By, and Paid For are preserved.',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.textSecondary),
                   ),
                   const SizedBox(height: AppSpacing.x3),
-                  DropdownButtonFormField<String>(
-                    key: const Key('reassign-target-dropdown'),
-                    initialValue: selectedTargetId,
+                  TextField(
+                    key: const Key('reassign-search-field'),
+                    enabled: !running,
                     decoration: const InputDecoration(
-                      labelText: 'Target category',
+                      labelText: 'Search target category',
+                      prefixIcon: Icon(Icons.search_rounded),
                     ),
-                    items: <DropdownMenuItem<String>>[
-                      for (final ExpenseCategory candidate in candidates)
-                        DropdownMenuItem<String>(
-                          value: candidate.id,
-                          child: Text(TextCapitalizer.label(candidate.name)),
-                        ),
-                    ],
-                    onChanged: running
-                        ? null
-                        : (String? value) {
-                            if (value != null) {
-                              setSheetState(() => selectedTargetId = value);
-                            }
-                          },
+                    onChanged: (String value) =>
+                        setSheetState(() => searchQuery = value),
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 200),
+                    child: filteredCandidates.isEmpty
+                        ? const Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: AppSpacing.x3,
+                            ),
+                            child: Text(
+                              'No matching active categories found.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: AppColors.textSecondary),
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: filteredCandidates.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (_, int idx) {
+                              final ExpenseCategory candidate =
+                                  filteredCandidates[idx];
+                              final bool selected =
+                                  candidate.id == selectedTargetId;
+                              final CategoryVisual visual =
+                                  CategoryVisuals.forCategory(
+                                    name: candidate.name,
+                                    type: candidate.type,
+                                    id: candidate.id,
+                                  );
+                              return ListTile(
+                                dense: true,
+                                selected: selected,
+                                selectedTileColor: AppColors.orangePillSurface,
+                                leading: Icon(
+                                  visual.icon,
+                                  color: visual.foreground,
+                                ),
+                                title: Text(
+                                  TextCapitalizer.label(candidate.name),
+                                  style: TextStyle(
+                                    fontWeight: selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                                trailing: selected
+                                    ? const Icon(
+                                        Icons.check_circle_rounded,
+                                        color: AppColors.brandStart,
+                                      )
+                                    : null,
+                                onTap: running
+                                    ? null
+                                    : () => setSheetState(
+                                        () => selectedTargetId = candidate.id,
+                                      ),
+                              );
+                            },
+                          ),
                   ),
                   if (running) ...<Widget>[
                     const SizedBox(height: AppSpacing.x3),
@@ -434,9 +690,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                     const SizedBox(height: 6),
                     Text(
                       'Updating $usage transactions via Google Sheets batchUpdate…',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: AppColors.textSecondary),
                     ),
                   ],
                   if (conflictOrError != null) ...<Widget>[
@@ -477,7 +732,10 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                           onPressed: running
                               ? null
                               : () => runReassign(deleteOld: false),
-                          child: const Text('Reassign & Archive'),
+                          child: const Text(
+                            'Move & Archive',
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.x2),
@@ -490,7 +748,10 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                           onPressed: running
                               ? null
                               : () => runReassign(deleteOld: true),
-                          child: const Text('Reassign & Delete'),
+                          child: const Text(
+                            'Move & Delete',
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                       ),
                     ],
@@ -518,6 +779,14 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
               monthlyBudgetMinor: category.monthlyBudgetMinor,
             ),
           );
+      if (mounted) {
+        AppFeedback.showSuccess(
+          context,
+          category.isActive
+              ? 'Archived “${category.name}” cleanly'
+              : 'Restored “${category.name}”',
+        );
+      }
     } catch (error) {
       if (mounted) {
         AppFeedback.showError(
@@ -534,15 +803,19 @@ class _CategoryTile extends StatelessWidget {
     required this.category,
     required this.usage,
     required this.currency,
+    required this.isDefault,
     required this.onEdit,
     required this.onArchive,
+    this.onDelete,
   });
 
   final ExpenseCategory category;
   final int usage;
   final String currency;
+  final bool isDefault;
   final VoidCallback onEdit;
   final VoidCallback onArchive;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -553,9 +826,15 @@ class _CategoryTile extends StatelessWidget {
     );
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        backgroundColor: visual.background,
-        child: Icon(visual.icon, color: visual.foreground),
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: visual.background,
+          borderRadius: BorderRadius.circular(AppRadius.tile - 4),
+        ),
+        alignment: Alignment.center,
+        child: Icon(visual.icon, color: visual.foreground, size: 20),
       ),
       title: Row(
         children: <Widget>[
@@ -564,15 +843,31 @@ class _CategoryTile extends StatelessWidget {
               TextCapitalizer.label(category.name),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
+          if (isDefault) ...<Widget>[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.mutedSurface,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: const Text(
+                'Default',
+                style: TextStyle(fontSize: 10, color: AppColors.labels),
+              ),
+            ),
+          ],
           if (!category.isActive) ...<Widget>[
             const SizedBox(width: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
                 color: AppColors.mutedSurface,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
                 border: Border.all(color: AppColors.border),
               ),
               child: const Text(
@@ -597,7 +892,9 @@ class _CategoryTile extends StatelessWidget {
             icon: const Icon(Icons.edit_outlined),
           ),
           IconButton(
-            tooltip: category.isActive ? 'Archive category' : 'Restore category',
+            tooltip: category.isActive
+                ? 'Archive category'
+                : 'Restore category',
             onPressed: onArchive,
             icon: Icon(
               category.isActive
@@ -605,6 +902,15 @@ class _CategoryTile extends StatelessWidget {
                   : Icons.unarchive_outlined,
             ),
           ),
+          if (onDelete != null)
+            IconButton(
+              tooltip: 'Delete category',
+              onPressed: onDelete,
+              icon: const Icon(
+                Icons.delete_outline_rounded,
+                color: AppColors.brandStart,
+              ),
+            ),
         ],
       ),
     );
@@ -615,10 +921,12 @@ class _CategoryEditorResult {
   const _CategoryEditorResult({
     required this.category,
     this.iconKey,
+    this.colorIndex,
   });
 
   final ExpenseCategory category;
   final String? iconKey;
+  final int? colorIndex;
 }
 
 class _CategoryEditorSheet extends StatefulWidget {
@@ -641,6 +949,7 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
   late String _type;
   late bool _isActive;
   String? _selectedIconKey;
+  int? _selectedColorIndex;
   String? _errorText;
 
   @override
@@ -652,6 +961,9 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
     _selectedIconKey = widget.category != null
         ? CategoryVisuals.customIconKeyFor(widget.category!.id)
         : CategoryVisuals.selectableIcons.keys.first;
+    _selectedColorIndex = widget.category != null
+        ? CategoryVisuals.customColorIndexFor(widget.category!.id)
+        : 0;
   }
 
   @override
@@ -682,6 +994,7 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
           monthlyBudgetMinor: widget.category?.monthlyBudgetMinor ?? 0,
         ),
         iconKey: _selectedIconKey,
+        colorIndex: _selectedColorIndex,
       ),
     );
   }
@@ -706,9 +1019,8 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
           children: <Widget>[
             Text(
               widget.category == null ? 'New category' : 'Edit category',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: AppSpacing.x3),
             TextField(
@@ -739,12 +1051,46 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
               }),
             ),
             const SizedBox(height: AppSpacing.x3),
+            const CommonSectionHeader(title: 'Color'),
+            const SizedBox(height: AppSpacing.x2),
+            Wrap(
+              spacing: AppSpacing.x2,
+              runSpacing: AppSpacing.x2,
+              children: <Widget>[
+                for (int i = 0; i < CategoryVisuals.paletteOptions.length; i++)
+                  InkWell(
+                    key: Key('cat-editor-color-$i'),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    onTap: () => setState(() => _selectedColorIndex = i),
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: CategoryVisuals.paletteOptions[i].$1,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: _selectedColorIndex == i
+                              ? CategoryVisuals.paletteOptions[i].$2
+                              : AppColors.border,
+                          width: _selectedColorIndex == i ? 2.2 : 1,
+                        ),
+                      ),
+                      child: _selectedColorIndex == i
+                          ? Icon(
+                              Icons.check_rounded,
+                              size: 16,
+                              color: CategoryVisuals.paletteOptions[i].$2,
+                            )
+                          : null,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.x3),
             Text(
               'ICON',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: AppColors.labels,
-                letterSpacing: 0.8,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: AppColors.labels, letterSpacing: 0.8),
             ),
             const SizedBox(height: AppSpacing.x2),
             SizedBox(

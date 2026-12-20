@@ -19,7 +19,7 @@ class GradientHeader extends StatelessWidget {
     return ClipPath(
       clipper: const _CurvedBottomClipper(),
       child: Container(
-        decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+        decoration: BoxDecoration(gradient: context.appColors.brandGradient),
         width: double.infinity,
         padding:
             padding ??
@@ -68,7 +68,7 @@ class SurfaceCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(AppSpacing.cardPadding),
     this.margin = EdgeInsets.zero,
-    this.color = AppColors.card,
+    this.color,
     this.onTap,
     this.shadow = true,
     super.key,
@@ -77,12 +77,13 @@ class SurfaceCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
-  final Color color;
+  final Color? color;
   final VoidCallback? onTap;
   final bool shadow;
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeExtension colors = context.appColors;
     final BorderRadius radius = BorderRadius.circular(AppRadius.card);
     return Padding(
       padding: margin,
@@ -93,9 +94,9 @@ class SurfaceCard extends StatelessWidget {
           borderRadius: radius,
           child: Ink(
             decoration: BoxDecoration(
-              color: color,
+              color: color ?? colors.card,
               borderRadius: radius,
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: colors.border),
               boxShadow: shadow ? AppShadows.card : const <BoxShadow>[],
             ),
             child: Padding(padding: padding, child: child),
@@ -112,13 +113,13 @@ class QuickAction {
     required this.label,
     required this.icon,
     required this.onPressed,
-    this.color = AppColors.accentOrange,
+    this.color,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onPressed;
-  final Color color;
+  final Color? color;
 }
 
 class FloatingActionCard extends StatelessWidget {
@@ -128,6 +129,7 @@ class FloatingActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeExtension colors = context.appColors;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -136,12 +138,12 @@ class FloatingActionCard extends StatelessWidget {
       child: Material(
         elevation: 2,
         shadowColor: const Color(0x101C1917),
-        color: AppColors.card,
+        color: colors.card,
         surfaceTintColor: Colors.transparent,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          side: const BorderSide(color: AppColors.border),
+          side: BorderSide(color: colors.border),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(
@@ -151,9 +153,8 @@ class FloatingActionCard extends StatelessWidget {
           child: Row(
             children: actions
                 .map(
-                  (QuickAction action) => Expanded(
-                    child: _QuickActionButton(action: action),
-                  ),
+                  (QuickAction action) =>
+                      Expanded(child: _QuickActionButton(action: action)),
                 )
                 .toList(growable: false),
           ),
@@ -190,13 +191,14 @@ class _QuickActionButton extends StatelessWidget {
                 width: iconBox,
                 height: iconBox,
                 decoration: BoxDecoration(
-                  color: action.color.withValues(alpha: 0.12),
+                  color: (action.color ?? context.appColors.accentOrange)
+                      .withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(AppRadius.tile),
                 ),
                 alignment: Alignment.center,
                 child: Icon(
                   action.icon,
-                  color: action.color,
+                  color: action.color ?? context.appColors.accentOrange,
                   size: iconBox * 0.52,
                 ),
               ),
@@ -207,7 +209,7 @@ class _QuickActionButton extends StatelessWidget {
                   action.label,
                   maxLines: 1,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0,
                   ),
@@ -244,9 +246,7 @@ class KpiCard extends StatelessWidget {
     final compact = context.windowSizeClass.isCompact;
     final TextStyle? labelStyle = Theme.of(context).textTheme.labelSmall;
     final Widget contents = ConstrainedBox(
-      constraints: BoxConstraints(
-        minHeight: compact ? 88.0 : 96.0,
-      ),
+      constraints: BoxConstraints(minHeight: compact ? 88.0 : 96.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -304,8 +304,8 @@ class KpiCard extends StatelessWidget {
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: detail != null
                   ? (emphasized
-                      ? AppColors.onGradientSecondary
-                      : AppColors.textSecondary)
+                        ? AppColors.onGradientSecondary
+                        : AppColors.textSecondary)
                   : Colors.transparent,
               letterSpacing: 0,
             ),
@@ -317,7 +317,7 @@ class KpiCard extends StatelessWidget {
     if (emphasized) {
       return Container(
         decoration: BoxDecoration(
-          gradient: AppColors.brandGradient,
+          gradient: context.appColors.brandGradient,
           borderRadius: BorderRadius.circular(AppRadius.card),
           boxShadow: AppShadows.hero,
         ),
@@ -340,22 +340,25 @@ class KpiCard extends StatelessWidget {
 class PillBadge extends StatelessWidget {
   const PillBadge({
     required this.label,
-    this.backgroundColor = AppColors.orangePillSurface,
-    this.foregroundColor = AppColors.orangePillText,
+    this.backgroundColor,
+    this.foregroundColor,
     this.icon,
     super.key,
   });
 
   final String label;
-  final Color backgroundColor;
-  final Color foregroundColor;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
   final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeExtension colors = context.appColors;
+    final Color bg = backgroundColor ?? colors.orangePillSurface;
+    final Color fg = foregroundColor ?? colors.orangePillText;
     return Container(
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: bg,
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       padding: const EdgeInsets.symmetric(
@@ -366,13 +369,13 @@ class PillBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (icon != null) ...<Widget>[
-            Icon(icon, size: 14, color: foregroundColor),
+            Icon(icon, size: 14, color: fg),
             const SizedBox(width: AppSpacing.x1),
           ],
           Text(
             label,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: foregroundColor,
+              color: fg,
               letterSpacing: 0,
               fontWeight: FontWeight.w600,
             ),
@@ -478,7 +481,8 @@ class SectionHeader extends StatelessWidget {
             children: <Widget>[
               Text(
                 TextCapitalizer.sentenceCase(title),
-                maxLines: 1,
+                maxLines: 2,
+                softWrap: true,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
@@ -487,6 +491,7 @@ class SectionHeader extends StatelessWidget {
                 Text(
                   TextCapitalizer.sentenceCase(subtitle!),
                   maxLines: 2,
+                  softWrap: true,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(color: AppColors.textSecondary),
@@ -496,7 +501,18 @@ class SectionHeader extends StatelessWidget {
           ),
         ),
         if (actionLabel != null)
-          TextButton(onPressed: onAction, child: Text(actionLabel!)),
+          Flexible(
+            flex: 0,
+            child: TextButton(
+              onPressed: onAction,
+              child: Text(
+                actionLabel!,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -607,12 +623,12 @@ class EmptyState extends StatelessWidget {
               width: context.responsiveValue(compact: 56, medium: 64),
               height: context.responsiveValue(compact: 56, medium: 64),
               decoration: BoxDecoration(
-                color: AppColors.orangePillSurface,
+                color: context.appColors.orangePillSurface,
                 borderRadius: BorderRadius.circular(AppRadius.card),
               ),
               child: Icon(
                 icon,
-                color: AppColors.accentOrange,
+                color: context.appColors.accentOrange,
                 size: context.responsiveValue(compact: 27, medium: 30),
               ),
             ),
@@ -627,7 +643,7 @@ class EmptyState extends StatelessWidget {
               TextCapitalizer.sentenceCase(message),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: AppColors.textSecondary),
+                  ?.copyWith(color: context.appColors.textSecondary),
             ),
             if (actionLabel != null) ...<Widget>[
               const SizedBox(height: AppSpacing.x4),
@@ -706,10 +722,11 @@ class AppBottomNav extends StatelessWidget {
     final double bottomInset = mediaQuery.padding.bottom;
     final double baseHeight = (compact ? 62.0 : 66.0) * textScale;
 
+    final AppThemeExtension colors = context.appColors;
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        border: Border(top: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: colors.card,
+        border: Border(top: BorderSide(color: colors.border)),
       ),
       padding: EdgeInsets.fromLTRB(
         AppSpacing.x2,
@@ -744,7 +761,8 @@ class AppBottomNav extends StatelessWidget {
     required Key buttonKey,
     required VoidCallback onTap,
   }) {
-    final Color color = selected ? AppColors.brandStart : AppColors.labels;
+    final AppThemeExtension colors = context.appColors;
+    final Color color = selected ? colors.brandStart : colors.labels;
     final Duration animDuration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : AppMotion.stateChange;
@@ -774,7 +792,7 @@ class AppBottomNav extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: selected
-                          ? AppColors.orangePillSurface
+                          ? colors.orangePillSurface
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(AppRadius.pill),
                     ),
@@ -792,8 +810,9 @@ class AppBottomNav extends StatelessWidget {
                       maxLines: 1,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: color,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                         letterSpacing: 0,
                       ),
                     ),
@@ -854,17 +873,21 @@ class DashboardCard extends StatelessWidget {
                     children: <Widget>[
                       Text(
                         title!,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        maxLines: 2,
+                        softWrap: true,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       if (subtitle != null) ...<Widget>[
                         const SizedBox(height: 2),
                         Text(
                           subtitle!,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
+                          maxLines: 2,
+                          softWrap: true,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: AppColors.textSecondary),
                         ),
                       ],
                     ],
@@ -887,16 +910,17 @@ class AppLoadingIndicator extends StatelessWidget {
   const AppLoadingIndicator({
     this.message,
     this.size = 36.0,
-    this.color = AppColors.brandStart,
+    this.color,
     super.key,
   });
 
   final String? message;
   final double size;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeExtension colors = context.appColors;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.x6),
@@ -908,7 +932,9 @@ class AppLoadingIndicator extends StatelessWidget {
               height: size,
               child: CircularProgressIndicator(
                 strokeWidth: 3.0,
-                valueColor: AlwaysStoppedAnimation<Color>(color),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  color ?? colors.brandStart,
+                ),
               ),
             ),
             if (message != null) ...<Widget>[
@@ -916,9 +942,8 @@ class AppLoadingIndicator extends StatelessWidget {
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: colors.textSecondary),
               ),
             ],
           ],
@@ -958,12 +983,12 @@ class AppErrorState extends StatelessWidget {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: AppColors.orangePillSurface,
+                color: context.appColors.errorSurface,
                 borderRadius: BorderRadius.circular(AppRadius.card),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.error_outline_rounded,
-                color: AppColors.brandStart,
+                color: context.appColors.error,
                 size: 30,
               ),
             ),
@@ -971,17 +996,15 @@ class AppErrorState extends StatelessWidget {
             Text(
               title,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: AppSpacing.x2),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: AppColors.textSecondary),
             ),
             if (onRetry != null) ...<Widget>[
               const SizedBox(height: AppSpacing.x4),

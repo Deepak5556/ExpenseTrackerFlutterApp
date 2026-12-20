@@ -182,9 +182,18 @@ void main() {
   group('Phase 12 AdsConfig & UMP Consent Tests', () {
     test('AdsConfig defaults strictly to Google official test IDs', () {
       expect(AdsConfig.useTestAds, isTrue);
-      expect(AdsConfig.testAndroidAppId, 'ca-app-pub-3940256099942544~3347511713');
-      expect(AdsConfig.bannerAdUnitId, 'ca-app-pub-3940256099942544/9214589741');
-      expect(AdsConfig.testStandardBannerId, 'ca-app-pub-3940256099942544/6300978111');
+      expect(
+        AdsConfig.testAndroidAppId,
+        'ca-app-pub-3940256099942544~3347511713',
+      );
+      expect(
+        AdsConfig.bannerAdUnitId,
+        'ca-app-pub-3940256099942544/9214589741',
+      );
+      expect(
+        AdsConfig.testStandardBannerId,
+        'ca-app-pub-3940256099942544/6300978111',
+      );
       expect(AdsConfig.isUsingProductionBanner, isFalse);
     });
 
@@ -264,7 +273,10 @@ void main() {
       );
       addTearDown(c1.dispose);
       await c1.read(adsServiceProvider.notifier).initialize();
-      expect(c1.read(adsServiceProvider).status, AdsInitializationStatus.unavailable);
+      expect(
+        c1.read(adsServiceProvider).status,
+        AdsInitializationStatus.unavailable,
+      );
       expect(c1.read(adsServiceProvider).isReadyToLoadAds, isFalse);
 
       final throwing = _ThrowingInitAdsBackend();
@@ -307,7 +319,10 @@ void main() {
         allowedContainer.read(adsServiceProvider.notifier).initialize(),
       ]);
       expect(allowedBackend.sdkInitCalls, 1);
-      expect(allowedContainer.read(adsServiceProvider).isReadyToLoadAds, isTrue);
+      expect(
+        allowedContainer.read(adsServiceProvider).isReadyToLoadAds,
+        isTrue,
+      );
       expect(
         allowedContainer.read(adsServiceProvider).isPrivacyOptionsRequired,
         isTrue,
@@ -316,213 +331,215 @@ void main() {
   });
 
   group('Phase 12 AdSlot Widget & Placement Tests', () {
-    testWidgets('1 & 2 & 5 & 6: shows loading shimmer, displays loaded banner, prevents duplicates, and disposes cleanly', (
-      WidgetTester tester,
-    ) async {
-      final _FakeAdsBackend backend = _FakeAdsBackend(autoComplete: false);
+    testWidgets(
+      '1 & 2 & 5 & 6: shows loading shimmer, displays loaded banner, prevents duplicates, and disposes cleanly',
+      (WidgetTester tester) async {
+        final _FakeAdsBackend backend = _FakeAdsBackend(autoComplete: false);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [adsBackendProvider.overrideWithValue(backend)],
-          child: const MaterialApp(
-            home: _TestAdHarness(slot: AdSlot()),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [adsBackendProvider.overrideWithValue(backend)],
+            child: const MaterialApp(home: _TestAdHarness(slot: AdSlot())),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
+        );
+        await tester.pump();
+        await tester.pump();
 
-      // 1. Loading state visible with reserved placeholder height
-      expect(find.byKey(const Key('ad-slot-loading')), findsOneWidget);
-      expect(find.byKey(const Key('ad-slot-loaded')), findsNothing);
-      expect(backend.createBannerCalls, 1);
-      expect(
-        backend.requestedAdUnitIds.single,
-        'ca-app-pub-3940256099942544/9214589741',
-      );
+        // 1. Loading state visible with reserved placeholder height
+        expect(find.byKey(const Key('ad-slot-loading')), findsOneWidget);
+        expect(find.byKey(const Key('ad-slot-loaded')), findsNothing);
+        expect(backend.createBannerCalls, 1);
+        expect(
+          backend.requestedAdUnitIds.single,
+          'ca-app-pub-3940256099942544/9214589741',
+        );
 
-      // 6. Trigger parent rebuild -> no duplicate banner load
-      await tester.pump();
-      expect(backend.createBannerCalls, 1);
+        // 6. Trigger parent rebuild -> no duplicate banner load
+        await tester.pump();
+        expect(backend.createBannerCalls, 1);
 
-      // 2. Complete load -> actual ad widget shown
-      backend.createdHandles.single.completeSuccess();
-      await tester.pump();
-      expect(find.byKey(const Key('ad-slot-loaded')), findsOneWidget);
-      expect(find.byKey(const Key('fake-admob-banner-surface')), findsOneWidget);
-      expect(find.byKey(const Key('ad-slot-loading')), findsNothing);
+        // 2. Complete load -> actual ad widget shown
+        backend.createdHandles.single.completeSuccess();
+        await tester.pump();
+        expect(find.byKey(const Key('ad-slot-loaded')), findsOneWidget);
+        expect(
+          find.byKey(const Key('fake-admob-banner-surface')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('ad-slot-loading')), findsNothing);
 
-      // 5. Dispose unmounts banner cleanly and calls dispose
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-      expect(backend.createdHandles.single.disposeCalls, 1);
-    });
+        // 5. Dispose unmounts banner cleanly and calls dispose
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        expect(backend.createdHandles.single.disposeCalls, 1);
+      },
+    );
 
-    testWidgets('3 & 4: retries failed loads with limited backoff then hides without blank space', (
-      WidgetTester tester,
-    ) async {
-      final _FakeAdsBackend backend = _FakeAdsBackend(autoSucceed: false);
+    testWidgets(
+      '3 & 4: retries failed loads with limited backoff then hides without blank space',
+      (WidgetTester tester) async {
+        final _FakeAdsBackend backend = _FakeAdsBackend(autoSucceed: false);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [adsBackendProvider.overrideWithValue(backend)],
-          child: MaterialApp(
-            home: MediaQuery(
-              data: const MediaQueryData(disableAnimations: true),
-              child: _TestAdHarness(
-                slot: AdSlot(
-                  maxRetries: 2,
-                  retryDelayBuilder: (_) => const Duration(milliseconds: 20),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [adsBackendProvider.overrideWithValue(backend)],
+            child: MaterialApp(
+              home: MediaQuery(
+                data: const MediaQueryData(disableAnimations: true),
+                child: _TestAdHarness(
+                  slot: AdSlot(
+                    maxRetries: 2,
+                    retryDelayBuilder: (_) => const Duration(milliseconds: 20),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-      // Initial attempt + 2 exponential-backoff retries = 3 total attempts
-      await tester.pump(const Duration(milliseconds: 30));
-      await tester.pump(const Duration(milliseconds: 30));
-      await tester.pumpAndSettle();
+        );
+        await tester.pump();
+        await tester.pump();
+        // Initial attempt + 2 exponential-backoff retries = 3 total attempts
+        await tester.pump(const Duration(milliseconds: 30));
+        await tester.pump(const Duration(milliseconds: 30));
+        await tester.pumpAndSettle();
 
-      expect(backend.createBannerCalls, 3);
-      expect(find.byKey(const Key('ad-slot-loading')), findsNothing);
-      expect(find.byKey(const Key('ad-slot-loaded')), findsNothing);
-      for (final _FakeBannerHandle h in backend.createdHandles) {
-        expect(h.disposeCalls, 1);
-      }
-    });
+        expect(backend.createBannerCalls, 3);
+        expect(find.byKey(const Key('ad-slot-loading')), findsNothing);
+        expect(find.byKey(const Key('ad-slot-loaded')), findsNothing);
+        for (final _FakeBannerHandle h in backend.createdHandles) {
+          expect(h.disposeCalls, 1);
+        }
+      },
+    );
 
-    testWidgets('9: calculates anchored adaptive banner width dynamically from container width', (
-      WidgetTester tester,
-    ) async {
-      Future<int> measureRequestedWidth(double width) async {
+    testWidgets(
+      '9: calculates anchored adaptive banner width dynamically from container width',
+      (WidgetTester tester) async {
+        Future<int> measureRequestedWidth(double width) async {
+          tester.view.devicePixelRatio = 1.0;
+          tester.view.physicalSize = Size(width, 720);
+          addTearDown(tester.view.reset);
+
+          final _FakeAdsBackend backend = _FakeAdsBackend(autoSucceed: true);
+          await tester.pumpWidget(
+            ProviderScope(
+              key: ValueKey<double>(width),
+              overrides: [adsBackendProvider.overrideWithValue(backend)],
+              child: const MaterialApp(home: _TestAdHarness(slot: AdSlot())),
+            ),
+          );
+          await tester.pump();
+          await tester.pumpAndSettle();
+          return backend.requestedWidths.last;
+        }
+
+        expect(await measureRequestedWidth(320), 320);
+        expect(await measureRequestedWidth(412), 412);
+      },
+    );
+
+    testWidgets(
+      '7 & 8 & 10: places single banner below AppBottomNav, above system nav inset, and never reloads across tab switches',
+      (WidgetTester tester) async {
         tester.view.devicePixelRatio = 1.0;
-        tester.view.physicalSize = Size(width, 720);
+        tester.view.physicalSize = const Size(390, 844);
         addTearDown(tester.view.reset);
 
-        final _FakeAdsBackend backend = _FakeAdsBackend(autoSucceed: true);
+        final _FakeAdsBackend backend = _FakeAdsBackend(
+          consentAllowed: true,
+          autoSucceed: true,
+          adaptiveHeight: 54,
+        );
+        final router = createAppRouter();
+        addTearDown(router.dispose);
+
         await tester.pumpWidget(
           ProviderScope(
-            key: ValueKey<double>(width),
-            overrides: [adsBackendProvider.overrideWithValue(backend)],
-            child: const MaterialApp(
-              home: _TestAdHarness(slot: AdSlot()),
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              adsBackendProvider.overrideWithValue(backend),
+            ],
+            child: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(390, 844),
+                padding: EdgeInsets.only(bottom: 34),
+                disableAnimations: true,
+              ),
+              child: MaterialApp.router(routerConfig: router),
             ),
           ),
         );
         await tester.pump();
         await tester.pumpAndSettle();
-        return backend.requestedWidths.last;
-      }
 
-      expect(await measureRequestedWidth(320), 320);
-      expect(await measureRequestedWidth(412), 412);
-    });
+        // 7. Banner exists strictly ONCE and sits BELOW AppBottomNav
+        expect(find.byType(AdSlot), findsOneWidget);
+        expect(find.byKey(const Key('ad-slot-loaded')), findsOneWidget);
 
-    testWidgets('7 & 8 & 10: places single banner below AppBottomNav, above system nav inset, and never reloads across tab switches', (
-      WidgetTester tester,
-    ) async {
-      tester.view.devicePixelRatio = 1.0;
-      tester.view.physicalSize = const Size(390, 844);
-      addTearDown(tester.view.reset);
+        final Rect navRect = tester.getRect(find.byType(AppBottomNav));
+        final Rect adRect = tester.getRect(
+          find.byKey(const Key('ad-slot-loaded')),
+        );
+        expect(adRect.top, greaterThanOrEqualTo(navRect.bottom));
 
-      final _FakeAdsBackend backend = _FakeAdsBackend(
-        consentAllowed: true,
-        autoSucceed: true,
-        adaptiveHeight: 54,
-      );
-      final router = createAppRouter();
-      addTearDown(router.dispose);
+        // 8. System navigation inset (34 dp at bottom) is respected cleanly
+        expect(adRect.bottom, lessThanOrEqualTo(844 - 34));
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            adsBackendProvider.overrideWithValue(backend),
-          ],
-          child: MediaQuery(
-            data: const MediaQueryData(
-              size: Size(390, 844),
-              padding: EdgeInsets.only(bottom: 34),
-              disableAnimations: true,
-            ),
-            child: MaterialApp.router(routerConfig: router),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pumpAndSettle();
+        final int initialCreateCount = backend.createBannerCalls;
+        expect(initialCreateCount, 1);
 
-      // 7. Banner exists strictly ONCE and sits BELOW AppBottomNav
-      expect(find.byType(AdSlot), findsOneWidget);
-      expect(find.byKey(const Key('ad-slot-loaded')), findsOneWidget);
+        // 10. Switching across Journal, Analytics, Settings, and Home never reloads banner
+        await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-1')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-3')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-4')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-0')));
+        await tester.pumpAndSettle();
 
-      final Rect navRect = tester.getRect(find.byType(AppBottomNav));
-      final Rect adRect = tester.getRect(find.byKey(const Key('ad-slot-loaded')));
-      expect(adRect.top, greaterThanOrEqualTo(navRect.bottom));
+        expect(backend.createBannerCalls, initialCreateCount);
+        expect(find.byKey(const Key('ad-slot-loaded')), findsOneWidget);
+      },
+    );
 
-      // 8. System navigation inset (34 dp at bottom) is respected cleanly
-      expect(adRect.bottom, lessThanOrEqualTo(844 - 34));
+    testWidgets(
+      '11: avoids horizontal overflow if viewport shrinks below loaded banner width',
+      (WidgetTester tester) async {
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(412, 720);
+        addTearDown(tester.view.reset);
 
-      final int initialCreateCount = backend.createBannerCalls;
-      expect(initialCreateCount, 1);
+        final _FakeAdsBackend backend = _FakeAdsBackend(
+          autoSucceed: true,
+          autoComplete: true,
+          adaptiveHeight: 54,
+        );
 
-      // 10. Switching across Journal, Analytics, Settings, and Home never reloads banner
-      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-1')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-3')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-4')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-0')));
-      await tester.pumpAndSettle();
-
-      expect(backend.createBannerCalls, initialCreateCount);
-      expect(find.byKey(const Key('ad-slot-loaded')), findsOneWidget);
-    });
-
-    testWidgets('11: avoids horizontal overflow if viewport shrinks below loaded banner width', (
-      WidgetTester tester,
-    ) async {
-      tester.view.devicePixelRatio = 1.0;
-      tester.view.physicalSize = const Size(412, 720);
-      addTearDown(tester.view.reset);
-
-      final _FakeAdsBackend backend = _FakeAdsBackend(
-        autoSucceed: true,
-        autoComplete: true,
-        adaptiveHeight: 54,
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [adsBackendProvider.overrideWithValue(backend)],
-          child: const MaterialApp(
-            home: _TestAdHarness(
-              slot: SizedBox(width: 412, child: AdSlot()),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [adsBackendProvider.overrideWithValue(backend)],
+            child: const MaterialApp(
+              home: _TestAdHarness(slot: SizedBox(width: 412, child: AdSlot())),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('ad-slot-loaded')), findsOneWidget);
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('ad-slot-loaded')), findsOneWidget);
 
-      // Shrink container narrower than the loaded 412dp ad handle without overflow error.
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [adsBackendProvider.overrideWithValue(backend)],
-          child: const MaterialApp(
-            home: _TestAdHarness(
-              slot: SizedBox(width: 300, child: AdSlot()),
+        // Shrink container narrower than the loaded 412dp ad handle without overflow error.
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [adsBackendProvider.overrideWithValue(backend)],
+            child: const MaterialApp(
+              home: _TestAdHarness(slot: SizedBox(width: 300, child: AdSlot())),
             ),
           ),
-        ),
-      );
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-    });
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 

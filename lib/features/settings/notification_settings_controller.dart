@@ -18,11 +18,12 @@ final Provider<NotificationBackend> notificationBackendProvider =
     Provider<NotificationBackend>((Ref ref) => NotificationService());
 
 final Provider<NotificationSettingsRepository>
-notificationSettingsRepositoryProvider = Provider<NotificationSettingsRepository>(
-  (Ref ref) => NotificationSettingsRepository(
-    prefs: ref.watch(notificationSharedPreferencesProvider),
-  ),
-);
+notificationSettingsRepositoryProvider =
+    Provider<NotificationSettingsRepository>(
+      (Ref ref) => NotificationSettingsRepository(
+        prefs: ref.watch(notificationSharedPreferencesProvider),
+      ),
+    );
 
 final Provider<ReminderMessageRepository> reminderMessageRepositoryProvider =
     Provider<ReminderMessageRepository>(
@@ -59,9 +60,7 @@ class NotificationSettingsState {
       permissionState == NotificationPermissionState.granted;
 
   bool get shouldPromptFirstTime =>
-      loaded &&
-      !preferences.permissionPrompted &&
-      !permissionGranted;
+      loaded && !preferences.permissionPrompted && !permissionGranted;
 
   NotificationSettingsState copyWith({
     bool? loaded,
@@ -198,8 +197,9 @@ class NotificationSettingsController
         final NotificationPreferences updated = state.preferences.copyWith(
           permissionPrompted: true,
           permanentlyDenied: false,
-          masterEnabled:
-              enableMasterOnGrant ? true : state.preferences.masterEnabled,
+          masterEnabled: enableMasterOnGrant
+              ? true
+              : state.preferences.masterEnabled,
           lastScheduledTimezone: tzName,
         );
         await _applyAndReschedule(
@@ -287,13 +287,6 @@ class NotificationSettingsController
     );
   }
 
-  Future<void> setWeeklySummary(bool enabled) async {
-    await _applyAndReschedule(
-      state.preferences.copyWith(weeklySummary: enabled),
-      now: _now(),
-    );
-  }
-
   Future<void> openSystemNotificationSettings() async {
     await _backend.openAppNotificationSettings();
   }
@@ -321,10 +314,7 @@ class NotificationSettingsController
             : (state.preferences.permissionPrompted
                   ? NotificationPermissionState.denied
                   : NotificationPermissionState.unknown);
-        state = state.copyWith(
-          permissionState: nextPerm,
-          scheduledCount: 0,
-        );
+        state = state.copyWith(permissionState: nextPerm, scheduledCount: 0);
         return;
       }
 
@@ -335,7 +325,8 @@ class NotificationSettingsController
         prefs = prefs.copyWith(permanentlyDenied: false);
       }
 
-      if (prefs.masterEnabled && (tzChanged || permissionNewlyGranted || state.scheduledCount == 0)) {
+      if (prefs.masterEnabled &&
+          (tzChanged || permissionNewlyGranted || state.scheduledCount == 0)) {
         prefs = prefs.copyWith(lastScheduledTimezone: tzName);
         await _repository.save(prefs, now: now);
         final int count = await _scheduler.reschedule(

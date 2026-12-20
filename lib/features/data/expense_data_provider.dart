@@ -2,16 +2,21 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_failure.dart';
 import '../../core/errors/auth_failure.dart';
 import '../../core/storage/cache_config.dart';
 import '../../core/storage/cache_manager.dart';
 import '../../core/utils/category_visuals.dart';
+import '../../core/utils/sharing_calculator.dart';
 import '../../core/utils/transaction_deduplicator.dart';
 import '../../models/category_model.dart';
+import '../../models/expense_allocation_model.dart';
 import '../../models/expense_category.dart';
 import '../../models/expense_transaction.dart' as exp;
+import '../../models/person_model.dart';
+import '../../models/settlement_model.dart';
 import '../../models/transaction_model.dart' as v4;
 import '../../repositories/category_repository.dart';
 import '../../repositories/expense_repository.dart';
@@ -80,6 +85,30 @@ final Provider<SyncStatus> syncStatusProvider = Provider<SyncStatus>(
   (Ref ref) => ref.watch(expenseDataProvider.select((s) => s.syncStatus)),
 );
 
+/// Memoized sharing & settlement balances computed from deduplicated expenses,
+/// explicit expense allocations, settlement records, and people profiles.
+final Provider<SharingDashboardSummary> sharingSummaryProvider =
+    Provider<SharingDashboardSummary>((Ref ref) {
+      final List<exp.ExpenseTransaction> transactions = ref.watch(
+        expenseDataProvider.select((ExpenseDataState s) => s.transactions),
+      );
+      final List<ExpenseAllocationModel> allocations = ref.watch(
+        expenseDataProvider.select((ExpenseDataState s) => s.allocations),
+      );
+      final List<SettlementModel> settlements = ref.watch(
+        expenseDataProvider.select((ExpenseDataState s) => s.settlements),
+      );
+      final List<PersonModel> people = ref.watch(
+        expenseDataProvider.select((ExpenseDataState s) => s.people),
+      );
+      return SharingCalculator.calculateBalances(
+        transactions: transactions,
+        allocations: allocations,
+        settlements: settlements,
+        people: people,
+      );
+    });
+
 class ExpenseDataState {
   const ExpenseDataState({
     this.initialized = false,
@@ -100,6 +129,11 @@ class ExpenseDataState {
     this.categories = const <ExpenseCategory>[],
     this.settings = const <String, String>{},
     this.budgets = const <String, int>{},
+    this.people = const <PersonModel>[],
+    this.allocations = const <ExpenseAllocationModel>[],
+    this.settlements = const <SettlementModel>[],
+    this.recentCategoryIds = const <String>[],
+    this.recentPersonIds = const <String>[],
     this.lastSyncTime,
     this.cachedCurrency,
     this.error,
@@ -124,6 +158,11 @@ class ExpenseDataState {
   final List<ExpenseCategory> categories;
   final Map<String, String> settings;
   final Map<String, int> budgets;
+  final List<PersonModel> people;
+  final List<ExpenseAllocationModel> allocations;
+  final List<SettlementModel> settlements;
+  final List<String> recentCategoryIds;
+  final List<String> recentPersonIds;
   final DateTime? lastSyncTime;
   final String? cachedCurrency;
   final String? error;
@@ -189,15 +228,27 @@ class ExpenseDataState {
       } catch (_) {}
     }
 
-    for (final exp.ExpenseTransaction tx in transactions) {
-      addCandidate(tx.paidBy);
-      addCandidate(tx.paidFor);
+    for (final PersonModel p in people) {
+      if (p.isActive && !p.isSelf) addCandidate(p.name);
     }
 
-    final List<String> sorted = byLower.values.toList(growable: false)
-      ..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    for (final exp.ExpenseTransaction tx in transactions) {
+      addCandidate(tx.paidBy);
+      for (final String part in tx.paidFor.split(',')) {
+        addCandidate(part);
+      }
+    }
+
+    final List<String> sorted = byLower.values.toList(
+      growable: false,
+    )..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return sorted;
   }
+
+  /// Active external people excluding `'Me'`.
+  List<PersonModel> get activePeople => people
+      .where((PersonModel p) => p.isActive && !p.isSelf)
+      .toList(growable: false);
 
   Map<String, String> get categoryIconKeys {
     final String raw = (settings['category_icons'] ?? '').trim();
@@ -213,6 +264,21 @@ class ExpenseDataState {
       }
     } catch (_) {}
     return const <String, String>{};
+  }
+
+  Map<String, int> get categoryColorIndices {
+    final String raw = (settings['category_colors'] ?? '').trim();
+    if (raw.isEmpty) return const <String, int>{};
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return <String, int>{
+          for (final MapEntry<String, dynamic> e in decoded.entries)
+            if (e.value is num) e.key: (e.value as num).toInt(),
+        };
+      }
+    } catch (_) {}
+    return const <String, int>{};
   }
 
   ExpenseDataState copyWith({
@@ -235,6 +301,11 @@ class ExpenseDataState {
     List<ExpenseCategory>? categories,
     Map<String, String>? settings,
     Map<String, int>? budgets,
+    List<PersonModel>? people,
+    List<ExpenseAllocationModel>? allocations,
+    List<SettlementModel>? settlements,
+    List<String>? recentCategoryIds,
+    List<String>? recentPersonIds,
     DateTime? lastSyncTime,
     String? cachedCurrency,
     String? error,
@@ -269,6 +340,11 @@ class ExpenseDataState {
     categories: categories ?? this.categories,
     settings: settings ?? this.settings,
     budgets: budgets ?? this.budgets,
+    people: people ?? this.people,
+    allocations: allocations ?? this.allocations,
+    settlements: settlements ?? this.settlements,
+    recentCategoryIds: recentCategoryIds ?? this.recentCategoryIds,
+    recentPersonIds: recentPersonIds ?? this.recentPersonIds,
     lastSyncTime: clearLastSync ? null : lastSyncTime ?? this.lastSyncTime,
     cachedCurrency: cachedCurrency ?? this.cachedCurrency,
     error: clearError ? null : error ?? this.error,
@@ -332,6 +408,16 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         categories: cachedSnapshot.categories,
         settings: cachedSnapshot.settings,
         budgets: cachedSnapshot.budgets,
+        people: _mergePeopleWithLegacy(
+          cachedSnapshot.people,
+          cachedSnapshot.settings,
+          cachedSnapshot.transactions,
+        ),
+        allocations: cachedSnapshot.allocations,
+        settlements: cachedSnapshot.settlements,
+        recentCategoryIds: _deriveRecentCategoryIds(
+          cachedSnapshot.transactions,
+        ),
         cachedCurrency:
             cachedSnapshot.settings['currency'] ??
             _cacheManager.selectedCurrency,
@@ -435,6 +521,18 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         categories: cachedSnapshot?.categories,
         settings: cachedSnapshot?.settings,
         budgets: cachedSnapshot?.budgets,
+        people: cachedSnapshot != null
+            ? _mergePeopleWithLegacy(
+                cachedSnapshot.people,
+                cachedSnapshot.settings,
+                cachedSnapshot.transactions,
+              )
+            : null,
+        allocations: cachedSnapshot?.allocations,
+        settlements: cachedSnapshot?.settlements,
+        recentCategoryIds: cachedSnapshot != null
+            ? _deriveRecentCategoryIds(cachedSnapshot.transactions)
+            : null,
         cachedCurrency:
             cachedSnapshot?.settings['currency'] ??
             _cacheManager.selectedCurrency,
@@ -551,6 +649,19 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       categories: cachedSnapshot?.categories ?? const <ExpenseCategory>[],
       settings: cachedSnapshot?.settings ?? const <String, String>{},
       budgets: cachedSnapshot?.budgets ?? const <String, int>{},
+      people: cachedSnapshot != null
+          ? _mergePeopleWithLegacy(
+              cachedSnapshot.people,
+              cachedSnapshot.settings,
+              cachedSnapshot.transactions,
+            )
+          : const <PersonModel>[],
+      allocations:
+          cachedSnapshot?.allocations ?? const <ExpenseAllocationModel>[],
+      settlements: cachedSnapshot?.settlements ?? const <SettlementModel>[],
+      recentCategoryIds: cachedSnapshot != null
+          ? _deriveRecentCategoryIds(cachedSnapshot.transactions)
+          : const <String>[],
       initialized: true,
       hasLoadedOnce: cachedSnapshot != null,
       isFromCache: cachedSnapshot != null,
@@ -702,11 +813,20 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       }
 
       _hydrateCategoryVisuals(resolvedSettings);
+      final List<PersonModel> mergedPeople = _mergePeopleWithLegacy(
+        snapshot.people,
+        resolvedSettings,
+        syncedTransactions,
+      );
       state = state.copyWith(
         transactions: syncedTransactions,
         categories: snapshot.categories,
         settings: resolvedSettings,
         budgets: snapshot.budgets,
+        people: mergedPeople,
+        allocations: snapshot.allocations,
+        settlements: snapshot.settlements,
+        recentCategoryIds: _deriveRecentCategoryIds(syncedTransactions),
         cachedCurrency: currencyFromSheet ?? _cacheManager.selectedCurrency,
         lastSyncTime: now,
         loading: false,
@@ -793,6 +913,9 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         categories: state.categories,
         settings: state.settings,
         budgets: state.budgets,
+        people: state.people,
+        allocations: state.allocations,
+        settlements: state.settlements,
         cachedAt: stamp,
         transactionsSyncedAt: stamp,
         categoriesSyncedAt: stamp,
@@ -856,8 +979,26 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       transactions: state.transactions
           .where((t) => t.id.trim() != cleanId)
           .toList(growable: false),
+      allocations: state.allocations
+          .where(
+            (ExpenseAllocationModel a) => a.transactionId.trim() != cleanId,
+          )
+          .toList(growable: false),
       syncStatus: SyncStatus.synced,
     );
+    if (state.isConnected &&
+        state.allocations.any(
+          (ExpenseAllocationModel a) => a.transactionId.trim() == cleanId,
+        )) {
+      unawaited(
+        _repository
+            .replaceTransactionAllocations(
+              cleanId,
+              const <ExpenseAllocationModel>[],
+            )
+            .catchError((_) {}),
+      );
+    }
     unawaited(_persistFinancialCache());
     if (state.isConnected) {
       if (_isRefreshing) {
@@ -916,6 +1057,10 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       updatedAt: item.updatedAt,
       paidBy: item.paidBy,
       paidFor: item.paidFor,
+      paidById: item.paidById,
+      paidForIds: item.paidForIds,
+      splitMethod: item.splitMethod,
+      allocationRef: item.allocationRef,
     );
   }
 
@@ -929,6 +1074,10 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     String notes = '',
     String paidBy = 'Me',
     String paidFor = 'Me',
+    String paidById = '',
+    List<String> paidForIds = const <String>[],
+    SplitMethod splitMethod = SplitMethod.equally,
+    String allocationRef = '',
   }) async {
     await _runSaving(() async {
       _mutationSeq++;
@@ -942,9 +1091,18 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         notes: notes,
         paidBy: paidBy,
         paidFor: paidFor,
+        paidById: paidById,
+        paidForIds: paidForIds,
+        splitMethod: splitMethod,
+        allocationRef: allocationRef,
+      );
+      final List<exp.ExpenseTransaction> updatedTx = upsertExpenseTransaction(
+        state.transactions,
+        item,
       );
       state = state.copyWith(
-        transactions: upsertExpenseTransaction(state.transactions, item),
+        transactions: updatedTx,
+        recentCategoryIds: _pushRecentId(state.recentCategoryIds, category.id),
         hasLoadedOnce: true,
         isFromCache: false,
         syncStatus: SyncStatus.synced,
@@ -975,13 +1133,29 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     }
     await _runSaving(() async {
       _mutationSeq++;
+      final bool hadAllocations = state.allocations.any(
+        (ExpenseAllocationModel a) => a.transactionId.trim() == cleanId,
+      );
       await _repository.deleteTransaction(
         id,
         expectedUpdatedAt: item.updatedAt,
       );
+      if (hadAllocations) {
+        try {
+          await _repository.replaceTransactionAllocations(
+            cleanId,
+            const <ExpenseAllocationModel>[],
+          );
+        } catch (_) {}
+      }
       state = state.copyWith(
         transactions: state.transactions
             .where((transaction) => transaction.id.trim() != cleanId)
+            .toList(growable: false),
+        allocations: state.allocations
+            .where(
+              (ExpenseAllocationModel a) => a.transactionId.trim() != cleanId,
+            )
             .toList(growable: false),
         syncStatus: SyncStatus.synced,
       );
@@ -1257,7 +1431,9 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       throw const FormatException('Profile name cannot be empty.');
     }
     if (trimmed.length > 60) {
-      throw const FormatException('Profile name must be 60 characters or less.');
+      throw const FormatException(
+        'Profile name must be 60 characters or less.',
+      );
     }
     if (!state.isConnected) {
       throw StateError(
@@ -1283,72 +1459,388 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     });
   }
 
-  /// Adds a unique saved person (`saved_people` in Google Sheets `Settings!A:B`),
-  /// rejecting empty or case-insensitive duplicate names and `'Me'`.
-  Future<String> addPerson(String rawName) async {
-    final String trimmed = rawName.trim();
-    if (trimmed.isEmpty) {
-      throw const FormatException('Person name is required.');
+  /// Adds a person profile with a unique name (case-insensitive) and optional notes.
+  Future<PersonModel> createPerson({
+    required String name,
+    String notes = '',
+  }) async {
+    final String? validation = validatePersonName(
+      name: name,
+      existing: state.people,
+    );
+    if (validation != null) {
+      throw FormatException(validation);
     }
-    if (trimmed.length > 50) {
-      throw const FormatException('Person name must be 50 characters or less.');
-    }
-    final String lower = trimmed.toLowerCase();
-    if (lower == 'me') {
-      throw const FormatException('"Me" is already the default option.');
-    }
-    final List<String> current = state.savedPeople;
-    if (current.any((String p) => p.trim().toLowerCase() == lower)) {
-      throw FormatException('A person named "$trimmed" already exists.');
-    }
-
-    final List<String> nextPeople = <String>[...current, trimmed]
-      ..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    final String encoded = jsonEncode(nextPeople);
-    final Map<String, String> nextSettings = <String, String>{
-      ...state.settings,
-      'saved_people': encoded,
-    };
+    final String trimmed = name.trim();
+    final String cleanNotes = notes.trim();
+    final String nowIso = DateTime.now().toUtc().toIso8601String();
+    final String slug = trimmed
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-|-$'), '');
+    final PersonModel created = PersonModel(
+      id: 'per-${slug.isEmpty ? 'p' : slug}-${const Uuid().v4().substring(0, 6)}',
+      name: trimmed,
+      notes: cleanNotes,
+      status: PersonStatus.active,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    );
+    final List<PersonModel> nextPeople = <PersonModel>[...state.people, created]
+      ..sort(
+        (PersonModel a, PersonModel b) =>
+            a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
 
     if (state.isConnected) {
       await _runSaving(() async {
-        await _repository.upsertSettings(<String, Object?>{
-          'saved_people': encoded,
-        });
+        await _repository.addPersonRecord(created);
         state = state.copyWith(
-          settings: nextSettings,
+          people: nextPeople,
           syncStatus: SyncStatus.synced,
         );
         await _persistFinancialCache();
       });
     } else {
-      state = state.copyWith(settings: nextSettings);
+      state = state.copyWith(people: nextPeople);
     }
-    return trimmed;
+    return created;
   }
 
-  /// Persists an optional category icon selection in `Settings!A:B` (`category_icons`)
-  /// without modifying the 5-column `Categories!A:E` spreadsheet schema.
-  Future<void> setCategoryIconKey(String categoryId, String iconKey) async {
-    final String cleanId = categoryId.trim();
-    if (cleanId.isEmpty || !CategoryVisuals.selectableIcons.containsKey(iconKey)) {
-      return;
+  Future<PersonModel> updatePerson(PersonModel updated) async {
+    final String? validation = validatePersonName(
+      name: updated.name,
+      existing: state.people,
+      excludePersonId: updated.id,
+    );
+    if (validation != null) {
+      throw FormatException(validation);
     }
-    CategoryVisuals.setCustomIconKey(cleanId, iconKey);
-    final Map<String, String> nextMap = <String, String>{
-      ...state.categoryIconKeys,
-      cleanId: iconKey,
-    };
-    final String encoded = jsonEncode(nextMap);
-    final Map<String, String> nextSettings = <String, String>{
-      ...state.settings,
-      'category_icons': encoded,
-    };
+    final PersonModel stamped = updated.copyWith(
+      name: updated.name.trim(),
+      notes: updated.notes.trim(),
+      updatedAt: DateTime.now().toUtc().toIso8601String(),
+    );
+    final bool existsInList = state.people.any(
+      (PersonModel p) => p.id == stamped.id,
+    );
+    final List<PersonModel> nextPeople = existsInList
+        ? state.people
+              .map((PersonModel p) => p.id == stamped.id ? stamped : p)
+              .toList(growable: false)
+        : <PersonModel>[...state.people, stamped];
+    final List<PersonModel> sorted = List<PersonModel>.of(nextPeople)
+      ..sort(
+        (PersonModel a, PersonModel b) =>
+            a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+
+    if (state.isConnected) {
+      await _runSaving(() async {
+        await _repository.updatePersonRecord(stamped);
+        state = state.copyWith(people: sorted, syncStatus: SyncStatus.synced);
+        await _persistFinancialCache();
+      });
+    } else {
+      state = state.copyWith(people: sorted);
+    }
+    return stamped;
+  }
+
+  bool isPersonReferenced(String personId) {
+    final PersonModel? person = state.people
+        .where((PersonModel p) => p.id == personId)
+        .firstOrNull;
+    final String lowerName = (person?.name ?? '').trim().toLowerCase();
+    for (final ExpenseAllocationModel a in state.allocations) {
+      if (a.personId == personId) return true;
+    }
+    for (final SettlementModel s in state.settlements) {
+      if (s.personId == personId) return true;
+    }
+    for (final exp.ExpenseTransaction tx in state.transactions) {
+      if (tx.paidById == personId || tx.paidForIds.contains(personId)) {
+        return true;
+      }
+      if (lowerName.isNotEmpty) {
+        if (tx.paidBy.trim().toLowerCase() == lowerName) return true;
+        if (tx.paidFor
+            .split(',')
+            .any((String part) => part.trim().toLowerCase() == lowerName)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Archives a person if referenced in financial records (preserving history),
+  /// or permanently removes them when unreferenced. Returns `true` if archived.
+  Future<bool> deleteOrArchivePerson(String personId) async {
+    final PersonModel? target = state.people
+        .where((PersonModel p) => p.id == personId)
+        .firstOrNull;
+    if (target == null || target.isSelf) return false;
+    final bool referenced = isPersonReferenced(personId);
+    if (referenced) {
+      await updatePerson(target.copyWith(status: PersonStatus.archived));
+      return true;
+    }
+    final List<PersonModel> remaining = state.people
+        .where((PersonModel p) => p.id != personId)
+        .toList(growable: false);
+    if (state.isConnected) {
+      await _runSaving(() async {
+        await _repository.deletePersonRecord(personId);
+        state = state.copyWith(
+          people: remaining,
+          syncStatus: SyncStatus.synced,
+        );
+        await _persistFinancialCache();
+      });
+    } else {
+      state = state.copyWith(people: remaining);
+    }
+    return false;
+  }
+
+  Future<void> restorePerson(String personId) async {
+    final PersonModel? target = state.people
+        .where((PersonModel p) => p.id == personId)
+        .firstOrNull;
+    if (target == null) return;
+    await updatePerson(target.copyWith(status: PersonStatus.active));
+  }
+
+  void recordPersonSelected(String personId) {
+    if (personId.trim().isEmpty || personId == PersonModel.selfId) return;
+    state = state.copyWith(
+      recentPersonIds: _pushRecentId(state.recentPersonIds, personId),
+    );
+  }
+
+  void recordCategorySelected(String categoryId) {
+    if (categoryId.trim().isEmpty) return;
+    state = state.copyWith(
+      recentCategoryIds: _pushRecentId(state.recentCategoryIds, categoryId),
+    );
+  }
+
+  Future<void> saveTransactionAllocations(
+    String transactionId,
+    List<ExpenseAllocationModel> allocations,
+  ) async {
+    final List<ExpenseAllocationModel> retained = state.allocations
+        .where((ExpenseAllocationModel a) => a.transactionId != transactionId)
+        .toList(growable: false);
+    final List<ExpenseAllocationModel> next = <ExpenseAllocationModel>[
+      ...retained,
+      ...allocations,
+    ];
+    if (state.isConnected) {
+      await _runSaving(() async {
+        await _repository.replaceTransactionAllocations(
+          transactionId,
+          allocations,
+        );
+        state = state.copyWith(
+          allocations: next,
+          syncStatus: SyncStatus.synced,
+        );
+        await _persistFinancialCache();
+      });
+    } else {
+      state = state.copyWith(allocations: next);
+    }
+  }
+
+  Future<SettlementModel> recordSettlement({
+    required String personId,
+    required int amountMinor,
+    required SettlementDirection direction,
+    required DateTime settlementDate,
+    String note = '',
+    String relatedTransactionId = '',
+  }) async {
+    if (personId.trim().isEmpty || personId == PersonModel.selfId) {
+      throw const FormatException('Choose a valid person for settlement.');
+    }
+    if (amountMinor <= 0) {
+      throw const FormatException(
+        'Settlement amount must be greater than zero.',
+      );
+    }
+    final SharingDashboardSummary currentSummary =
+        SharingCalculator.calculateBalances(
+          transactions: state.transactions,
+          allocations: state.allocations,
+          settlements: state.settlements,
+          people: state.people,
+        );
+    final PersonBalanceSummary? personSummary = currentSummary.summaryForPerson(
+      personId,
+    );
+    final int maxAllowed = direction == SettlementDirection.personPaidYou
+        ? (personSummary?.theyOweYouMinor ?? 0)
+        : (personSummary?.youOweThemMinor ?? 0);
+    if (maxAllowed > 0 && amountMinor > maxAllowed) {
+      throw FormatException(
+        'Amount exceeds the outstanding balance of ${(maxAllowed / 100).toStringAsFixed(2)}.',
+      );
+    }
+
+    final SettlementModel created = SettlementModel(
+      settlementId: 'set-${const Uuid().v4().substring(0, 12)}',
+      personId: personId,
+      amountMinor: amountMinor,
+      direction: direction,
+      settlementDate: settlementDate,
+      note: note.trim(),
+      relatedTransactionId: relatedTransactionId.trim(),
+      createdAt: DateTime.now().toUtc().toIso8601String(),
+    );
+    final List<SettlementModel> next = <SettlementModel>[
+      ...state.settlements,
+      created,
+    ];
+    if (state.isConnected) {
+      await _runSaving(() async {
+        await _repository.addSettlementRecord(created);
+        state = state.copyWith(
+          settlements: next,
+          syncStatus: SyncStatus.synced,
+        );
+        await _persistFinancialCache();
+      });
+    } else {
+      state = state.copyWith(settlements: next);
+    }
+    return created;
+  }
+
+  Future<void> updateSettlement(SettlementModel updated) async {
+    if (updated.amountMinor <= 0) {
+      throw const FormatException(
+        'Settlement amount must be greater than zero.',
+      );
+    }
+    final List<SettlementModel> withoutTarget = state.settlements
+        .where((SettlementModel s) => s.settlementId != updated.settlementId)
+        .toList(growable: false);
+    final SharingDashboardSummary summaryWithout =
+        SharingCalculator.calculateBalances(
+          transactions: state.transactions,
+          allocations: state.allocations,
+          settlements: withoutTarget,
+          people: state.people,
+        );
+    final PersonBalanceSummary? personSummary = summaryWithout.summaryForPerson(
+      updated.personId,
+    );
+    final int maxAllowed =
+        updated.direction == SettlementDirection.personPaidYou
+        ? (personSummary?.theyOweYouMinor ?? 0)
+        : (personSummary?.youOweThemMinor ?? 0);
+    if (maxAllowed > 0 && updated.amountMinor > maxAllowed) {
+      throw FormatException(
+        'Amount exceeds the outstanding balance of ${(maxAllowed / 100).toStringAsFixed(2)}.',
+      );
+    }
+
+    final List<SettlementModel> next = state.settlements
+        .map(
+          (SettlementModel s) =>
+              s.settlementId == updated.settlementId ? updated : s,
+        )
+        .toList(growable: false);
+    if (state.isConnected) {
+      await _runSaving(() async {
+        await _repository.updateSettlementRecord(updated);
+        state = state.copyWith(
+          settlements: next,
+          syncStatus: SyncStatus.synced,
+        );
+        await _persistFinancialCache();
+      });
+    } else {
+      state = state.copyWith(settlements: next);
+    }
+  }
+
+  Future<void> deleteSettlement(String settlementId) async {
+    final List<SettlementModel> next = state.settlements
+        .where((SettlementModel s) => s.settlementId != settlementId)
+        .toList(growable: false);
+    if (state.isConnected) {
+      await _runSaving(() async {
+        await _repository.deleteSettlementRecord(settlementId);
+        state = state.copyWith(
+          settlements: next,
+          syncStatus: SyncStatus.synced,
+        );
+        await _persistFinancialCache();
+      });
+    } else {
+      state = state.copyWith(settlements: next);
+    }
+  }
+
+  /// Backward-compatible wrapper around [createPerson] for callers accepting a
+  /// plain person name.
+  Future<String> addPerson(String rawName) async {
+    final PersonModel created = await createPerson(name: rawName);
+    return created.name;
+  }
+
+  /// Persists category icon and color customization in `Settings!A:B`
+  /// without changing the 5-column `Categories!A:E` schema.
+  Future<void> setCategoryVisual({
+    required String categoryId,
+    String? iconKey,
+    int? colorIndex,
+  }) async {
+    final String cleanId = categoryId.trim();
+    if (cleanId.isEmpty) return;
+
+    final Map<String, Object?> sheetUpdates = <String, Object?>{};
+    Map<String, String> nextSettings = <String, String>{...state.settings};
+
+    if (iconKey != null &&
+        CategoryVisuals.selectableIcons.containsKey(iconKey)) {
+      CategoryVisuals.setCustomIconKey(cleanId, iconKey);
+      final Map<String, String> nextIcons = <String, String>{
+        ...state.categoryIconKeys,
+        cleanId: iconKey,
+      };
+      final String encodedIcons = jsonEncode(nextIcons);
+      sheetUpdates['category_icons'] = encodedIcons;
+      nextSettings = <String, String>{
+        ...nextSettings,
+        'category_icons': encodedIcons,
+      };
+    }
+
+    if (colorIndex != null &&
+        colorIndex >= 0 &&
+        colorIndex < CategoryVisuals.paletteOptions.length) {
+      CategoryVisuals.setCustomColorIndex(cleanId, colorIndex);
+      final Map<String, int> nextColors = <String, int>{
+        ...state.categoryColorIndices,
+        cleanId: colorIndex,
+      };
+      final String encodedColors = jsonEncode(nextColors);
+      sheetUpdates['category_colors'] = encodedColors;
+      nextSettings = <String, String>{
+        ...nextSettings,
+        'category_colors': encodedColors,
+      };
+    }
+
+    if (sheetUpdates.isEmpty) return;
+
     if (state.isConnected) {
       try {
-        await _repository.upsertSettings(<String, Object?>{
-          'category_icons': encoded,
-        });
+        await _repository.upsertSettings(sheetUpdates);
         state = state.copyWith(settings: nextSettings);
         await _persistFinancialCache();
       } catch (_) {
@@ -1359,22 +1851,130 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     }
   }
 
+  /// Persists an optional category icon selection in `Settings!A:B` (`category_icons`)
+  /// without modifying the 5-column `Categories!A:E` spreadsheet schema.
+  Future<void> setCategoryIconKey(String categoryId, String iconKey) =>
+      setCategoryVisual(categoryId: categoryId, iconKey: iconKey);
+
   void _hydrateCategoryVisuals(Map<String, String> settingsMap) {
-    final String raw = (settingsMap['category_icons'] ?? '').trim();
-    if (raw.isEmpty) {
+    final String rawIcons = (settingsMap['category_icons'] ?? '').trim();
+    if (rawIcons.isEmpty) {
       CategoryVisuals.hydrateCustomIconKeys(const <String, String>{});
-      return;
+    } else {
+      try {
+        final Object? decoded = jsonDecode(rawIcons);
+        if (decoded is Map<String, dynamic>) {
+          CategoryVisuals.hydrateCustomIconKeys(<String, String>{
+            for (final MapEntry<String, dynamic> e in decoded.entries)
+              if (e.value is String && '${e.value}'.trim().isNotEmpty)
+                e.key: '${e.value}'.trim(),
+          });
+        }
+      } catch (_) {}
     }
-    try {
-      final Object? decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) {
-        CategoryVisuals.hydrateCustomIconKeys(<String, String>{
-          for (final MapEntry<String, dynamic> e in decoded.entries)
-            if (e.value is String && '${e.value}'.trim().isNotEmpty)
-              e.key: '${e.value}'.trim(),
-        });
+
+    final String rawColors = (settingsMap['category_colors'] ?? '').trim();
+    if (rawColors.isEmpty) {
+      CategoryVisuals.hydrateCustomColorIndices(const <String, int>{});
+    } else {
+      try {
+        final Object? decoded = jsonDecode(rawColors);
+        if (decoded is Map<String, dynamic>) {
+          CategoryVisuals.hydrateCustomColorIndices(<String, int>{
+            for (final MapEntry<String, dynamic> e in decoded.entries)
+              if (e.value is num) e.key: (e.value as num).toInt(),
+          });
+        }
+      } catch (_) {}
+    }
+  }
+
+  static List<PersonModel> _mergePeopleWithLegacy(
+    List<PersonModel> explicitPeople,
+    Map<String, String> settings,
+    List<exp.ExpenseTransaction> transactions,
+  ) {
+    final Map<String, PersonModel> byLowerName = <String, PersonModel>{};
+    final Set<String> seenIds = <String>{};
+
+    for (final PersonModel p in explicitPeople) {
+      if (p.isSelf || !seenIds.add(p.id)) continue;
+      byLowerName[p.name.trim().toLowerCase()] = p;
+    }
+
+    void addLegacyCandidate(String rawName) {
+      final String clean = rawName.trim();
+      final String lower = clean.toLowerCase();
+      if (clean.isEmpty || lower == 'me' || byLowerName.containsKey(lower)) {
+        return;
       }
-    } catch (_) {}
+      final String id = SharingCalculator.resolvePersonIdFromName(
+        rawName: clean,
+        people: explicitPeople,
+      );
+      if (id == PersonModel.selfId || !seenIds.add(id)) return;
+      byLowerName[lower] = PersonModel(
+        id: id,
+        name: clean,
+        status: PersonStatus.active,
+      );
+    }
+
+    final String rawJson = (settings['saved_people'] ?? '').trim();
+    if (rawJson.isNotEmpty) {
+      try {
+        final Object? decoded = jsonDecode(rawJson);
+        if (decoded is List<dynamic>) {
+          for (final dynamic item in decoded) {
+            if (item is String) addLegacyCandidate(item);
+          }
+        }
+      } catch (_) {}
+    }
+
+    for (final exp.ExpenseTransaction tx in transactions) {
+      addLegacyCandidate(tx.paidBy);
+      for (final String part in tx.paidFor.split(',')) {
+        addLegacyCandidate(part);
+      }
+    }
+
+    final List<PersonModel> sorted = byLowerName.values.toList(growable: false)
+      ..sort(
+        (PersonModel a, PersonModel b) =>
+            a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+    return sorted;
+  }
+
+  static List<String> _deriveRecentCategoryIds(
+    List<exp.ExpenseTransaction> transactions,
+  ) {
+    final List<exp.ExpenseTransaction> sorted =
+        List<exp.ExpenseTransaction>.of(transactions)..sort(
+          (exp.ExpenseTransaction a, exp.ExpenseTransaction b) =>
+              b.occurredAt.compareTo(a.occurredAt),
+        );
+    final List<String> recent = <String>[];
+    final Set<String> seen = <String>{};
+    for (final exp.ExpenseTransaction tx in sorted) {
+      final String cid = tx.categoryId.trim();
+      if (cid.isNotEmpty && seen.add(cid)) {
+        recent.add(cid);
+        if (recent.length >= 8) break;
+      }
+    }
+    return recent;
+  }
+
+  static List<String> _pushRecentId(List<String> current, String id) {
+    final String clean = id.trim();
+    if (clean.isEmpty) return current;
+    return <String>[
+      clean,
+      for (final String existing in current)
+        if (existing != clean) existing,
+    ].take(8).toList(growable: false);
   }
 
   Future<void> setBudget(
@@ -1453,6 +2053,14 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         categories: snapshot.categories,
         settings: snapshot.settings,
         budgets: snapshot.budgets,
+        people: _mergePeopleWithLegacy(
+          snapshot.people,
+          snapshot.settings,
+          snapshot.transactions,
+        ),
+        allocations: snapshot.allocations,
+        settlements: snapshot.settlements,
+        recentCategoryIds: _deriveRecentCategoryIds(snapshot.transactions),
         cachedCurrency: currencyFromSheet ?? _cacheManager.selectedCurrency,
         lastSyncTime: now,
         loading: false,
@@ -1496,6 +2104,11 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         categories: const <ExpenseCategory>[],
         settings: const <String, String>{},
         budgets: const <String, int>{},
+        people: const <PersonModel>[],
+        allocations: const <ExpenseAllocationModel>[],
+        settlements: const <SettlementModel>[],
+        recentCategoryIds: const <String>[],
+        recentPersonIds: const <String>[],
         hasLoadedOnce: false,
         isFromCache: false,
         syncStatus: SyncStatus.idle,

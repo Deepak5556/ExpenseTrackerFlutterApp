@@ -165,8 +165,8 @@ class GoogleMobileAdsBackend implements AdsBackend {
           FormError? formError,
         ) async {
           try {
-            final bool allowed =
-                await ConsentInformation.instance.canRequestAds();
+            final bool allowed = await ConsentInformation.instance
+                .canRequestAds();
             if (!completer.isCompleted) completer.complete(allowed);
           } catch (_) {
             if (!completer.isCompleted) completer.complete(false);
@@ -175,8 +175,8 @@ class GoogleMobileAdsBackend implements AdsBackend {
       },
       (FormError error) async {
         try {
-          final bool allowed =
-              await ConsentInformation.instance.canRequestAds();
+          final bool allowed = await ConsentInformation.instance
+              .canRequestAds();
           if (allowed) {
             if (!completer.isCompleted) completer.complete(true);
           } else {
@@ -208,9 +208,9 @@ class GoogleMobileAdsBackend implements AdsBackend {
   Future<bool> isPrivacyOptionsRequired() async {
     if (!isSupportedPlatform) return false;
     try {
-      final PrivacyOptionsRequirementStatus status =
-          await ConsentInformation.instance
-              .getPrivacyOptionsRequirementStatus();
+      final PrivacyOptionsRequirementStatus status = await ConsentInformation
+          .instance
+          .getPrivacyOptionsRequirementStatus();
       return status == PrivacyOptionsRequirementStatus.required;
     } catch (_) {
       return false;
@@ -250,10 +250,9 @@ class GoogleMobileAdsBackend implements AdsBackend {
     if (!isSupportedPlatform || widthDp <= 0) return null;
     // Standard anchored adaptive size keeps mobile banner height compact (~50-54 dp)
     // rather than getLargeAnchoredAdaptiveBannerAdSize which allocates ~70-90+ dp.
-    // ignore: deprecated_member_use
-    final AdSize? size = await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
-      widthDp,
-    );
+    final AdSize? size =
+        // ignore: deprecated_member_use
+        await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(widthDp);
     return size ?? AdSize.banner;
   }
 
@@ -323,8 +322,8 @@ class AdsService extends Notifier<AdsServiceState> {
       final bool allowed = await _backend.requestConsentAndCheckCanRequestAds(
         testDeviceIds: testDevices,
       );
-      final bool privacyOptionsNeeded =
-          await _backend.isPrivacyOptionsRequired();
+      final bool privacyOptionsNeeded = await _backend
+          .isPrivacyOptionsRequired();
 
       if (!allowed) {
         state = state.copyWith(
@@ -362,8 +361,8 @@ class AdsService extends Notifier<AdsServiceState> {
       final bool allowed = await _backend.requestConsentAndCheckCanRequestAds(
         testDeviceIds: AdsConfig.testDeviceIds,
       );
-      final bool privacyOptionsNeeded =
-          await _backend.isPrivacyOptionsRequired();
+      final bool privacyOptionsNeeded = await _backend
+          .isPrivacyOptionsRequired();
       if (allowed && !state.sdkInitialized) {
         await _backend.initializeSdk(testDeviceIds: AdsConfig.testDeviceIds);
       }

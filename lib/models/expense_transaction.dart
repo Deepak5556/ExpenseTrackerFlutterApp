@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:intl/intl.dart';
+
+import 'expense_allocation_model.dart';
 
 enum TransactionType { expense, income }
 
@@ -16,6 +20,10 @@ class ExpenseTransaction {
     this.updatedAt = '',
     this.paidBy = 'Me',
     this.paidFor = 'Me',
+    this.paidById = '',
+    this.paidForIds = const <String>[],
+    this.splitMethod = SplitMethod.equally,
+    this.allocationRef = '',
   });
 
   final String id;
@@ -30,6 +38,10 @@ class ExpenseTransaction {
   final String updatedAt;
   final String paidBy;
   final String paidFor;
+  final String paidById;
+  final List<String> paidForIds;
+  final SplitMethod splitMethod;
+  final String allocationRef;
 
   List<Object?> toSheetRow() => <Object?>[
     id,
@@ -52,12 +64,20 @@ class ExpenseTransaction {
     overrideUpdatedAt ?? updatedAt,
     sanitizeSheetText(paidBy.trim().isEmpty ? 'Me' : paidBy),
     sanitizeSheetText(paidFor.trim().isEmpty ? 'Me' : paidFor),
+    sanitizeSheetText(paidById),
+    paidForIds.isEmpty ? '' : jsonEncode(paidForIds),
+    splitMethod.name,
+    sanitizeSheetText(allocationRef),
   ];
 
   factory ExpenseTransaction.fromSheetRow(List<Object?> row) {
     String text(int index) => index < row.length ? '${row[index] ?? ''}' : '';
     final String rawPaidBy = restoreSheetText(text(11)).trim();
     final String rawPaidFor = restoreSheetText(text(12)).trim();
+    final String rawPaidById = restoreSheetText(text(13)).trim();
+    final List<String> parsedForIds = _decodeIdList(restoreSheetText(text(14)));
+    final SplitMethod method = SplitMethodX.fromStorage(text(15));
+    final String rawAllocRef = restoreSheetText(text(16)).trim();
     return ExpenseTransaction(
       id: text(0).trim(),
       type: text(1) == 'income'
@@ -74,6 +94,10 @@ class ExpenseTransaction {
       updatedAt: sheetRowVersion(row),
       paidBy: rawPaidBy.isEmpty ? 'Me' : rawPaidBy,
       paidFor: rawPaidFor.isEmpty ? 'Me' : rawPaidFor,
+      paidById: rawPaidById,
+      paidForIds: parsedForIds,
+      splitMethod: method,
+      allocationRef: rawAllocRef,
     );
   }
 
@@ -89,6 +113,10 @@ class ExpenseTransaction {
     String? updatedAt,
     String? paidBy,
     String? paidFor,
+    String? paidById,
+    List<String>? paidForIds,
+    SplitMethod? splitMethod,
+    String? allocationRef,
   }) => ExpenseTransaction(
     id: id,
     type: type ?? this.type,
@@ -102,6 +130,10 @@ class ExpenseTransaction {
     updatedAt: updatedAt ?? this.updatedAt,
     paidBy: paidBy ?? this.paidBy,
     paidFor: paidFor ?? this.paidFor,
+    paidById: paidById ?? this.paidById,
+    paidForIds: paidForIds ?? this.paidForIds,
+    splitMethod: splitMethod ?? this.splitMethod,
+    allocationRef: allocationRef ?? this.allocationRef,
   );
 
   String get monthKey => DateFormat('yyyy-MM').format(occurredAt);
@@ -129,13 +161,31 @@ String sheetRowVersion(List<Object?> row) {
   var hash = 0x811c9dc5;
   final bytes = <Object?>[
     ...row.take(10),
-    if (row.length > 11) ...row.skip(11).take(2),
-  ]
-      .map((cell) => '${cell ?? ''}')
-      .join('\u0000')
-      .codeUnits;
+    if (row.length > 11) ...row.skip(11).take(6),
+  ].map((cell) => '${cell ?? ''}').join('\u0000').codeUnits;
   for (final byte in bytes) {
     hash = ((hash ^ byte) * 0x01000193) & 0xffffffff;
   }
   return '$stored#${hash.toRadixString(16).padLeft(8, '0')}';
+}
+
+List<String> _decodeIdList(String raw) {
+  final String trimmed = raw.trim();
+  if (trimmed.isEmpty) return const <String>[];
+  if (trimmed.startsWith('[')) {
+    try {
+      final Object? decoded = jsonDecode(trimmed);
+      if (decoded is List<dynamic>) {
+        return decoded
+            .map((dynamic e) => '$e'.trim())
+            .where((String s) => s.isNotEmpty)
+            .toList(growable: false);
+      }
+    } catch (_) {}
+  }
+  return trimmed
+      .split(',')
+      .map((String s) => s.trim())
+      .where((String s) => s.isNotEmpty)
+      .toList(growable: false);
 }

@@ -156,8 +156,7 @@ class GoogleDriveService {
         pageSize: 100,
         pageToken: pageToken,
         orderBy: 'modifiedTime desc',
-        $fields:
-            'nextPageToken,files(id,name,mimeType,appProperties,modifiedTime,webViewLink,parents)',
+        $fields: 'nextPageToken,files(id,name,mimeType,appProperties,modifiedTime,webViewLink,parents)',
       );
       if (result.files != null) {
         allFiles.addAll(result.files!);
@@ -225,7 +224,8 @@ class GoogleDriveService {
               expenseAppTagKey: expenseAppTagValue,
             },
           ),
-          $fields: 'id,name,mimeType,appProperties,modifiedTime,webViewLink,parents',
+          $fields:
+              'id,name,mimeType,appProperties,modifiedTime,webViewLink,parents',
         )
         .timeout(const Duration(seconds: 20));
   }
@@ -241,8 +241,7 @@ class GoogleDriveService {
       retryGoogleRequest<drive.File>(() async {
         final Object result = await drive.DriveApi(client).files.get(
           id,
-          $fields:
-              'id,name,trashed,owners(displayName,emailAddress),modifiedTime,webViewLink,capabilities(canEdit),mimeType,appProperties,parents',
+          $fields: 'id,name,trashed,owners(displayName,emailAddress),modifiedTime,webViewLink,capabilities(canEdit),mimeType,appProperties,parents',
         );
         if (result is drive.File) return result;
         throw StateError('Drive returned unexpected file metadata.');
@@ -250,11 +249,8 @@ class GoogleDriveService {
 
   Future<void> trashFile(auth.AuthClient client, String id) =>
       retryGoogleRequest<void>(() async {
-        await drive.DriveApi(client).files.update(
-          drive.File(trashed: true),
-          id,
-          $fields: 'id,trashed',
-        );
+        await drive.DriveApi(client).files
+            .update(drive.File(trashed: true), id, $fields: 'id,trashed');
       });
 
   Future<void> deleteFilePermanently(auth.AuthClient client, String id) =>

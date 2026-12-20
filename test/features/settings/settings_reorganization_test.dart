@@ -126,7 +126,7 @@ void main() {
 
   group('Settings Page UI Reorganization Verification', () {
     testWidgets(
-      'Main Settings shows only the 4 ordered sections and hides Currency & Default Month while preserving underlying state',
+      'Main Settings shows structured Phase 5 sections and hides Currency & Default Month while preserving underlying state',
       (WidgetTester tester) async {
         final SharedPreferences prefs = await SharedPreferences.getInstance();
         final dataController = _TrackedExpenseDataController(baseData);
@@ -146,20 +146,26 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Currency and Default Month must NOT appear on Settings UI.
+        // Currency and Default Month must NOT appear as standalone Settings fields.
         expect(find.text('Currency'), findsNothing);
         expect(find.text('Default month'), findsNothing);
 
-        // Moved sections must NOT occupy main Settings page.
-        expect(find.text('Profile'), findsNothing);
-        expect(find.text('Google Sheets'), findsNothing);
-        expect(find.text('Danger zone'), findsNothing);
+        // Structured top-to-bottom section cards exist on main Settings.
+        expect(find.text('Account'), findsOneWidget);
+        expect(find.text('Appearance'), findsOneWidget);
+        expect(find.text('Expense Management'), findsOneWidget);
+        expect(find.text('Data & Synchronization'), findsOneWidget);
+        expect(find.text('Notifications'), findsOneWidget);
+        expect(find.text('Security & Privacy'), findsOneWidget);
+        expect(find.text('Reports'), findsOneWidget);
+        expect(find.text('About'), findsOneWidget);
+        expect(find.text('Weekly summary'), findsNothing);
 
         // Internal currency & default month remain intact in ExpenseDataState.
         expect(dataController.state.currency, 'INR');
         expect(dataController.state.setupMonth, '2026-11');
 
-        // Exact top-to-bottom layout order of the 4 required sections:
+        // Exact top-to-bottom layout order of key controls:
         final double navY = tester
             .getTopLeft(find.byKey(const Key('settings-navigation-tile')))
             .dy;
@@ -201,12 +207,18 @@ void main() {
         await tester.pumpAndSettle();
 
         // Initially collapsed.
+        await tester.ensureVisible(
+          find.byKey(const Key('settings-notifications-toggle')),
+        );
+        await tester.pumpAndSettle();
         expect(find.text('Notification Preferences'), findsOneWidget);
         expect(find.byKey(const Key('notif-master-switch')), findsNothing);
         final int initialSchedules = backend.scheduleCalls;
 
         // Expand header -> does NOT call schedule or cancel.
-        await tester.tap(find.byKey(const Key('settings-notifications-toggle')));
+        await tester.tap(
+          find.byKey(const Key('settings-notifications-toggle')),
+        );
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('notif-master-switch')), findsOneWidget);
         expect(backend.scheduleCalls, initialSchedules);
@@ -224,7 +236,9 @@ void main() {
         await tester.ensureVisible(
           find.byKey(const Key('settings-notifications-toggle')),
         );
-        await tester.tap(find.byKey(const Key('settings-notifications-toggle')));
+        await tester.tap(
+          find.byKey(const Key('settings-notifications-toggle')),
+        );
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('notif-master-switch')), findsNothing);
         expect(backend.scheduleCalls, schedulesAfterToggle);
@@ -255,9 +269,10 @@ void main() {
         await tester.pumpAndSettle();
 
         // Update Monthly Budget Goal directly from main Settings page.
-        await tester.tap(
+        await tester.ensureVisible(
           find.byKey(const Key('settings-monthly-budget-tile')),
         );
+        await tester.tap(find.byKey(const Key('settings-monthly-budget-tile')));
         await tester.pumpAndSettle();
         await tester.enterText(
           find.byKey(const Key('budget-goal-amount-field')),
@@ -268,9 +283,10 @@ void main() {
         expect(dataController.updatedBudgetMinor, 2500000);
 
         // Open Monthly Salary page from main Settings page and come back.
-        await tester.tap(
+        await tester.ensureVisible(
           find.byKey(const Key('settings-monthly-salary-tile')),
         );
+        await tester.tap(find.byKey(const Key('settings-monthly-salary-tile')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('salary-amount-field')), findsOneWidget);
         await tester.pageBack();
@@ -278,6 +294,9 @@ void main() {
         expect(find.byType(SettingsScreen), findsOneWidget);
 
         // Open Account Settings page and come back.
+        await tester.ensureVisible(
+          find.byKey(const Key('settings-navigation-tile')),
+        );
         await tester.tap(find.byKey(const Key('settings-navigation-tile')));
         await tester.pumpAndSettle();
         expect(find.byType(NavigationSettingsScreen), findsOneWidget);

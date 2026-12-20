@@ -20,7 +20,7 @@ Future<void> showSetBudgetGoalSheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    backgroundColor: AppColors.card,
+    backgroundColor: context.appColors.card,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -137,24 +137,20 @@ class _BudgetGoalSheetState extends State<_BudgetGoalSheet> {
         children: <Widget>[
           Text(
             'Monthly budget goal',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
           Text(
             'Track monthly spending against this target on Dashboard and Analytics.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppColors.textSecondary),
           ),
           const SizedBox(height: AppSpacing.x4),
           TextField(
             key: const Key('budget-goal-amount-field'),
             controller: _controller,
-            keyboardType: const TextInputType.numberWithOptions(
-              decimal: true,
-            ),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: FormValidators.amountInputFormatters(),
             decoration: InputDecoration(
               labelText: 'Monthly budget limit',
@@ -250,16 +246,14 @@ class BudgetGoalCard extends ConsumerWidget {
                 children: <Widget>[
                   Text(
                     'Budget',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     'Set your monthly budget goal',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.textSecondary),
                   ),
                 ],
               ),
@@ -326,14 +320,16 @@ class BudgetGoalCard extends ConsumerWidget {
                   'Monthly budget goal',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               const SizedBox(width: AppSpacing.x2),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: badgeBg,
                   borderRadius: BorderRadius.circular(14),
@@ -381,10 +377,8 @@ class BudgetGoalCard extends ConsumerWidget {
             children: <Widget>[
               Text(
                 '${formatMoney(progress.spentMinor, currency: currency)} spent',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: badgeFg,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: badgeFg, fontWeight: FontWeight.w600),
               ),
               Text(
                 'Goal ${formatMoney(progress.budgetMinor, currency: currency)}',

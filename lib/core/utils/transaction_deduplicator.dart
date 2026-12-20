@@ -144,7 +144,9 @@ List<ExpenseTransaction> upsertExpenseTransaction(
           updatedAt: item.updatedAt,
         );
 
-  final List<ExpenseTransaction> deduped = deduplicateExpenseTransactions(items);
+  final List<ExpenseTransaction> deduped = deduplicateExpenseTransactions(
+    items,
+  );
   if (cleanId.isEmpty) {
     return List<ExpenseTransaction>.unmodifiable(
       prependIfNew
@@ -214,7 +216,8 @@ List<v4.TransactionModel> upsertTransactionModel(
   );
   if (existingIdx >= 0) {
     return List<v4.TransactionModel>.unmodifiable(<v4.TransactionModel>[
-      for (int i = 0; i < deduped.length; i++) i == existingIdx ? item : deduped[i],
+      for (int i = 0; i < deduped.length; i++)
+        i == existingIdx ? item : deduped[i],
     ]);
   }
   return List<v4.TransactionModel>.unmodifiable(

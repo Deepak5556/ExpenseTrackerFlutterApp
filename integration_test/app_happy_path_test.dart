@@ -140,7 +140,8 @@ class _FakeCatRepo implements CategoryRepository {
   }) async => CategoryModel(id: name.toLowerCase(), name: name, type: type);
 
   @override
-  Future<CategoryModel> updateCategory(CategoryModel category) async => category;
+  Future<CategoryModel> updateCategory(CategoryModel category) async =>
+      category;
 
   @override
   Future<CategoryModel> archiveCategory(
@@ -163,104 +164,105 @@ class _FakeCatRepo implements CategoryRepository {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('Integration happy path: Dashboard -> Add expense -> Journal -> Analytics -> Settings against fake sheets', (
-    WidgetTester tester,
-  ) async {
-    await initializeDateFormatting('en_IN');
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'connected_spreadsheet_id': 'fake-sheet-happy-1',
-      'connected_spreadsheet_name': 'Kanakupillai_2026',
-      'connected_account_id': 'integration-user-1',
-      'connected_account_email': 'happy@kanakupillai.app',
-    });
+  testWidgets(
+    'Integration happy path: Dashboard -> Add expense -> Journal -> Analytics -> Settings against fake sheets',
+    (WidgetTester tester) async {
+      await initializeDateFormatting('en_IN');
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'connected_spreadsheet_id': 'fake-sheet-happy-1',
+        'connected_spreadsheet_name': 'Kanakupillai_2026',
+        'connected_account_id': 'integration-user-1',
+        'connected_account_email': 'happy@kanakupillai.app',
+      });
 
-    final cache = InMemoryCacheManager();
-    await cache.setSpreadsheetId('fake-sheet-happy-1');
-    await cache.setSpreadsheetName('Kanakupillai_2026');
-    await cache.setConnectedAccountId('integration-user-1');
-    await cache.setConnectedAccountEmail('happy@kanakupillai.app');
+      final cache = InMemoryCacheManager();
+      await cache.setSpreadsheetId('fake-sheet-happy-1');
+      await cache.setSpreadsheetName('Kanakupillai_2026');
+      await cache.setConnectedAccountId('integration-user-1');
+      await cache.setConnectedAccountEmail('happy@kanakupillai.app');
 
-    final authSvc = _HappyAuthService();
-    final repo = _FakeSheetsStoreRepository(auth: authSvc);
-    repo.setConnectionId('fake-sheet-happy-1');
-    final v4Repo = _FakeV4Repo(repo);
-    final catRepo = _FakeCatRepo();
+      final authSvc = _HappyAuthService();
+      final repo = _FakeSheetsStoreRepository(auth: authSvc);
+      repo.setConnectionId('fake-sheet-happy-1');
+      final v4Repo = _FakeV4Repo(repo);
+      final catRepo = _FakeCatRepo();
 
-    final router = createAppRouter(
-      initialLocation: '/home',
-      authState: () => AuthSignedIn(
-        user: _HappyGoogleUser(),
-        grantedScopes: const <String>[
-          'https://www.googleapis.com/auth/drive.file',
-        ],
-        tokenTestResult: 'ok',
-      ),
-      cacheManager: () => cache,
-    );
-    addTearDown(router.dispose);
+      final router = createAppRouter(
+        initialLocation: '/home',
+        authState: () => AuthSignedIn(
+          user: _HappyGoogleUser(),
+          grantedScopes: const <String>[
+            'https://www.googleapis.com/auth/drive.file',
+          ],
+          tokenTestResult: 'ok',
+        ),
+        cacheManager: () => cache,
+      );
+      addTearDown(router.dispose);
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          cacheManagerProvider.overrideWithValue(cache),
-          googleAuthServiceProvider.overrideWithValue(authSvc),
-          authControllerProvider.overrideWith(_HappyAuthController.new),
-          expenseRepositoryProvider.overrideWithValue(repo),
-          sheetsExpenseRepositoryProvider.overrideWithValue(v4Repo),
-          categoryRepositoryProvider.overrideWithValue(catRepo),
-          autoPromptFirstTimeNotificationsProvider.overrideWithValue(false),
-        ],
-        child: MaterialApp.router(routerConfig: router),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            cacheManagerProvider.overrideWithValue(cache),
+            googleAuthServiceProvider.overrideWithValue(authSvc),
+            authControllerProvider.overrideWith(_HappyAuthController.new),
+            expenseRepositoryProvider.overrideWithValue(repo),
+            sheetsExpenseRepositoryProvider.overrideWithValue(v4Repo),
+            categoryRepositoryProvider.overrideWithValue(catRepo),
+            autoPromptFirstTimeNotificationsProvider.overrideWithValue(false),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    // 1. Dashboard loads cleanly with fake sheet connected.
-    expect(find.text('MONTHLY BALANCE'), findsOneWidget);
+      // 1. Dashboard loads cleanly with fake sheet connected.
+      expect(find.text('MONTHLY BALANCE'), findsOneWidget);
 
-    // 2. Navigate to Add tab and record an expense.
-    await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-add')));
-    await tester.pumpAndSettle();
-    expect(find.text('Add expense'), findsOneWidget);
+      // 2. Navigate to Add tab and record an expense.
+      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-add')));
+      await tester.pumpAndSettle();
+      expect(find.text('Add expense'), findsOneWidget);
 
-    await tester.enterText(
-      find.byType(TextFormField).at(0),
-      'Metro Card Topup',
-    );
-    await tester.enterText(find.byType(TextFormField).at(1), '450');
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Food').last);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byType(FilledButton).first);
-    await tester.tap(find.byType(FilledButton).first);
-    await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'Metro Card Topup',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), '450');
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Food').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(FilledButton).first);
+      await tester.tap(find.byType(FilledButton).first);
+      await tester.pumpAndSettle();
 
-    expect(repo.v4Items, hasLength(1));
-    expect(repo.v4Items.single.title, 'Metro Card Topup');
-    expect(repo.v4Items.single.amountMinor, 45000);
+      expect(repo.v4Items, hasLength(1));
+      expect(repo.v4Items.single.title, 'Metro Card Topup');
+      expect(repo.v4Items.single.amountMinor, 45000);
 
-    // 3. Navigate to Journal and verify Journal tab renders cleanly.
-    await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-1')));
-    await tester.pumpAndSettle();
-    expect(find.text('Expense Journal'), findsOneWidget);
+      // 3. Navigate to Journal and verify Journal tab renders cleanly.
+      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Expense Journal'), findsOneWidget);
 
-    // 4. Navigate to Analytics and verify calculations & charts.
-    await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-3')));
-    await tester.pumpAndSettle();
-    expect(find.text('Analytics'), findsOneWidget);
+      // 4. Navigate to Analytics and verify calculations & charts.
+      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-3')));
+      await tester.pumpAndSettle();
+      expect(find.text('Analytics'), findsOneWidget);
 
-    // 5. Navigate to Settings and verify main items & Account Settings sub-page.
-    await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-4')));
-    await tester.pumpAndSettle();
-    expect(find.text('Account Settings'), findsOneWidget);
-    expect(find.text('Monthly salary'), findsOneWidget);
-    expect(find.text('Monthly budget goal'), findsOneWidget);
-    expect(find.text('Notification Preferences'), findsOneWidget);
+      // 5. Navigate to Settings and verify main items & Account Settings sub-page.
+      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-4')));
+      await tester.pumpAndSettle();
+      expect(find.text('Account Settings'), findsOneWidget);
+      expect(find.text('Monthly salary'), findsOneWidget);
+      expect(find.text('Monthly budget goal'), findsOneWidget);
+      expect(find.text('Notification Preferences'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('settings-navigation-tile')));
-    await tester.pumpAndSettle();
-    expect(find.text('Profile'), findsOneWidget);
-    expect(find.text('Google Sheets'), findsOneWidget);
-  });
+      await tester.tap(find.byKey(const Key('settings-navigation-tile')));
+      await tester.pumpAndSettle();
+      expect(find.text('Profile'), findsOneWidget);
+      expect(find.text('Google Sheets'), findsOneWidget);
+    },
+  );
 }

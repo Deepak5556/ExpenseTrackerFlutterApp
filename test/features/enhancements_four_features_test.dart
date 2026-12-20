@@ -89,8 +89,10 @@ class _FakeProfileExpenseRepository extends ExpenseRepository {
       throw const SocketException('No internet connection.');
     }
     final String id = spreadsheetId ?? 'sheet-1';
-    final Map<String, String> target =
-        settingsBySheetId.putIfAbsent(id, () => <String, String>{});
+    final Map<String, String> target = settingsBySheetId.putIfAbsent(
+      id,
+      () => <String, String>{},
+    );
     for (final MapEntry<String, Object?> e in updates.entries) {
       target[e.key] = '${e.value ?? ''}';
     }
@@ -158,7 +160,8 @@ class _FakeCategoryRepo implements CategoryRepository {
   }) async => 0;
 
   @override
-  Future<CategoryModel> updateCategory(CategoryModel category) async => category;
+  Future<CategoryModel> updateCategory(CategoryModel category) async =>
+      category;
 }
 
 class _FakeSheetsExpenseRepo implements ExpenseRepositoryV4 {
@@ -248,10 +251,11 @@ void main() {
       );
       expect(page0.window.start, DateTime(2025, 12, 29));
       expect(page0.window.end, DateTime(2026, 1, 2));
-      expect(
-        page0.items.map((e) => e.id).toSet(),
-        <String>{'new-1', 'new-2', 'yr-cross'},
-      );
+      expect(page0.items.map((e) => e.id).toSet(), <String>{
+        'new-1',
+        'new-2',
+        'yr-cross',
+      });
       expect(page0.window.hasPrevious, isFalse);
       expect(page0.window.hasNext, isTrue);
 
@@ -276,10 +280,10 @@ void main() {
       );
       expect(leapPage.window.start, DateTime(2024, 2, 20));
       expect(leapPage.window.end, DateTime(2024, 2, 29));
-      expect(
-        leapPage.items.map((e) => e.id).toSet(),
-        <String>{'leap-day', 'leap-before'},
-      );
+      expect(leapPage.items.map((e) => e.id).toSet(), <String>{
+        'leap-day',
+        'leap-before',
+      });
 
       // Editing date moves transaction to target page cleanly
       final edited = makeTx('leap-day', DateTime(2024, 2, 5, 9));
@@ -301,68 +305,74 @@ void main() {
       expect(movedTargetPage.items.map((e) => e.id), <String>['leap-day']);
     });
 
-    testWidgets('JournalScreen navigates Previous/Next pages without refetching Google Sheets and handles empty ranges', (
-      WidgetTester tester,
-    ) async {
-      final DateTime now = DateTime.now();
-      final DateTime today = DateTime(now.year, now.month, now.day, 11);
-      final DateTime olderDay = DateTime(today.year, today.month, today.day - 10, 11);
-      final List<ExpenseTransaction> txs = <ExpenseTransaction>[
-        makeTx('recent', today, title: 'Recent Lunch'),
-        makeTx('older', olderDay, title: 'Older Dinner'),
-      ];
+    testWidgets(
+      'JournalScreen navigates Previous/Next pages without refetching Google Sheets and handles empty ranges',
+      (WidgetTester tester) async {
+        final DateTime now = DateTime.now();
+        final DateTime today = DateTime(now.year, now.month, now.day, 11);
+        final DateTime olderDay = DateTime(
+          today.year,
+          today.month,
+          today.day - 10,
+          11,
+        );
+        final List<ExpenseTransaction> txs = <ExpenseTransaction>[
+          makeTx('recent', today, title: 'Recent Lunch'),
+          makeTx('older', olderDay, title: 'Older Dinner'),
+        ];
 
-      final controller = _StaticDataController(
-        ExpenseDataState(
-          initialized: true,
-          hasLoadedOnce: true,
-          spreadsheetId: 'sheet-1',
-          spreadsheetName: 'Ledger',
-          transactions: txs,
-          categories: defaultExpenseCategories,
-        ),
-      );
+        final controller = _StaticDataController(
+          ExpenseDataState(
+            initialized: true,
+            hasLoadedOnce: true,
+            spreadsheetId: 'sheet-1',
+            spreadsheetName: 'Ledger',
+            transactions: txs,
+            categories: defaultExpenseCategories,
+          ),
+        );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            expenseDataProvider.overrideWith(() => controller),
-          ],
-          child: const MaterialApp(home: JournalScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              expenseDataProvider.overrideWith(() => controller),
+            ],
+            child: const MaterialApp(home: JournalScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Long-press month pill to view "All dates" cleanly across month transitions
-      await tester.longPress(find.byIcon(Icons.calendar_month_outlined));
-      await tester.pumpAndSettle();
+        // Long-press month pill to view "All dates" cleanly across month transitions
+        await tester.longPress(find.byIcon(Icons.calendar_month_outlined));
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('journal-pagination-bar')), findsOneWidget);
-      expect(find.text('Recent Lunch'), findsOneWidget);
-      expect(find.text('Older Dinner'), findsNothing);
+        expect(find.byKey(const Key('journal-pagination-bar')), findsOneWidget);
+        expect(find.text('Recent Lunch'), findsOneWidget);
+        expect(find.text('Older Dinner'), findsNothing);
 
-      // Navigate Next -> shows empty gap page, then Next -> shows Older Dinner, zero network refetches
-      await tester.tap(find.byKey(const Key('journal-next-page-btn')));
-      await tester.pumpAndSettle();
-      expect(find.text('Recent Lunch'), findsNothing);
-      expect(controller.refreshCalls, 0);
+        // Navigate Next -> shows empty gap page, then Next -> shows Older Dinner, zero network refetches
+        await tester.tap(find.byKey(const Key('journal-next-page-btn')));
+        await tester.pumpAndSettle();
+        expect(find.text('Recent Lunch'), findsNothing);
+        expect(controller.refreshCalls, 0);
 
-      // Switch to 10-day window -> resets to page 0 and reaches Older Dinner on page 1
-      await tester.tap(find.byKey(const Key('journal-page-size-btn')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('10 days per page'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('journal-next-page-btn')));
-      await tester.pumpAndSettle();
-      expect(find.text('Older Dinner'), findsOneWidget);
-      expect(controller.refreshCalls, 0);
+        // Switch to 10-day window -> resets to page 0 and reaches Older Dinner on page 1
+        await tester.tap(find.byKey(const Key('journal-page-size-btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('10 days per page'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('journal-next-page-btn')));
+        await tester.pumpAndSettle();
+        expect(find.text('Older Dinner'), findsOneWidget);
+        expect(controller.refreshCalls, 0);
 
-      // Previous returns to page 0 with Recent Lunch
-      await tester.tap(find.byKey(const Key('journal-prev-page-btn')));
-      await tester.pumpAndSettle();
-      expect(find.text('Recent Lunch'), findsOneWidget);
-    });
+        // Previous returns to page 0 with Recent Lunch
+        await tester.tap(find.byKey(const Key('journal-prev-page-btn')));
+        await tester.pumpAndSettle();
+        expect(find.text('Recent Lunch'), findsOneWidget);
+      },
+    );
   });
 
   group('Feature 2: Exact Amount Field Calculator', () {
@@ -372,209 +382,220 @@ void main() {
       expect(AmountCalculator.evaluate('25 × 4').formattedAmount, '100');
       expect(AmountCalculator.evaluate('1000 ÷ 4').formattedAmount, '250');
       expect(AmountCalculator.evaluate('0.1 + 0.2').formattedAmount, '0.30');
-      expect(AmountCalculator.evaluate('(150 + 50) × 1.5').formattedAmount, '300');
+      expect(
+        AmountCalculator.evaluate('(150 + 50) × 1.5').formattedAmount,
+        '300',
+      );
       expect(AmountCalculator.evaluate('-50 + 100').formattedAmount, '50');
 
       expect(AmountCalculator.evaluate('100 ÷ 0').isValid, isFalse);
-      expect(AmountCalculator.evaluate('100 ÷ 0').errorMessage, contains('zero'));
+      expect(
+        AmountCalculator.evaluate('100 ÷ 0').errorMessage,
+        contains('zero'),
+      );
       expect(AmountCalculator.evaluate('50 - 100').isValid, isFalse);
       expect(AmountCalculator.evaluate('50 - 50').isValid, isFalse);
       expect(AmountCalculator.evaluate('12.3.4').isValid, isFalse);
       expect(AmountCalculator.evaluate('100 +').isValid, isFalse);
     });
 
-    testWidgets('Calculator icon opens modal, applies result to Amount without auto-saving, and close preserves previous value', (
-      WidgetTester tester,
-    ) async {
-      tester.view.devicePixelRatio = 1.0;
-      tester.view.physicalSize = const Size(320, 640);
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'Calculator icon opens modal, applies result to Amount without auto-saving, and close preserves previous value',
+      (WidgetTester tester) async {
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(320, 640);
+        addTearDown(tester.view.reset);
 
-      final fakeRepo = _FakeSheetsExpenseRepo();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            sheetsExpenseRepositoryProvider.overrideWithValue(fakeRepo),
-            categoryRepositoryProvider.overrideWithValue(_FakeCategoryRepo()),
-          ],
-          child: const MaterialApp(
-            home: AddTransactionScreen(initialType: 'expense'),
+        final fakeRepo = _FakeSheetsExpenseRepo();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              sheetsExpenseRepositoryProvider.overrideWithValue(fakeRepo),
+              categoryRepositoryProvider.overrideWithValue(_FakeCategoryRepo()),
+            ],
+            child: const MaterialApp(
+              home: AddTransactionScreen(initialType: 'expense'),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Enter initial amount
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Amount'),
-        '150',
-      );
-      await tester.pump();
+        // Enter initial amount
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Amount'),
+          '150',
+        );
+        await tester.pump();
 
-      // Open calculator -> close without applying -> preserves 150
-      await tester.tap(find.byKey(const Key('amount-calculator-btn')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('calc-key-clear')));
-      await tester.tap(find.byKey(const Key('calc-key-9')));
-      await tester.tap(find.byKey(const Key('calculator-close-btn')));
-      await tester.pumpAndSettle();
+        // Open calculator -> close without applying -> preserves 150
+        await tester.tap(find.byKey(const Key('amount-calculator-btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('calc-key-clear')));
+        await tester.tap(find.byKey(const Key('calc-key-9')));
+        await tester.tap(find.byKey(const Key('calculator-close-btn')));
+        await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(TextFormField, '150'), findsOneWidget);
-      expect(fakeRepo.addCalls, 0);
+        expect(find.widgetWithText(TextFormField, '150'), findsOneWidget);
+        expect(fakeRepo.addCalls, 0);
 
-      // Open calculator -> compute 150 + 50 -> Use result -> populates 200 without saving
-      await tester.tap(find.byKey(const Key('amount-calculator-btn')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('calc-key-add')));
-      await tester.tap(find.byKey(const Key('calc-key-5')));
-      await tester.tap(find.byKey(const Key('calc-key-0')));
-      await tester.pump();
-      expect(find.text('= ₹200'), findsWidgets);
+        // Open calculator -> compute 150 + 50 -> Use result -> populates 200 without saving
+        await tester.tap(find.byKey(const Key('amount-calculator-btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('calc-key-add')));
+        await tester.tap(find.byKey(const Key('calc-key-5')));
+        await tester.tap(find.byKey(const Key('calc-key-0')));
+        await tester.pump();
+        expect(find.text('= ₹200'), findsWidgets);
 
-      await tester.tap(find.byKey(const Key('calculator-apply-btn')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('calculator-apply-btn')));
+        await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(TextFormField, '200'), findsOneWidget);
-      expect(fakeRepo.addCalls, 0);
+        expect(find.widgetWithText(TextFormField, '200'), findsOneWidget);
+        expect(fakeRepo.addCalls, 0);
 
-      // Add Income mode also supports calculator backspace + division-by-zero validation
-      await tester.tap(find.text('Income'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('amount-calculator-btn')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('calc-key-div')));
-      await tester.tap(find.byKey(const Key('calc-key-0')));
-      await tester.pump();
-      expect(find.text('Cannot divide by zero'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('calc-key-backspace')));
-      await tester.tap(find.byKey(const Key('calc-key-4')));
-      await tester.pump();
-      expect(find.text('= ₹50'), findsWidgets);
-      await tester.tap(find.byKey(const Key('calculator-apply-btn')));
-      await tester.pumpAndSettle();
-      expect(find.widgetWithText(TextFormField, '50'), findsOneWidget);
-      expect(fakeRepo.addCalls, 0);
-    });
+        // Add Income mode also supports calculator backspace + division-by-zero validation
+        await tester.tap(find.text('Income'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('amount-calculator-btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('calc-key-div')));
+        await tester.tap(find.byKey(const Key('calc-key-0')));
+        await tester.pump();
+        expect(find.text('Cannot divide by zero'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('calc-key-backspace')));
+        await tester.tap(find.byKey(const Key('calc-key-4')));
+        await tester.pump();
+        expect(find.text('= ₹50'), findsWidgets);
+        await tester.tap(find.byKey(const Key('calculator-apply-btn')));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(TextFormField, '50'), findsOneWidget);
+        expect(fakeRepo.addCalls, 0);
+      },
+    );
   });
 
   group('Feature 3: Android Back Navigation & Double-Back Exit', () {
-    testWidgets('Back from secondary tabs goes to Home first; dirty Add prompts Stay/Discard; Home double-back respects 2s window; dialog closes first', (
-      WidgetTester tester,
-    ) async {
-      DateTime fakeNow = DateTime(2026, 12, 18, 12, 0, 0);
-      int exitCalls = 0;
+    testWidgets(
+      'Back from secondary tabs goes to Home first; dirty Add prompts Stay/Discard; Home double-back respects 2s window; dialog closes first',
+      (WidgetTester tester) async {
+        DateTime fakeNow = DateTime(2026, 12, 18, 12, 0, 0);
+        int exitCalls = 0;
 
-      final router = createAppRouter(initialLocation: '/home');
-      addTearDown(router.dispose);
+        final router = createAppRouter(initialLocation: '/home');
+        addTearDown(router.dispose);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-            clockProvider.overrideWithValue(() => fakeNow),
-            exitAppHandlerProvider.overrideWithValue(() async {
-              exitCalls++;
-            }),
-            sheetsExpenseRepositoryProvider.overrideWithValue(
-              _FakeSheetsExpenseRepo(),
-            ),
-            categoryRepositoryProvider.overrideWithValue(_FakeCategoryRepo()),
-          ],
-          child: MaterialApp.router(routerConfig: router),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              clockProvider.overrideWithValue(() => fakeNow),
+              exitAppHandlerProvider.overrideWithValue(() async {
+                exitCalls++;
+              }),
+              sheetsExpenseRepositoryProvider.overrideWithValue(
+                _FakeSheetsExpenseRepo(),
+              ),
+              categoryRepositoryProvider.overrideWithValue(_FakeCategoryRepo()),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // 1. Settings -> system back -> Home
-      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-4')));
-      await tester.pumpAndSettle();
-      expect(find.byType(SettingsScreen), findsOneWidget);
-      await _sendSystemBack(tester);
-      expect(find.byType(HomeScreen), findsOneWidget);
-      expect(exitCalls, 0);
+        // 1. Settings -> system back -> Home
+        await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-4')));
+        await tester.pumpAndSettle();
+        expect(find.byType(SettingsScreen), findsOneWidget);
+        await _sendSystemBack(tester);
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(exitCalls, 0);
 
-      // 2. Journal -> system back -> Home
-      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-1')));
-      await tester.pumpAndSettle();
-      expect(find.byType(JournalScreen), findsOneWidget);
-      await _sendSystemBack(tester);
-      expect(find.byType(HomeScreen), findsOneWidget);
+        // 2. Journal -> system back -> Home
+        await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-1')));
+        await tester.pumpAndSettle();
+        expect(find.byType(JournalScreen), findsOneWidget);
+        await _sendSystemBack(tester);
+        expect(find.byType(HomeScreen), findsOneWidget);
 
-      // 3. Analytics -> system back -> Home
-      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-3')));
-      await tester.pumpAndSettle();
-      expect(find.byType(AnalyticsScreen), findsOneWidget);
-      await _sendSystemBack(tester);
-      expect(find.byType(HomeScreen), findsOneWidget);
+        // 3. Analytics -> system back -> Home
+        await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-3')));
+        await tester.pumpAndSettle();
+        expect(find.byType(AnalyticsScreen), findsOneWidget);
+        await _sendSystemBack(tester);
+        expect(find.byType(HomeScreen), findsOneWidget);
 
-      // 4. Nested navigation (Settings -> Account Settings -> Categories) pops step by step cleanly back to Home
-      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-4')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('settings-navigation-tile')));
-      await tester.pumpAndSettle();
-      expect(find.byType(NavigationSettingsScreen), findsOneWidget);
-      await tester.tap(find.text('Categories'));
-      await tester.pumpAndSettle();
-      expect(find.byType(CategoriesScreen), findsOneWidget);
+        // 4. Nested navigation (Settings -> Account Settings -> Categories) pops step by step cleanly back to Home
+        await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-4')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('settings-navigation-tile')));
+        await tester.pumpAndSettle();
+        expect(find.byType(NavigationSettingsScreen), findsOneWidget);
+        await tester.tap(find.text('Categories'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CategoriesScreen), findsOneWidget);
 
-      await _sendSystemBack(tester);
-      expect(find.byType(NavigationSettingsScreen), findsOneWidget);
-      await _sendSystemBack(tester);
-      expect(find.byType(SettingsScreen), findsOneWidget);
-      await _sendSystemBack(tester);
-      expect(find.byType(HomeScreen), findsOneWidget);
+        await _sendSystemBack(tester);
+        expect(find.byType(NavigationSettingsScreen), findsOneWidget);
+        await _sendSystemBack(tester);
+        expect(find.byType(SettingsScreen), findsOneWidget);
+        await _sendSystemBack(tester);
+        expect(find.byType(HomeScreen), findsOneWidget);
 
-      // 5. Add Expense clean -> Back goes straight to Home; dirty -> Stay/Discard dialog; modal open closes modal first
-      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-add')));
-      await tester.pumpAndSettle();
-      expect(find.byType(AddTransactionScreen), findsOneWidget);
+        // 5. Add Expense clean -> Back goes straight to Home; dirty -> Stay/Discard dialog; modal open closes modal first
+        await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-add')));
+        await tester.pumpAndSettle();
+        expect(find.byType(AddTransactionScreen), findsOneWidget);
 
-      // Open calculator modal then press system back -> closes modal only, stays on Add
-      await tester.tap(find.byKey(const Key('amount-calculator-btn')));
-      await tester.pumpAndSettle();
-      expect(find.text('Amount calculator'), findsOneWidget);
-      await _sendSystemBack(tester);
-      expect(find.text('Amount calculator'), findsNothing);
-      expect(find.byType(AddTransactionScreen), findsOneWidget);
+        // Open calculator modal then press system back -> closes modal only, stays on Add
+        await tester.tap(find.byKey(const Key('amount-calculator-btn')));
+        await tester.pumpAndSettle();
+        expect(find.text('Amount calculator'), findsOneWidget);
+        await _sendSystemBack(tester);
+        expect(find.text('Amount calculator'), findsNothing);
+        expect(find.byType(AddTransactionScreen), findsOneWidget);
 
-      // Clean back goes straight to Home
-      await _sendSystemBack(tester);
-      expect(find.byType(HomeScreen), findsOneWidget);
+        // Clean back goes straight to Home
+        await _sendSystemBack(tester);
+        expect(find.byType(HomeScreen), findsOneWidget);
 
-      // Re-open Add, make dirty, press back -> Stay keeps form; Discard goes to Home
-      await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-add')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Title'),
-        'Unsaved coffee',
-      );
-      await tester.pump();
-      await _sendSystemBack(tester);
-      expect(find.text('Discard unsaved changes?'), findsOneWidget);
-      await tester.tap(find.text('Stay'));
-      await tester.pumpAndSettle();
-      expect(find.widgetWithText(TextFormField, 'Unsaved coffee'), findsOneWidget);
+        // Re-open Add, make dirty, press back -> Stay keeps form; Discard goes to Home
+        await tester.tap(find.byKey(const ValueKey<String>('bottom-nav-add')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Title'),
+          'Unsaved coffee',
+        );
+        await tester.pump();
+        await _sendSystemBack(tester);
+        expect(find.text('Unsaved Changes'), findsOneWidget);
+        await tester.tap(find.text('Stay Here'));
+        await tester.pumpAndSettle();
+        expect(
+          find.widgetWithText(TextFormField, 'Unsaved coffee'),
+          findsOneWidget,
+        );
 
-      await _sendSystemBack(tester);
-      await tester.tap(find.text('Discard'));
-      await tester.pumpAndSettle();
-      expect(find.byType(HomeScreen), findsOneWidget);
+        await _sendSystemBack(tester);
+        await tester.tap(find.text('Discard Changes'));
+        await tester.pumpAndSettle();
+        expect(find.byType(HomeScreen), findsOneWidget);
 
-      // 6. On Home: first back shows "Press back again to exit", after >2s resets, within <=2s exits
-      await _sendSystemBack(tester);
-      expect(find.text('Press back again to exit'), findsOneWidget);
-      expect(exitCalls, 0);
+        // 6. On Home: first back shows "Press back again to exit", after >2s resets, within <=2s exits
+        await _sendSystemBack(tester);
+        expect(find.text('Press back again to exit'), findsOneWidget);
+        expect(exitCalls, 0);
 
-      fakeNow = fakeNow.add(const Duration(seconds: 3));
-      await _sendSystemBack(tester);
-      expect(find.text('Press back again to exit'), findsOneWidget);
-      expect(exitCalls, 0);
+        fakeNow = fakeNow.add(const Duration(seconds: 3));
+        await _sendSystemBack(tester);
+        expect(find.text('Press back again to exit'), findsOneWidget);
+        expect(exitCalls, 0);
 
-      fakeNow = fakeNow.add(const Duration(seconds: 1));
-      await _sendSystemBack(tester);
-      expect(exitCalls, 1);
-    });
+        fakeNow = fakeNow.add(const Duration(seconds: 1));
+        await _sendSystemBack(tester);
+        expect(exitCalls, 1);
+      },
+    );
   });
 
   group('Feature 4: Google Account Name & Editable Profile Name', () {
@@ -616,11 +637,10 @@ void main() {
           displayName: 'Alice Gmail',
         ),
       );
-      final _FakeProfileExpenseRepository repoA =
-          _FakeProfileExpenseRepository(
-            authService: authA,
-            settingsBySheetId: remoteSheets,
-          );
+      final _FakeProfileExpenseRepository repoA = _FakeProfileExpenseRepository(
+        authService: authA,
+        settingsBySheetId: remoteSheets,
+      );
       await cache.setConnectedAccountId('uid-a');
       await cache.setConnectedAccountEmail('alice@gmail.com');
       await cache.saveAccountConnection(
@@ -683,101 +703,105 @@ void main() {
         containerA.read(expenseDataProvider).displayName,
         'Saved Custom Name',
       );
-      expect(remoteSheets['sheet-custom']!['profile_name'], 'Saved Custom Name');
-    });
-
-    testWidgets('ProfileScreen edits & validates profile name and HomeScreen displays saved profile_name', (
-      WidgetTester tester,
-    ) async {
-      final InMemoryCacheManager cache = InMemoryCacheManager();
-      final Map<String, Map<String, String>> remoteSheets =
-          <String, Map<String, String>>{
-            'sheet-1': <String, String>{
-              'currency': 'INR',
-              'profile_name': 'Initial Sheet Name',
-              'displayName': 'Initial Sheet Name',
-            },
-          };
-      final _FakeAuthService fakeAuth = _FakeAuthService(
-        _FakeGoogleAccount(
-          id: 'uid-1',
-          email: 'deepak@gmail.com',
-          displayName: 'Google Account Raw Name',
-        ),
-      );
-      final _FakeProfileExpenseRepository fakeRepo =
-          _FakeProfileExpenseRepository(
-            authService: fakeAuth,
-            settingsBySheetId: remoteSheets,
-          );
-      fakeRepo.setConnectionId('sheet-1');
-      await cache.setConnectedAccountId('uid-1');
-      await cache.setConnectedAccountEmail('deepak@gmail.com');
-      await cache.saveAccountConnection(
-        const AccountSpreadsheetConnection(
-          accountId: 'uid-1',
-          accountEmail: 'deepak@gmail.com',
-          spreadsheetId: 'sheet-1',
-          spreadsheetName: 'My Ledger',
-          financialYear: 2026,
-        ),
-      );
-
-      final container = ProviderContainer(
-        overrides: [
-          cacheManagerProvider.overrideWithValue(cache),
-          googleAuthServiceProvider.overrideWithValue(fakeAuth),
-          expenseRepositoryProvider.overrideWithValue(fakeRepo),
-        ],
-      );
-      addTearDown(container.dispose);
-      await container.read(expenseDataProvider.notifier).initialize();
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(home: ProfileScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
-
       expect(
-        tester
-            .widget<Text>(find.byKey(const Key('profile-display-name-text')))
-            .data,
-        'Initial Sheet Name',
+        remoteSheets['sheet-custom']!['profile_name'],
+        'Saved Custom Name',
       );
-
-      // Whitespace-only name blocked by validation
-      await tester.tap(find.byKey(const Key('profile-edit-name-btn')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('profile-name-field')),
-        '   ',
-      );
-      await tester.tap(find.byKey(const Key('profile-save-name-btn')));
-      await tester.pumpAndSettle();
-      expect(find.text('Profile name cannot be empty'), findsOneWidget);
-
-      // Valid edit saves trimmed name to Google Sheets
-      await tester.enterText(
-        find.byKey(const Key('profile-name-field')),
-        '  Deepak Viji  ',
-      );
-      await tester.tap(find.byKey(const Key('profile-save-name-btn')));
-      await tester.pumpAndSettle();
-      expect(remoteSheets['sheet-1']!['profile_name'], 'Deepak Viji');
-
-      // HomeScreen header shows updated saved profile name, NOT raw Google name
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(home: HomeScreen()),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Deepak Viji'), findsOneWidget);
-      expect(find.text('Google Account Raw Name'), findsNothing);
     });
+
+    testWidgets(
+      'ProfileScreen edits & validates profile name and HomeScreen displays saved profile_name',
+      (WidgetTester tester) async {
+        final InMemoryCacheManager cache = InMemoryCacheManager();
+        final Map<String, Map<String, String>> remoteSheets =
+            <String, Map<String, String>>{
+              'sheet-1': <String, String>{
+                'currency': 'INR',
+                'profile_name': 'Initial Sheet Name',
+                'displayName': 'Initial Sheet Name',
+              },
+            };
+        final _FakeAuthService fakeAuth = _FakeAuthService(
+          _FakeGoogleAccount(
+            id: 'uid-1',
+            email: 'deepak@gmail.com',
+            displayName: 'Google Account Raw Name',
+          ),
+        );
+        final _FakeProfileExpenseRepository fakeRepo =
+            _FakeProfileExpenseRepository(
+              authService: fakeAuth,
+              settingsBySheetId: remoteSheets,
+            );
+        fakeRepo.setConnectionId('sheet-1');
+        await cache.setConnectedAccountId('uid-1');
+        await cache.setConnectedAccountEmail('deepak@gmail.com');
+        await cache.saveAccountConnection(
+          const AccountSpreadsheetConnection(
+            accountId: 'uid-1',
+            accountEmail: 'deepak@gmail.com',
+            spreadsheetId: 'sheet-1',
+            spreadsheetName: 'My Ledger',
+            financialYear: 2026,
+          ),
+        );
+
+        final container = ProviderContainer(
+          overrides: [
+            cacheManagerProvider.overrideWithValue(cache),
+            googleAuthServiceProvider.overrideWithValue(fakeAuth),
+            expenseRepositoryProvider.overrideWithValue(fakeRepo),
+          ],
+        );
+        addTearDown(container.dispose);
+        await container.read(expenseDataProvider.notifier).initialize();
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: ProfileScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('profile-display-name-text')))
+              .data,
+          'Initial Sheet Name',
+        );
+
+        // Whitespace-only name blocked by validation
+        await tester.tap(find.byKey(const Key('profile-edit-name-btn')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('profile-name-field')),
+          '   ',
+        );
+        await tester.tap(find.byKey(const Key('profile-save-name-btn')));
+        await tester.pumpAndSettle();
+        expect(find.text('Profile name cannot be empty'), findsOneWidget);
+
+        // Valid edit saves trimmed name to Google Sheets
+        await tester.enterText(
+          find.byKey(const Key('profile-name-field')),
+          '  Deepak Viji  ',
+        );
+        await tester.tap(find.byKey(const Key('profile-save-name-btn')));
+        await tester.pumpAndSettle();
+        expect(remoteSheets['sheet-1']!['profile_name'], 'Deepak Viji');
+
+        // HomeScreen header shows updated saved profile name, NOT raw Google name
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: HomeScreen()),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Deepak Viji'), findsOneWidget);
+        expect(find.text('Google Account Raw Name'), findsNothing);
+      },
+    );
   });
 }

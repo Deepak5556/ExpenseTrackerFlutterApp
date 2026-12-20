@@ -216,206 +216,193 @@ void main() {
       return container;
     }
 
-    test(
-      'Scenarios 1, 2, 3, 4: First-time permission grant, deny, and permanent denial',
-      () async {
-        backend.grantOnRequest = true;
-        final container1 = await createContainer();
+    test('Scenarios 1, 2, 3, 4: First-time permission grant, deny, and permanent denial', () async {
+      backend.grantOnRequest = true;
+      final container1 = await createContainer();
+      expect(
+        container1
+            .read(notificationSettingsControllerProvider)
+            .shouldPromptFirstTime,
+        isTrue,
+      );
+
+      final bool granted = await container1
+          .read(notificationSettingsControllerProvider.notifier)
+          .requestNotificationPermission();
+      expect(granted, isTrue);
+      final state1 = container1.read(notificationSettingsControllerProvider);
+      expect(state1.permissionGranted, isTrue);
+      expect(state1.preferences.masterEnabled, isTrue);
+      expect(state1.shouldPromptFirstTime, isFalse);
+      expect(backend.scheduledById.length, 90);
+
+      // Fresh install where user denies, then is permanently denied on 2nd try.
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      prefs = await SharedPreferences.getInstance();
+      backend = _FakeNotificationBackend(
+        permissionGranted: false,
+        grantOnRequest: false,
+      );
+      final container2 = await createContainer();
+      await container2
+          .read(notificationSettingsControllerProvider.notifier)
+          .dismissFirstTimePrompt();
+      final afterDeny = container2.read(notificationSettingsControllerProvider);
+      expect(afterDeny.permissionState, NotificationPermissionState.denied);
+      expect(afterDeny.shouldPromptFirstTime, isFalse);
+      expect(backend.scheduledById, isEmpty);
+
+      final bool retryGranted = await container2
+          .read(notificationSettingsControllerProvider.notifier)
+          .requestNotificationPermission();
+      expect(retryGranted, isFalse);
+      final afterPermanentDeny = container2.read(
+        notificationSettingsControllerProvider,
+      );
+      expect(
+        afterPermanentDeny.permissionState,
+        NotificationPermissionState.permanentlyDenied,
+      );
+      expect(backend.scheduledById, isEmpty);
+    });
+
+    test('Scenarios 5, 6, 7, 8, 9, 17: Master switch, individual slot combinations, and no duplicate schedules', () async {
+      backend = _FakeNotificationBackend(
+        permissionGranted: true,
+        grantOnRequest: true,
+      );
+      final container = await createContainer();
+      final notifier = container.read(
+        notificationSettingsControllerProvider.notifier,
+      );
+
+      await notifier.setMasterEnabled(true);
+      // Scenario 9: All three enabled -> 30 x 3 = 90 unique notifications.
+      expect(backend.scheduledById.length, 90);
+      expect(
+        backend.scheduledById.values
+            .where((r) => r.slot == ReminderSlot.morning)
+            .length,
+        30,
+      );
+      expect(
+        backend.scheduledById.values
+            .where((r) => r.slot == ReminderSlot.afternoon)
+            .length,
+        30,
+      );
+      expect(
+        backend.scheduledById.values
+            .where((r) => r.slot == ReminderSlot.night)
+            .length,
+        30,
+      );
+
+      // Scenario 6: Only morning enabled -> 30 morning notifications.
+      await notifier.setSlotEnabled(ReminderSlot.afternoon, false);
+      await notifier.setSlotEnabled(ReminderSlot.night, false);
+      expect(backend.scheduledById.length, 30);
+      expect(
+        backend.scheduledById.values.every(
+          (r) => r.slot == ReminderSlot.morning,
+        ),
+        isTrue,
+      );
+      for (final record in backend.scheduledById.values) {
         expect(
-          container1
-              .read(notificationSettingsControllerProvider)
-              .shouldPromptFirstTime,
+          ReminderMessageRepository.morningMessages.contains(record.body),
           isTrue,
         );
+        expect(record.title, 'Breakfast Expense Reminder');
+      }
 
-        final bool granted = await container1
-            .read(notificationSettingsControllerProvider.notifier)
-            .requestNotificationPermission();
-        expect(granted, isTrue);
-        final state1 = container1.read(notificationSettingsControllerProvider);
-        expect(state1.permissionGranted, isTrue);
-        expect(state1.preferences.masterEnabled, isTrue);
-        expect(state1.shouldPromptFirstTime, isFalse);
-        expect(backend.scheduledById.length, 90);
+      // Scenario 7: Only afternoon enabled -> 30 afternoon notifications.
+      await notifier.setSlotEnabled(ReminderSlot.morning, false);
+      await notifier.setSlotEnabled(ReminderSlot.afternoon, true);
+      expect(backend.scheduledById.length, 30);
+      expect(
+        backend.scheduledById.values.every(
+          (r) => r.slot == ReminderSlot.afternoon,
+        ),
+        isTrue,
+      );
 
-        // Fresh install where user denies, then is permanently denied on 2nd try.
-        SharedPreferences.setMockInitialValues(<String, Object>{});
-        prefs = await SharedPreferences.getInstance();
-        backend = _FakeNotificationBackend(
-          permissionGranted: false,
-          grantOnRequest: false,
-        );
-        final container2 = await createContainer();
-        await container2
-            .read(notificationSettingsControllerProvider.notifier)
-            .dismissFirstTimePrompt();
-        final afterDeny = container2.read(
-          notificationSettingsControllerProvider,
-        );
-        expect(afterDeny.permissionState, NotificationPermissionState.denied);
-        expect(afterDeny.shouldPromptFirstTime, isFalse);
-        expect(backend.scheduledById, isEmpty);
+      // Scenario 8: Only night enabled -> 30 night notifications.
+      await notifier.setSlotEnabled(ReminderSlot.afternoon, false);
+      await notifier.setSlotEnabled(ReminderSlot.night, true);
+      expect(backend.scheduledById.length, 30);
+      expect(
+        backend.scheduledById.values.every((r) => r.slot == ReminderSlot.night),
+        isTrue,
+      );
 
-        final bool retryGranted = await container2
-            .read(notificationSettingsControllerProvider.notifier)
-            .requestNotificationPermission();
-        expect(retryGranted, isFalse);
-        final afterPermanentDeny = container2.read(
-          notificationSettingsControllerProvider,
-        );
-        expect(
-          afterPermanentDeny.permissionState,
-          NotificationPermissionState.permanentlyDenied,
-        );
-        expect(backend.scheduledById, isEmpty);
-      },
-    );
+      // Scenario 17: Re-applying all slots cancels previous and prevents duplicates.
+      await notifier.setSlotEnabled(ReminderSlot.morning, true);
+      await notifier.setSlotEnabled(ReminderSlot.afternoon, true);
+      expect(backend.scheduledById.length, 90);
 
-    test(
-      'Scenarios 5, 6, 7, 8, 9, 17: Master switch, individual slot combinations, and no duplicate schedules',
-      () async {
-        backend = _FakeNotificationBackend(
-          permissionGranted: true,
-          grantOnRequest: true,
-        );
-        final container = await createContainer();
-        final notifier = container.read(
-          notificationSettingsControllerProvider.notifier,
-        );
+      // Scenario 5: Master switch disabled -> 0 reminders scheduled.
+      await notifier.setMasterEnabled(false);
+      expect(backend.scheduledById, isEmpty);
+    });
 
-        await notifier.setMasterEnabled(true);
-        // Scenario 9: All three enabled -> 30 x 3 = 90 unique notifications.
-        expect(backend.scheduledById.length, 90);
-        expect(
-          backend.scheduledById.values
-              .where((r) => r.slot == ReminderSlot.morning)
-              .length,
-          30,
-        );
-        expect(
-          backend.scheduledById.values
-              .where((r) => r.slot == ReminderSlot.afternoon)
-              .length,
-          30,
-        );
-        expect(
-          backend.scheduledById.values
-              .where((r) => r.slot == ReminderSlot.night)
-              .length,
-          30,
-        );
+    test('Scenarios 10, 12, 14, 15, 16: Custom time, restart persistence, toggle off/on cycle preservation, and timezone change', () async {
+      backend = _FakeNotificationBackend(
+        permissionGranted: true,
+        grantOnRequest: true,
+        timezoneName: 'Asia/Kolkata',
+      );
+      final container1 = await createContainer();
+      final notifier1 = container1.read(
+        notificationSettingsControllerProvider.notifier,
+      );
+      await notifier1.setMasterEnabled(true);
+      await notifier1.setSlotTime(
+        ReminderSlot.morning,
+        const TimeOfDay(hour: 9, minute: 15),
+      );
 
-        // Scenario 6: Only morning enabled -> 30 morning notifications.
-        await notifier.setSlotEnabled(ReminderSlot.afternoon, false);
-        await notifier.setSlotEnabled(ReminderSlot.night, false);
-        expect(backend.scheduledById.length, 30);
-        expect(
-          backend.scheduledById.values.every(
-            (r) => r.slot == ReminderSlot.morning,
-          ),
-          isTrue,
-        );
-        for (final record in backend.scheduledById.values) {
-          expect(
-            ReminderMessageRepository.morningMessages.contains(record.body),
-            isTrue,
-          );
-          expect(record.title, 'Breakfast Expense Reminder');
-        }
+      final _ScheduledRecord firstMorning = backend.scheduledById[1000]!;
+      expect(firstMorning.scheduledDate.hour, 9);
+      expect(firstMorning.scheduledDate.minute, 15);
+      expect(firstMorning.scheduledDate.location.name, 'Asia/Kolkata');
 
-        // Scenario 7: Only afternoon enabled -> 30 afternoon notifications.
-        await notifier.setSlotEnabled(ReminderSlot.morning, false);
-        await notifier.setSlotEnabled(ReminderSlot.afternoon, true);
-        expect(backend.scheduledById.length, 30);
-        expect(
-          backend.scheduledById.values.every(
-            (r) => r.slot == ReminderSlot.afternoon,
-          ),
-          isTrue,
-        );
+      // Scenario 14 & 15: Disable, advance clock 5 days, re-enable & restart:
+      // cycle_start_date stays 2026-12-06 so dayIndex is 5, not reset to 0!
+      await notifier1.setMasterEnabled(false);
+      fakeNow = DateTime(2026, 12, 11, 7, 0);
 
-        // Scenario 8: Only night enabled -> 30 night notifications.
-        await notifier.setSlotEnabled(ReminderSlot.afternoon, false);
-        await notifier.setSlotEnabled(ReminderSlot.night, true);
-        expect(backend.scheduledById.length, 30);
-        expect(
-          backend.scheduledById.values.every(
-            (r) => r.slot == ReminderSlot.night,
-          ),
-          isTrue,
-        );
+      // Simulate app/device restart (fresh container with persisted SharedPreferences).
+      backend = _FakeNotificationBackend(
+        permissionGranted: true,
+        grantOnRequest: true,
+        timezoneName: 'Asia/Kolkata',
+      );
+      final container2 = await createContainer();
+      final notifier2 = container2.read(
+        notificationSettingsControllerProvider.notifier,
+      );
+      await notifier2.setMasterEnabled(true);
 
-        // Scenario 17: Re-applying all slots cancels previous and prevents duplicates.
-        await notifier.setSlotEnabled(ReminderSlot.morning, true);
-        await notifier.setSlotEnabled(ReminderSlot.afternoon, true);
-        expect(backend.scheduledById.length, 90);
+      // Persisted custom time 9:15 AM survives restart.
+      final state2 = container2.read(notificationSettingsControllerProvider);
+      expect(state2.preferences.morningHour, 9);
+      expect(state2.preferences.morningMinute, 15);
+      expect(
+        backend.scheduledById[1000]!.body,
+        ReminderMessageRepository.morningMessages[5],
+      );
 
-        // Scenario 5: Master switch disabled -> 0 reminders scheduled.
-        await notifier.setMasterEnabled(false);
-        expect(backend.scheduledById, isEmpty);
-      },
-    );
-
-    test(
-      'Scenarios 10, 12, 14, 15, 16: Custom time, restart persistence, toggle off/on cycle preservation, and timezone change',
-      () async {
-        backend = _FakeNotificationBackend(
-          permissionGranted: true,
-          grantOnRequest: true,
-          timezoneName: 'Asia/Kolkata',
-        );
-        final container1 = await createContainer();
-        final notifier1 = container1.read(
-          notificationSettingsControllerProvider.notifier,
-        );
-        await notifier1.setMasterEnabled(true);
-        await notifier1.setSlotTime(
-          ReminderSlot.morning,
-          const TimeOfDay(hour: 9, minute: 15),
-        );
-
-        final _ScheduledRecord firstMorning = backend.scheduledById[1000]!;
-        expect(firstMorning.scheduledDate.hour, 9);
-        expect(firstMorning.scheduledDate.minute, 15);
-        expect(firstMorning.scheduledDate.location.name, 'Asia/Kolkata');
-
-        // Scenario 14 & 15: Disable, advance clock 5 days, re-enable & restart:
-        // cycle_start_date stays 2026-12-06 so dayIndex is 5, not reset to 0!
-        await notifier1.setMasterEnabled(false);
-        fakeNow = DateTime(2026, 12, 11, 7, 0);
-
-        // Simulate app/device restart (fresh container with persisted SharedPreferences).
-        backend = _FakeNotificationBackend(
-          permissionGranted: true,
-          grantOnRequest: true,
-          timezoneName: 'Asia/Kolkata',
-        );
-        final container2 = await createContainer();
-        final notifier2 = container2.read(
-          notificationSettingsControllerProvider.notifier,
-        );
-        await notifier2.setMasterEnabled(true);
-
-        // Persisted custom time 9:15 AM survives restart.
-        final state2 = container2.read(notificationSettingsControllerProvider);
-        expect(state2.preferences.morningHour, 9);
-        expect(state2.preferences.morningMinute, 15);
-        expect(
-          backend.scheduledById[1000]!.body,
-          ReminderMessageRepository.morningMessages[5],
-        );
-
-        // Scenario 16: Device travels to America/New_York and resumes.
-        backend.timezoneName = 'America/New_York';
-        await notifier2.refreshOnAppResume();
-        expect(
-          backend.scheduledById[1000]!.scheduledDate.location.name,
-          'America/New_York',
-        );
-        expect(backend.scheduledById[1000]!.scheduledDate.hour, 9);
-        expect(backend.scheduledById[1000]!.scheduledDate.minute, 15);
-      },
-    );
+      // Scenario 16: Device travels to America/New_York and resumes.
+      backend.timezoneName = 'America/New_York';
+      await notifier2.refreshOnAppResume();
+      expect(
+        backend.scheduledById[1000]!.scheduledDate.location.name,
+        'America/New_York',
+      );
+      expect(backend.scheduledById[1000]!.scheduledDate.hour, 9);
+      expect(backend.scheduledById[1000]!.scheduledDate.minute, 15);
+    });
   });
 
   group('Notification Settings UI & First-Time Dialog', () {
@@ -446,7 +433,12 @@ void main() {
         expect(find.byKey(const Key('notif-master-switch')), findsNothing);
 
         // Expanding reveals all controls without rescheduling notifications.
-        await tester.tap(find.byKey(const Key('settings-notifications-toggle')));
+        await tester.ensureVisible(
+          find.byKey(const Key('settings-notifications-toggle')),
+        );
+        await tester.tap(
+          find.byKey(const Key('settings-notifications-toggle')),
+        );
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('notif-master-switch')), findsOneWidget);
@@ -466,7 +458,9 @@ void main() {
         await tester.ensureVisible(
           find.byKey(const Key('settings-notifications-toggle')),
         );
-        await tester.tap(find.byKey(const Key('settings-notifications-toggle')));
+        await tester.tap(
+          find.byKey(const Key('settings-notifications-toggle')),
+        );
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('notif-master-switch')), findsNothing);
         expect(backend.scheduledById, isEmpty);

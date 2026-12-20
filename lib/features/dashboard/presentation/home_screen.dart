@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/financial_summary.dart';
 import '../../../core/utils/money_formatter.dart';
+import '../../../core/utils/sharing_calculator.dart';
 import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/transaction_deduplicator.dart';
 import '../../../core/utils/window_size_class.dart';
@@ -19,6 +21,7 @@ import '../../../core/widgets/responsive_builder.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/widgets/skeleton_loader.dart';
 import '../../../features/data/expense_data_provider.dart';
+import '../../../features/notifications/notification_center_controller.dart';
 import '../../../models/expense_category.dart';
 import '../../../models/expense_transaction.dart';
 
@@ -111,137 +114,165 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final int expenseCount = summary.expenseCount;
 
     return ResponsiveBuilder(
-      builder:
-          (
-            BuildContext context,
-            BoxConstraints constraints,
-            WindowSizeClass sizeClass,
-          ) {
-            final double padding = sizeClass.pagePadding;
+      builder: (BuildContext context, BoxConstraints constraints, WindowSizeClass sizeClass) {
+        final double padding = sizeClass.pagePadding;
 
-            final bool isInitialLoading = data.isInitialLoading;
-            final double safeTop = MediaQuery.paddingOf(context).top;
+        final bool isInitialLoading = data.isInitialLoading;
+        final double safeTop = MediaQuery.paddingOf(context).top;
 
-            return RefreshIndicator(
-              color: AppColors.brandStart,
-              backgroundColor: AppColors.card,
-              onRefresh: () async {
-                if (data.isConnected) {
-                  await ref.read(expenseDataProvider.notifier).refresh();
-                }
-              },
-              child: SafeArea(
-                top: false,
-                bottom: false,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: AppSpacing.contentMaxWidth,
-                    ),
-                    child: CustomScrollView(
-                      key: const PageStorageKey<String>('home-scroll'),
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      slivers: <Widget>[
-                        SliverToBoxAdapter(
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: <Widget>[
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 66),
-                                child: RepaintBoundary(
-                                  child: GradientHeader(
-                                    padding: EdgeInsets.fromLTRB(
-                                      padding,
-                                      safeTop + AppSpacing.x4,
-                                      padding,
-                                      70,
-                                    ),
-                                    child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: <Widget>[
-                                      Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.center,
-                                        children: <Widget>[
-                                          Container(
-                                            width: 44,
-                                            height: 44,
-                                            decoration: BoxDecoration(
-                                              color: const Color(0x28FFFFFF),
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    AppRadius.tile,
-                                                  ),
-                                              border: Border.all(
-                                                color: const Color(0x38FFFFFF),
-                                                width: 1.5,
-                                              ),
+        return RefreshIndicator(
+          color: context.appColors.brandStart,
+          backgroundColor: context.appColors.card,
+          onRefresh: () async {
+            if (data.isConnected) {
+              await ref.read(expenseDataProvider.notifier).refresh();
+            }
+          },
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSpacing.contentMaxWidth,
+                ),
+                child: CustomScrollView(
+                  key: const PageStorageKey<String>('home-scroll'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: <Widget>[
+                    SliverToBoxAdapter(
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: <Widget>[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 66),
+                            child: RepaintBoundary(
+                              child: GradientHeader(
+                                padding: EdgeInsets.fromLTRB(
+                                  padding,
+                                  safeTop + AppSpacing.x4,
+                                  padding,
+                                  70,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: <Widget>[
+                                        Container(
+                                          width: 44,
+                                          height: 44,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0x28FFFFFF),
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadius.tile,
                                             ),
-                                            alignment: Alignment.center,
-                                            child: data.displayName
-                                                    .trim()
-                                                    .isNotEmpty
-                                                ? Text(
-                                                    data.displayName
-                                                        .trim()
-                                                        .substring(0, 1)
-                                                        .toUpperCase(),
-                                                    style: const TextStyle(
-                                                      color: Colors.white,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      fontSize: 18,
-                                                    ),
-                                                  )
-                                                : const Icon(
-                                                    Icons
-                                                        .account_balance_wallet_rounded,
-                                                    color: Colors.white,
-                                                    size: 22,
-                                                  ),
+                                            border: Border.all(
+                                              color: const Color(0x38FFFFFF),
+                                              width: 1.5,
+                                            ),
                                           ),
-                                          const SizedBox(width: AppSpacing.x3),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: <Widget>[
-                                                if (isInitialLoading &&
-                                                    data.displayName
-                                                        .trim()
-                                                        .isEmpty)
-                                                  const SkeletonBox(
-                                                    width: 160,
-                                                    height: 18,
-                                                    borderRadius: 6,
-                                                    baseColor: Colors.white,
-                                                  )
-                                                else
-                                                  Text(
-                                                    data.displayName
-                                                            .trim()
-                                                            .isNotEmpty
-                                                        ? data.displayName.trim()
-                                                        : 'Kanakupillai',
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .titleMedium
-                                                        ?.copyWith(
-                                                          color: Colors.white,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
+                                          alignment: Alignment.center,
+                                          child:
+                                              data.displayName.trim().isNotEmpty
+                                              ? Text(
+                                                  data.displayName
+                                                      .trim()
+                                                      .substring(0, 1)
+                                                      .toUpperCase(),
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 18,
                                                   ),
-                                                const SizedBox(height: 4),
-                                                Wrap(
-                                                  spacing: 6,
-                                                  runSpacing: 4,
-                                                  crossAxisAlignment:
-                                                      WrapCrossAlignment.center,
-                                                  children: <Widget>[
+                                                )
+                                              : const Icon(
+                                                  Icons
+                                                      .account_balance_wallet_rounded,
+                                                  color: Colors.white,
+                                                  size: 22,
+                                                ),
+                                        ),
+                                        const SizedBox(width: AppSpacing.x3),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: <Widget>[
+                                              if (isInitialLoading &&
+                                                  data.displayName
+                                                      .trim()
+                                                      .isEmpty)
+                                                const SkeletonBox(
+                                                  width: 160,
+                                                  height: 18,
+                                                  borderRadius: 6,
+                                                  baseColor: Colors.white,
+                                                )
+                                              else
+                                                Text(
+                                                  data.displayName
+                                                          .trim()
+                                                          .isNotEmpty
+                                                      ? data.displayName.trim()
+                                                      : 'Kanakupillai',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .titleMedium
+                                                      ?.copyWith(
+                                                        color: Colors.white,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                ),
+                                              const SizedBox(height: 4),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 4,
+                                                crossAxisAlignment:
+                                                    WrapCrossAlignment.center,
+                                                children: <Widget>[
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal:
+                                                              AppSpacing.x2,
+                                                          vertical: 2,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(
+                                                        0x24FFFFFF,
+                                                      ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            AppRadius.pill,
+                                                          ),
+                                                    ),
+                                                    child: Text(
+                                                      formatMonthLabel(now),
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .labelSmall
+                                                          ?.copyWith(
+                                                            color: Colors.white,
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                            letterSpacing: 0,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  if (data.isConnected &&
+                                                      (data.syncStatus ==
+                                                              SyncStatus
+                                                                  .syncing ||
+                                                          data.syncStatus ==
+                                                              SyncStatus
+                                                                  .offline))
                                                     Container(
                                                       padding:
                                                           const EdgeInsets.symmetric(
@@ -251,339 +282,338 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                           ),
                                                       decoration: BoxDecoration(
                                                         color: const Color(
-                                                          0x24FFFFFF,
+                                                          0x2EFFFFFF,
                                                         ),
                                                         borderRadius:
                                                             BorderRadius.circular(
                                                               AppRadius.pill,
                                                             ),
                                                       ),
-                                                      child: Text(
-                                                        formatMonthLabel(now),
-                                                        style: Theme.of(context)
-                                                            .textTheme
-                                                            .labelSmall
-                                                            ?.copyWith(
-                                                              color: Colors.white,
-                                                              fontWeight:
-                                                                  FontWeight.w500,
-                                                              letterSpacing: 0,
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: <Widget>[
+                                                          if (data.syncStatus ==
+                                                              SyncStatus
+                                                                  .syncing)
+                                                            const SizedBox(
+                                                              width: 10,
+                                                              height: 10,
+                                                              child: CircularProgressIndicator(
+                                                                strokeWidth:
+                                                                    1.6,
+                                                                valueColor:
+                                                                    AlwaysStoppedAnimation<
+                                                                      Color
+                                                                    >(
+                                                                      Colors
+                                                                          .white,
+                                                                    ),
+                                                              ),
+                                                            )
+                                                          else
+                                                            const Icon(
+                                                              Icons
+                                                                  .cloud_off_rounded,
+                                                              size: 11,
+                                                              color:
+                                                                  Colors.white,
                                                             ),
+                                                          const SizedBox(
+                                                            width: 4,
+                                                          ),
+                                                          Text(
+                                                            data.syncStatus ==
+                                                                    SyncStatus
+                                                                        .syncing
+                                                                ? 'Syncing…'
+                                                                : 'Offline · Cached',
+                                                            style:
+                                                                Theme.of(
+                                                                  context,
+                                                                ).textTheme.labelSmall?.copyWith(
+                                                                  color: Colors
+                                                                      .white,
+                                                                  fontSize:
+                                                                      10.5,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                  letterSpacing:
+                                                                      0,
+                                                                ),
+                                                          ),
+                                                        ],
                                                       ),
                                                     ),
-                                                    if (data.isConnected &&
-                                                        (data.syncStatus ==
-                                                                SyncStatus
-                                                                    .syncing ||
-                                                            data.syncStatus ==
-                                                                SyncStatus
-                                                                    .offline))
-                                                      Container(
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal:
-                                                                  AppSpacing.x2,
-                                                              vertical: 2,
-                                                            ),
-                                                        decoration: BoxDecoration(
-                                                          color: const Color(
-                                                            0x2EFFFFFF,
-                                                          ),
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                AppRadius.pill,
-                                                              ),
-                                                        ),
-                                                        child: Row(
-                                                          mainAxisSize:
-                                                              MainAxisSize.min,
-                                                          children: <Widget>[
-                                                            if (data.syncStatus ==
-                                                                SyncStatus
-                                                                    .syncing)
-                                                              const SizedBox(
-                                                                width: 10,
-                                                                height: 10,
-                                                                child:
-                                                                    CircularProgressIndicator(
-                                                                  strokeWidth:
-                                                                      1.6,
-                                                                  valueColor:
-                                                                      AlwaysStoppedAnimation<
-                                                                        Color
-                                                                      >(
-                                                                        Colors
-                                                                            .white,
-                                                                      ),
-                                                                ),
-                                                              )
-                                                            else
-                                                              const Icon(
-                                                                Icons
-                                                                    .cloud_off_rounded,
-                                                                size: 11,
-                                                                color: Colors
-                                                                    .white,
-                                                              ),
-                                                            const SizedBox(
-                                                              width: 4,
-                                                            ),
-                                                            Text(
-                                                              data.syncStatus ==
-                                                                      SyncStatus
-                                                                          .syncing
-                                                                  ? 'Syncing…'
-                                                                  : 'Offline · Cached',
-                                                              style: Theme.of(context)
-                                                                  .textTheme
-                                                                  .labelSmall
-                                                                  ?.copyWith(
-                                                                    color: Colors
-                                                                        .white,
-                                                                    fontSize:
-                                                                        10.5,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .w600,
-                                                                    letterSpacing:
-                                                                        0,
-                                                                  ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                  ],
-                                                ),
-                                              ],
-                                            ),
+                                                ],
+                                              ),
+                                            ],
                                           ),
-                                          const SizedBox(width: AppSpacing.x2),
-                                          Container(
-                                            decoration: BoxDecoration(
-                                              color: const Color(0x1FFFFFFF),
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    AppRadius.tile,
+                                        ),
+                                        const SizedBox(width: AppSpacing.x2),
+                                        Consumer(
+                                          builder:
+                                              (
+                                                BuildContext context,
+                                                WidgetRef ref,
+                                                Widget? _,
+                                              ) {
+                                                final int unread = ref
+                                                    .watch(
+                                                      notificationCenterProvider,
+                                                    )
+                                                    .unreadCount;
+                                                return Container(
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(
+                                                      0x1FFFFFFF,
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          AppRadius.tile,
+                                                        ),
                                                   ),
-                                            ),
-                                            child: IconButton(
-                                              tooltip: 'Notifications',
-                                              onPressed: () => context.push(
-                                                '/notifications',
-                                              ),
-                                              icon: const Icon(
-                                                Icons.notifications_none_rounded,
-                                                color: Colors.white,
-                                                size: 22,
-                                              ),
-                                            ),
+                                                  child: IconButton(
+                                                    tooltip: 'Notifications',
+                                                    onPressed: () => context
+                                                        .push('/notifications'),
+                                                    icon: Badge(
+                                                      isLabelVisible:
+                                                          unread > 0,
+                                                      label: Text(
+                                                        unread > 99
+                                                            ? '99+'
+                                                            : '$unread',
+                                                      ),
+                                                      child: const Icon(
+                                                        Icons
+                                                            .notifications_none_rounded,
+                                                        color: Colors.white,
+                                                        size: 22,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: AppSpacing.x5),
+                                    Text(
+                                      'MONTHLY BALANCE',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color:
+                                                AppColors.onGradientSecondary,
+                                            letterSpacing: 1.2,
+                                            fontWeight: FontWeight.w600,
                                           ),
-                                        ],
+                                    ),
+                                    const SizedBox(height: AppSpacing.x1),
+                                    if (isInitialLoading) ...<Widget>[
+                                      const SizedBox(height: 4),
+                                      const SkeletonBox(
+                                        width: 190,
+                                        height: 36,
+                                        borderRadius: 10,
+                                        baseColor: Colors.white,
                                       ),
-                                      const SizedBox(height: AppSpacing.x5),
+                                      const SizedBox(height: 8),
+                                      const SkeletonBox(
+                                        width: 150,
+                                        height: 14,
+                                        borderRadius: 6,
+                                        baseColor: Colors.white,
+                                      ),
+                                    ] else ...<Widget>[
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: AmountText(
+                                          minorUnits: remaining,
+                                          currency: data.currency,
+                                          semanticsPrefix: 'Monthly balance',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .displaySmall
+                                              ?.copyWith(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                          animate: data.isConnected,
+                                        ),
+                                      ),
+                                      const SizedBox(height: AppSpacing.x1),
                                       Text(
-                                        'MONTHLY BALANCE',
+                                        data.isConnected
+                                            ? 'After this month’s expenses'
+                                            : 'Connect your sheet to load your balance',
                                         style: Theme.of(context)
                                             .textTheme
-                                            .labelSmall
+                                            .bodySmall
                                             ?.copyWith(
                                               color:
                                                   AppColors.onGradientSecondary,
-                                              letterSpacing: 1.2,
-                                              fontWeight: FontWeight.w600,
                                             ),
                                       ),
-                                      const SizedBox(height: AppSpacing.x1),
-                                      if (isInitialLoading) ...<Widget>[
-                                        const SizedBox(height: 4),
-                                        const SkeletonBox(
-                                          width: 190,
-                                          height: 36,
-                                          borderRadius: 10,
-                                          baseColor: Colors.white,
-                                        ),
-                                        const SizedBox(height: 8),
-                                        const SkeletonBox(
-                                          width: 150,
-                                          height: 14,
-                                          borderRadius: 6,
-                                          baseColor: Colors.white,
-                                        ),
-                                      ] else ...<Widget>[
-                                        FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          alignment: Alignment.centerLeft,
-                                          child: AmountText(
-                                            minorUnits: remaining,
-                                            currency: data.currency,
-                                            semanticsPrefix: 'Monthly balance',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .displaySmall
-                                                ?.copyWith(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                            animate: data.isConnected,
-                                          ),
-                                        ),
-                                        const SizedBox(height: AppSpacing.x1),
-                                        Text(
-                                          data.isConnected
-                                              ? 'After this month’s expenses'
-                                              : 'Connect your sheet to load your balance',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall
-                                              ?.copyWith(
-                                                color: AppColors
-                                                    .onGradientSecondary,
-                                              ),
-                                        ),
-                                      ],
                                     ],
-                                  ),
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                left: padding,
-                                right: padding,
-                                bottom: 14,
-                                child: FloatingActionCard(
-                                  actions: <QuickAction>[
-                                    QuickAction(
-                                      label: 'Expense',
-                                      icon: Icons.add_rounded,
-                                      onPressed: () =>
-                                          context.go('/add?type=expense'),
-                                    ),
-                                    QuickAction(
-                                      label: 'Income',
-                                      icon: Icons.south_west_rounded,
-                                      color: AppColors.income,
-                                      onPressed: () =>
-                                          context.go('/add?type=income'),
-                                    ),
-                                    QuickAction(
-                                      label: 'Journal',
-                                      icon: Icons.receipt_long_outlined,
-                                      color: AppColors.amber,
-                                      onPressed: () => context.go('/journal'),
-                                    ),
-                                    QuickAction(
-                                      label: 'More',
-                                      icon: Icons.more_horiz_rounded,
-                                      color: AppColors.labels,
-                                      onPressed: () => _showMore(context),
-                                    ),
                                   ],
                                 ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: padding,
+                            right: padding,
+                            bottom: 14,
+                            child: FloatingActionCard(
+                              actions: <QuickAction>[
+                                QuickAction(
+                                  label: 'Expense',
+                                  icon: Icons.add_rounded,
+                                  onPressed: () =>
+                                      context.go('/add?type=expense'),
+                                ),
+                                QuickAction(
+                                  label: 'Income',
+                                  icon: Icons.south_west_rounded,
+                                  color: AppColors.income,
+                                  onPressed: () =>
+                                      context.go('/add?type=income'),
+                                ),
+                                QuickAction(
+                                  label: 'Journal',
+                                  icon: Icons.receipt_long_outlined,
+                                  color: AppColors.amber,
+                                  onPressed: () => context.go('/journal'),
+                                ),
+                                QuickAction(
+                                  label: 'More',
+                                  icon: Icons.more_horiz_rounded,
+                                  color: AppColors.labels,
+                                  onPressed: () => _showMore(context),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: AppSpacing.x2),
+                    ),
+                    if (data.error != null)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            padding,
+                            0,
+                            padding,
+                            AppSpacing.x3,
+                          ),
+                          child: OfflineBanner(
+                            message: data.error!,
+                            failure: data.failure,
+                            onRetry: () => ref
+                                .read(expenseDataProvider.notifier)
+                                .refresh(),
+                          ),
+                        ),
+                      ),
+                    if (isInitialLoading ||
+                        (data.loading &&
+                            data.transactions.isEmpty &&
+                            data.isConnected))
+                      const SliverToBoxAdapter(child: DashboardSkeleton())
+                    else ...<Widget>[
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          padding,
+                          0,
+                          padding,
+                          AppSpacing.x4,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: ResponsiveGrid(
+                            compactColumns: 2,
+                            mediumColumns: 2,
+                            expandedColumns: 4,
+                            spacing: AppSpacing.x2,
+                            children: <Widget>[
+                              KpiCard(
+                                label: 'Monthly salary',
+                                value: formatMoney(
+                                  salary,
+                                  currency: data.currency,
+                                ),
+                                detail: summary.salaryOverriddenByTransaction
+                                    ? 'Overridden by Salary entry'
+                                    : (data.isConnected
+                                          ? 'Configured in Settings'
+                                          : 'Connect sheet to configure'),
+                                icon: Icons.account_balance_outlined,
+                              ),
+                              KpiCard(
+                                label: 'Expenses',
+                                value: formatMoney(
+                                  expenses,
+                                  currency: data.currency,
+                                ),
+                                detail: '$expenseCount transactions',
+                                icon: Icons.trending_down_rounded,
+                                valueColor: context.appColors.brandStart,
+                              ),
+                              KpiCard(
+                                label: 'Extra income',
+                                value:
+                                    '+${formatMoney(summary.extraIncomeMinor, currency: data.currency)}',
+                                detail: 'Freelancing, business & other',
+                                icon: Icons.trending_up_rounded,
+                                valueColor: context.appColors.income,
+                              ),
+                              KpiCard(
+                                label: 'Savings rate',
+                                value: '${summary.savingsRatePercent}%',
+                                detail: 'Based on monthly balance',
+                                icon: Icons.savings_outlined,
                               ),
                             ],
                           ),
                         ),
-                        const SliverToBoxAdapter(
-                          child: SizedBox(height: AppSpacing.x2),
+                      ),
+                      // Dashboard banner slot: Budget goal card
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          padding,
+                          0,
+                          padding,
+                          AppSpacing.x4,
                         ),
-                        if (data.error != null)
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                padding,
-                                0,
-                                padding,
-                                AppSpacing.x3,
-                              ),
-                              child: OfflineBanner(
-                                message: data.error!,
-                                failure: data.failure,
-                                onRetry: () => ref
-                                    .read(expenseDataProvider.notifier)
-                                    .refresh(),
-                              ),
-                            ),
+                        sliver: SliverToBoxAdapter(
+                          child: BudgetGoalCard(
+                            spentMinor: expenses,
+                            monthlyBudgetMinor: data.monthlyBudgetMinor,
+                            currency: data.currency,
+                            isConnected: data.isConnected,
                           ),
-                        if (isInitialLoading ||
-                            (data.loading &&
-                                data.transactions.isEmpty &&
-                                data.isConnected))
-                          const SliverToBoxAdapter(child: DashboardSkeleton())
-                        else ...<Widget>[
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              padding,
-                              0,
-                              padding,
-                              AppSpacing.x4,
-                            ),
-                            sliver: SliverToBoxAdapter(
-                              child: ResponsiveGrid(
-                                compactColumns: 2,
-                                mediumColumns: 2,
-                                expandedColumns: 4,
-                                spacing: AppSpacing.x2,
-                                children: <Widget>[
-                                  KpiCard(
-                                    label: 'Monthly salary',
-                                    value: formatMoney(
-                                      salary,
-                                      currency: data.currency,
-                                    ),
-                                    detail: summary.salaryOverriddenByTransaction
-                                        ? 'Overridden by Salary entry'
-                                        : (data.isConnected
-                                            ? 'Configured in Settings'
-                                            : 'Connect sheet to configure'),
-                                    icon: Icons.account_balance_outlined,
-                                  ),
-                                  KpiCard(
-                                    label: 'Expenses',
-                                    value: formatMoney(
-                                      expenses,
-                                      currency: data.currency,
-                                    ),
-                                    detail: '$expenseCount transactions',
-                                    icon: Icons.trending_down_rounded,
-                                    valueColor: AppColors.brandStart,
-                                  ),
-                                  KpiCard(
-                                    label: 'Extra income',
-                                    value:
-                                        '+${formatMoney(summary.extraIncomeMinor, currency: data.currency)}',
-                                    detail: 'Freelancing, business & other',
-                                    icon: Icons.trending_up_rounded,
-                                    valueColor: AppColors.income,
-                                  ),
-                                  KpiCard(
-                                    label: 'Savings rate',
-                                    value: '${summary.savingsRatePercent}%',
-                                    detail: 'Based on monthly balance',
-                                    icon: Icons.savings_outlined,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          // Dashboard banner slot: Budget goal card
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              padding,
-                              0,
-                              padding,
-                              AppSpacing.x4,
-                            ),
-                            sliver: SliverToBoxAdapter(
-                              child: BudgetGoalCard(
-                                spentMinor: expenses,
-                                monthlyBudgetMinor: data.monthlyBudgetMinor,
-                                currency: data.currency,
-                                isConnected: data.isConnected,
-                              ),
-                            ),
-                          ),
-                        if (!data.isConnected)
-                          SliverPadding(
+                        ),
+                      ),
+                      Builder(
+                        builder: (BuildContext context) {
+                          final SharingDashboardSummary sharing = ref.watch(
+                            sharingSummaryProvider,
+                          );
+                          if (sharing.totalOthersOweYouMinor == 0 &&
+                              sharing.totalYouOweMinor == 0 &&
+                              sharing.totalSettledMinor == 0) {
+                            return const SliverToBoxAdapter(
+                              child: SizedBox.shrink(),
+                            );
+                          }
+                          return SliverPadding(
                             padding: EdgeInsets.fromLTRB(
                               padding,
                               0,
@@ -592,71 +622,143 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                             sliver: SliverToBoxAdapter(
                               child: SurfaceCard(
-                                child: Column(
+                                onTap: () => context.push('/splits'),
+                                padding: const EdgeInsets.all(AppSpacing.x3),
+                                child: Row(
                                   children: <Widget>[
-                                    const EmptyState(
-                                      icon: Icons.cloud_off_outlined,
-                                      title: 'Connect your Google Sheet',
-                                      message:
-                                          'Your balance, summaries, charts and recent transactions will appear here after your spreadsheet is connected.',
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color:
+                                            context.appColors.orangePillSurface,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.tile - 4,
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Icon(
+                                        AppIcons.split,
+                                        color: context.appColors.brandStart,
+                                        size: 20,
+                                      ),
                                     ),
-                                    const SizedBox(height: AppSpacing.x3),
-                                    FilledButton.icon(
-                                      onPressed: () =>
-                                          context.push('/connect-spreadsheet'),
-                                      icon: const Icon(Icons.link_rounded),
-                                      label: const Text('Connect spreadsheet'),
+                                    const SizedBox(width: AppSpacing.x3),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          Text(
+                                            'Splits & Settlements',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                          Text(
+                                            'You owe ${formatMoney(sharing.totalYouOweMinor, currency: data.currency)} · Others owe ${formatMoney(sharing.totalOthersOweYouMinor, currency: data.currency)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color: context
+                                                      .appColors
+                                                      .textSecondary,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Icon(
+                                      AppIcons.chevronRight,
+                                      color: context.appColors.labels,
                                     ),
                                   ],
                                 ),
                               ),
                             ),
+                          );
+                        },
+                      ),
+                      if (!data.isConnected)
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            padding,
+                            0,
+                            padding,
+                            AppSpacing.x4,
                           ),
-                        if (data.isConnected) ...<Widget>[
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              padding,
-                              0,
-                              padding,
-                              AppSpacing.x4,
+                          sliver: SliverToBoxAdapter(
+                            child: SurfaceCard(
+                              child: Column(
+                                children: <Widget>[
+                                  const EmptyState(
+                                    icon: Icons.cloud_off_outlined,
+                                    title: 'Connect your Google Sheet',
+                                    message: 'Your balance, summaries, charts and recent transactions will appear here after your spreadsheet is connected.',
+                                  ),
+                                  const SizedBox(height: AppSpacing.x3),
+                                  FilledButton.icon(
+                                    onPressed: () =>
+                                        context.push('/connect-spreadsheet'),
+                                    icon: const Icon(Icons.link_rounded),
+                                    label: const Text('Connect spreadsheet'),
+                                  ),
+                                ],
+                              ),
                             ),
-                            sliver: SliverToBoxAdapter(
-                              child: _MonthlyTrajectory(
-                                values: view.trajectoryValues,
-                                now: now,
+                          ),
+                        ),
+                      if (data.isConnected) ...<Widget>[
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            padding,
+                            0,
+                            padding,
+                            AppSpacing.x4,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: _MonthlyTrajectory(
+                              values: view.trajectoryValues,
+                              now: now,
+                              currency: data.currency,
+                            ),
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            padding,
+                            0,
+                            padding,
+                            AppSpacing.x4,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: RepaintBoundary(
+                              child: _CategorySummary(
+                                categories: data.categories,
+                                totals: categoryTotals,
+                                total: expenses,
                                 currency: data.currency,
                               ),
                             ),
                           ),
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              padding,
-                              0,
-                              padding,
-                              AppSpacing.x4,
-                            ),
-                            sliver: SliverToBoxAdapter(
-                              child: RepaintBoundary(
-                                child: _CategorySummary(
-                                  categories: data.categories,
-                                  totals: categoryTotals,
-                                  total: expenses,
-                                  currency: data.currency,
-                                ),
-                              ),
-                            ),
+                        ),
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            padding,
+                            0,
+                            padding,
+                            AppSpacing.x4,
                           ),
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              padding,
-                              0,
-                              padding,
-                              AppSpacing.x4,
-                            ),
-                            sliver: SliverToBoxAdapter(
-                              child: RepaintBoundary(
-                                child: SurfaceCard(
-                                  child: Column(
+                          sliver: SliverToBoxAdapter(
+                            child: RepaintBoundary(
+                              child: SurfaceCard(
+                                child: Column(
                                   children: <Widget>[
                                     SectionHeader(
                                       title: 'Recent transactions',
@@ -669,11 +771,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       const EmptyState(
                                         icon: Icons.receipt_long_outlined,
                                         title: 'No transactions yet',
-                                        message:
-                                            'Add your first expense or income to get started.',
+                                        message: 'Add your first expense or income to get started.',
                                       )
                                     else
-                                      for (int i = 0; i < recent.length && i < 5; i++)
+                                      for (
+                                        int i = 0;
+                                        i < recent.length && i < 5;
+                                        i++
+                                      )
                                         _TransactionTile(
                                           key: ValueKey<String>(
                                             recent[i].id.isNotEmpty
@@ -686,21 +791,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                             '/transaction/${recent[i].id}',
                                           ),
                                         ),
-                                    ],
-                                  ),
+                                  ],
                                 ),
                               ),
                             ),
                           ),
-                        ],
-                        ],
+                        ),
                       ],
-                    ),
-                  ),
+                    ],
+                  ],
                 ),
               ),
-            );
-          },
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -787,7 +892,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: Wrap(
           children: <Widget>[
             ListTile(
-              leading: const Icon(Icons.category_outlined),
+              leading: const Icon(AppIcons.split),
+              title: const Text('Splits & Settlements'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                context.push('/splits');
+              },
+            ),
+            ListTile(
+              leading: const Icon(AppIcons.people),
+              title: const Text('People'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                context.push('/people');
+              },
+            ),
+            ListTile(
+              leading: const Icon(AppIcons.category),
               title: const Text('Categories'),
               onTap: () {
                 Navigator.pop(sheetContext);
@@ -847,7 +968,10 @@ class _MonthlyTrajectory extends StatelessWidget {
             const SectionHeader(
               title: 'Monthly expense trajectory',
               subtitle: 'Compare your spending over the last six months',
-              leading: Icon(Icons.bar_chart_rounded, color: AppColors.brandStart),
+              leading: Icon(
+                Icons.bar_chart_rounded,
+                color: AppColors.brandStart,
+              ),
             ),
             const SizedBox(height: AppSpacing.x4),
             SizedBox(
@@ -894,10 +1018,15 @@ class _MonthlyTrajectory extends StatelessWidget {
                             space: 6,
                             child: Text(
                               DateFormat('MMM').format(months[index]),
-                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                color: isCurrent ? AppColors.brandStart : AppColors.textSecondary,
-                                fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-                              ),
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: isCurrent
+                                        ? context.appColors.brandStart
+                                        : context.appColors.textSecondary,
+                                    fontWeight: isCurrent
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
                             ),
                           );
                         },
@@ -920,12 +1049,12 @@ class _MonthlyTrajectory extends StatelessWidget {
                               end: Alignment.topCenter,
                               colors: i == values.length - 1
                                   ? <Color>[
-                                      AppColors.brandStart,
-                                      AppColors.accentOrange,
+                                      context.appColors.brandStart,
+                                      context.appColors.accentOrange,
                                     ]
                                   : <Color>[
-                                      AppColors.border,
-                                      AppColors.border,
+                                      context.appColors.border,
+                                      context.appColors.border,
                                     ],
                             ),
                           ),
@@ -942,7 +1071,7 @@ class _MonthlyTrajectory extends StatelessWidget {
                 vertical: AppSpacing.x2,
               ),
               decoration: BoxDecoration(
-                color: AppColors.pageBackground,
+                color: context.appColors.pageBackground,
                 borderRadius: BorderRadius.circular(AppRadius.tile),
               ),
               child: Row(
@@ -950,17 +1079,16 @@ class _MonthlyTrajectory extends StatelessWidget {
                   Container(
                     width: 8,
                     height: 8,
-                    decoration: const BoxDecoration(
-                      color: AppColors.brandStart,
+                    decoration: BoxDecoration(
+                      color: context.appColors.brandStart,
                       shape: BoxShape.circle,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.x2),
                   Text(
                     'This month',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: context.appColors.textSecondary),
                   ),
                   const Spacer(),
                   Text(
@@ -969,7 +1097,7 @@ class _MonthlyTrajectory extends StatelessWidget {
                       currency: currency,
                     ),
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: AppColors.textPrimary,
+                      color: context.appColors.textPrimary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1062,11 +1190,12 @@ class _CategorySummary extends StatelessWidget {
                             totals[category.id] ?? 0,
                             currency: currency,
                           ),
-                          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(
+                                fontFeatures: const <FontFeature>[
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                         ),
                         const SizedBox(width: AppSpacing.x2),
                         ConstrainedBox(
@@ -1076,12 +1205,13 @@ class _CategorySummary extends StatelessWidget {
                             textAlign: TextAlign.end,
                             maxLines: 1,
                             overflow: TextOverflow.fade,
-                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: AppColors.textSecondary,
-                              fontFeatures: const <FontFeature>[
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: AppColors.textSecondary,
+                                  fontFeatures: const <FontFeature>[
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                           ),
                         ),
                       ],
@@ -1139,11 +1269,13 @@ class _TransactionTile extends StatelessWidget {
             CircleAvatar(
               radius: 20,
               backgroundColor: isIncome
-                  ? AppColors.incomeSurface
-                  : AppColors.orangePillSurface,
+                  ? context.appColors.incomeSurface
+                  : context.appColors.orangePillSurface,
               child: Icon(
                 isIncome ? Icons.south_west_rounded : Icons.north_east_rounded,
-                color: isIncome ? AppColors.income : AppColors.brandStart,
+                color: isIncome
+                    ? context.appColors.income
+                    : context.appColors.brandStart,
                 size: 18,
               ),
             ),
@@ -1156,18 +1288,16 @@ class _TransactionTile extends StatelessWidget {
                     item.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '${TextCapitalizer.label(item.categoryName)} · ${formatDate(item.occurredAt)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: context.appColors.textSecondary),
                   ),
                 ],
               ),
@@ -1183,7 +1313,9 @@ class _TransactionTile extends StatelessWidget {
                 child: Text(
                   '${isIncome ? '+' : '−'}${formatMoney(item.amountMinor, currency: currency)}',
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: isIncome ? AppColors.income : AppColors.brandStart,
+                    color: isIncome
+                        ? context.appColors.income
+                        : context.appColors.brandStart,
                     fontWeight: FontWeight.w700,
                     fontFeatures: const <FontFeature>[
                       FontFeature.tabularFigures(),

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/spreadsheet_url_parser.dart';
 import '../../../core/widgets/design_system_widgets.dart';
@@ -27,7 +28,8 @@ class NavigationSettingsScreen extends ConsumerWidget {
     final String displayName = data.displayName.isNotEmpty
         ? data.displayName
         : (auth.account?.displayName ?? 'Google Account');
-    final String email = (data.accountEmail ?? auth.account?.email ?? '').trim();
+    final String email = (data.accountEmail ?? auth.account?.email ?? '')
+        .trim();
     final String lastSyncLabel = data.lastSyncTime != null
         ? DateFormat('d MMM, hh:mm a').format(data.lastSyncTime!.toLocal())
         : 'Not synced yet';
@@ -36,7 +38,7 @@ class NavigationSettingsScreen extends ConsumerWidget {
         : (email.isNotEmpty ? email : 'Unknown');
 
     return Scaffold(
-      backgroundColor: AppColors.pageBackground,
+      backgroundColor: context.appColors.pageBackground,
       appBar: AppBar(title: const Text('Account Settings')),
       body: ResponsivePage(
         scrollable: true,
@@ -49,7 +51,7 @@ class NavigationSettingsScreen extends ConsumerWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: CircleAvatar(
                   radius: 24,
-                  backgroundColor: AppColors.orangePillSurface,
+                  backgroundColor: context.appColors.orangePillSurface,
                   backgroundImage: photoUrl != null && photoUrl.isNotEmpty
                       ? NetworkImage(photoUrl)
                       : null,
@@ -58,8 +60,8 @@ class NavigationSettingsScreen extends ConsumerWidget {
                           displayName.isNotEmpty
                               ? displayName[0].toUpperCase()
                               : 'G',
-                          style: const TextStyle(
-                            color: AppColors.brandStart,
+                          style: TextStyle(
+                            color: context.appColors.brandStart,
                             fontWeight: FontWeight.w700,
                             fontSize: 18,
                           ),
@@ -71,7 +73,9 @@ class NavigationSettingsScreen extends ConsumerWidget {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: Text(
-                  email.isNotEmpty ? email : 'Sign in with Google to view email',
+                  email.isNotEmpty
+                      ? email
+                      : 'Sign in with Google to view email',
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => _pushRoute(context, '/profile'),
@@ -93,6 +97,27 @@ class NavigationSettingsScreen extends ConsumerWidget {
                     title: 'Category budgets',
                     subtitle: 'Manage per-category monthly limits',
                     onTap: () => _pushRoute(context, '/budgets'),
+                  ),
+                ],
+              ),
+            ),
+            SettingsSectionCard(
+              title: 'People & Shared Expenses',
+              child: Column(
+                children: <Widget>[
+                  SettingsNavigationTile(
+                    icon: AppIcons.split,
+                    title: 'Splits & Settlements',
+                    subtitle: 'Track shared expenses, balances & payments',
+                    onTap: () => _pushRoute(context, '/splits'),
+                  ),
+                  const Divider(height: 1),
+                  SettingsNavigationTile(
+                    icon: AppIcons.people,
+                    title: 'People management',
+                    subtitle:
+                        '${data.activePeople.length} active contacts saved',
+                    onTap: () => _pushRoute(context, '/people'),
                   ),
                 ],
               ),
@@ -147,21 +172,15 @@ class NavigationSettingsScreen extends ConsumerWidget {
                       TextButton.icon(
                         onPressed: () =>
                             _pushRoute(context, '/select-spreadsheet'),
-                        icon: const Icon(Icons.folder_shared_outlined, size: 18),
+                        icon: const Icon(
+                          Icons.folder_shared_outlined,
+                          size: 18,
+                        ),
                         label: const Text('Change / Create workbook'),
                       ),
                     ],
                   ),
                 ],
-              ),
-            ),
-            SettingsSectionCard(
-              title: 'Notifications Screen',
-              child: SettingsNavigationTile(
-                icon: Icons.notifications_outlined,
-                title: 'Full notification settings',
-                subtitle: 'Open in-app summary & reminder schedule screen',
-                onTap: () => _pushRoute(context, '/notifications'),
               ),
             ),
             SettingsSectionCard(
@@ -202,8 +221,7 @@ class NavigationSettingsScreen extends ConsumerWidget {
                     key: const Key('settings-disconnect-btn'),
                     icon: Icons.link_off_rounded,
                     title: 'Disconnect Google account',
-                    subtitle:
-                        'Revokes this app’s Google Drive authorization without altering your Sheet',
+                    subtitle: 'Revokes this app’s Google Drive authorization without altering your Sheet',
                     onTap: () => _confirmDisconnect(context, ref),
                   ),
                 ],
@@ -229,9 +247,8 @@ class NavigationSettingsScreen extends ConsumerWidget {
                         : data.isAppCreatedSpreadsheet
                         ? 'Removes the workbook created by this app (Trash or Permanent Delete after typing DELETE).'
                         : 'Disabled for user-owned or external spreadsheets. This app never deletes files it did not create.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.textSecondary),
                   ),
                   const SizedBox(height: AppSpacing.x3),
                   OutlinedButton.icon(
@@ -278,8 +295,7 @@ class NavigationSettingsScreen extends ConsumerWidget {
     final bool confirmed = await AppFeedback.showConfirmationDialog(
       context,
       title: 'Log out?',
-      message:
-          'You will return to the Google sign-in screen. Your spreadsheet in Google Drive stays intact.',
+      message: 'You will return to the Google sign-in screen. Your spreadsheet in Google Drive stays intact.',
       confirmLabel: 'Log out',
       isDestructive: true,
     );
@@ -292,8 +308,7 @@ class NavigationSettingsScreen extends ConsumerWidget {
     final bool confirmed = await AppFeedback.showConfirmationDialog(
       context,
       title: 'Disconnect Google account?',
-      message:
-          'This clears local cached data and revokes Google authorization on this device. Your Google Sheet itself will not be deleted.',
+      message: 'This clears local cached data and revokes Google authorization on this device. Your Google Sheet itself will not be deleted.',
       confirmLabel: 'Disconnect',
       isDestructive: true,
     );
@@ -372,7 +387,9 @@ class _DeleteSpreadsheetDialogState extends State<_DeleteSpreadsheetDialog> {
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 10),
-            const Text('Choose how to remove this spreadsheet from Google Drive:'),
+            const Text(
+              'Choose how to remove this spreadsheet from Google Drive:',
+            ),
             const SizedBox(height: 8),
             RadioGroup<bool>(
               groupValue: _permanent,
@@ -418,7 +435,10 @@ class _DeleteSpreadsheetDialogState extends State<_DeleteSpreadsheetDialog> {
               const SizedBox(height: 8),
               Text(
                 _error!,
-                style: const TextStyle(color: AppColors.brandStart, fontSize: 12),
+                style: const TextStyle(
+                  color: AppColors.brandStart,
+                  fontSize: 12,
+                ),
               ),
             ],
           ],
@@ -493,14 +513,16 @@ class SettingsSectionCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: borderColor!),
                 ),
-          padding: borderColor == null ? EdgeInsets.zero : const EdgeInsets.all(12),
+          padding: borderColor == null
+              ? EdgeInsets.zero
+              : const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
                 title,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: AppColors.labels,
+                  color: context.appColors.labels,
                   letterSpacing: 0.4,
                   fontWeight: FontWeight.w700,
                 ),
@@ -533,9 +555,9 @@ class SettingsNavigationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, color: AppColors.brandStart),
+      leading: Icon(icon, color: context.appColors.brandStart),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle),
+      subtitle: subtitle.isEmpty ? null : Text(subtitle),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: onTap,
     );
@@ -559,18 +581,16 @@ class _KeyValueRow extends StatelessWidget {
             width: 118,
             child: Text(
               label,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: context.appColors.textSecondary),
             ),
           ),
           Expanded(
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
         ],

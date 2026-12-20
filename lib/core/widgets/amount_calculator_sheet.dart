@@ -20,9 +20,11 @@ Future<String?> showAmountCalculatorModal(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: AppColors.card,
+      backgroundColor: context.appColors.card,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
       ),
       builder: (_) => _AmountCalculatorContent(
         initialExpression: seeded,
@@ -34,7 +36,7 @@ Future<String?> showAmountCalculatorModal(
   return showDialog<String>(
     context: context,
     builder: (_) => Dialog(
-      backgroundColor: AppColors.card,
+      backgroundColor: context.appColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.sheet),
       ),
@@ -104,8 +106,9 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
     setState(() {
       final int opens = '('.allMatches(_expression).length;
       final int closes = ')'.allMatches(_expression).length;
-      final String? last =
-          _expression.isEmpty ? null : _expression[_expression.length - 1];
+      final String? last = _expression.isEmpty
+          ? null
+          : _expression[_expression.length - 1];
       if (opens > closes &&
           last != null &&
           (RegExp(r'[0-9)]').hasMatch(last))) {
@@ -148,7 +151,8 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
     Navigator.of(context).pop(res.formattedAmount!);
   }
 
-  bool _isOperator(String ch) => _isBinaryOperator(ch) || ch == '(' || ch == ')';
+  bool _isOperator(String ch) =>
+      _isBinaryOperator(ch) || ch == '(' || ch == ')';
 
   bool _isBinaryOperator(String ch) =>
       ch == '+' || ch == '-' || ch == '×' || ch == '÷';
@@ -231,8 +235,8 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
                     preview.isValid
                         ? '= $symbol${preview.formattedAmount}'
                         : (_expression.isEmpty
-                            ? 'Enter numbers or an expression'
-                            : preview.errorMessage ?? 'Invalid expression'),
+                              ? 'Enter numbers or an expression'
+                              : preview.errorMessage ?? 'Invalid expression'),
                     key: const Key('calculator-preview-text'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -243,8 +247,8 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
                       color: preview.isValid
                           ? widget.accentColor
                           : (_expression.isEmpty
-                              ? AppColors.textSecondary
-                              : const Color(0xFFC62828)),
+                                ? AppColors.textSecondary
+                                : const Color(0xFFC62828)),
                     ),
                   ),
                 ],
@@ -279,9 +283,21 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
             ]),
             const SizedBox(height: AppSpacing.x2),
             _buildKeypadRow(<_CalcKey>[
-              _CalcKey(label: '7', keyId: 'calc-key-7', onTap: () => _append('7')),
-              _CalcKey(label: '8', keyId: 'calc-key-8', onTap: () => _append('8')),
-              _CalcKey(label: '9', keyId: 'calc-key-9', onTap: () => _append('9')),
+              _CalcKey(
+                label: '7',
+                keyId: 'calc-key-7',
+                onTap: () => _append('7'),
+              ),
+              _CalcKey(
+                label: '8',
+                keyId: 'calc-key-8',
+                onTap: () => _append('8'),
+              ),
+              _CalcKey(
+                label: '9',
+                keyId: 'calc-key-9',
+                onTap: () => _append('9'),
+              ),
               _CalcKey(
                 label: '×',
                 keyId: 'calc-key-mul',
@@ -291,9 +307,21 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
             ]),
             const SizedBox(height: AppSpacing.x2),
             _buildKeypadRow(<_CalcKey>[
-              _CalcKey(label: '4', keyId: 'calc-key-4', onTap: () => _append('4')),
-              _CalcKey(label: '5', keyId: 'calc-key-5', onTap: () => _append('5')),
-              _CalcKey(label: '6', keyId: 'calc-key-6', onTap: () => _append('6')),
+              _CalcKey(
+                label: '4',
+                keyId: 'calc-key-4',
+                onTap: () => _append('4'),
+              ),
+              _CalcKey(
+                label: '5',
+                keyId: 'calc-key-5',
+                onTap: () => _append('5'),
+              ),
+              _CalcKey(
+                label: '6',
+                keyId: 'calc-key-6',
+                onTap: () => _append('6'),
+              ),
               _CalcKey(
                 label: '-',
                 keyId: 'calc-key-sub',
@@ -303,9 +331,21 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
             ]),
             const SizedBox(height: AppSpacing.x2),
             _buildKeypadRow(<_CalcKey>[
-              _CalcKey(label: '1', keyId: 'calc-key-1', onTap: () => _append('1')),
-              _CalcKey(label: '2', keyId: 'calc-key-2', onTap: () => _append('2')),
-              _CalcKey(label: '3', keyId: 'calc-key-3', onTap: () => _append('3')),
+              _CalcKey(
+                label: '1',
+                keyId: 'calc-key-1',
+                onTap: () => _append('1'),
+              ),
+              _CalcKey(
+                label: '2',
+                keyId: 'calc-key-2',
+                onTap: () => _append('2'),
+              ),
+              _CalcKey(
+                label: '3',
+                keyId: 'calc-key-3',
+                onTap: () => _append('3'),
+              ),
               _CalcKey(
                 label: '+',
                 keyId: 'calc-key-add',
@@ -320,8 +360,16 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
                 keyId: 'calc-key-00',
                 onTap: () => _append('00'),
               ),
-              _CalcKey(label: '0', keyId: 'calc-key-0', onTap: () => _append('0')),
-              _CalcKey(label: '.', keyId: 'calc-key-dot', onTap: () => _append('.')),
+              _CalcKey(
+                label: '0',
+                keyId: 'calc-key-0',
+                onTap: () => _append('0'),
+              ),
+              _CalcKey(
+                label: '.',
+                keyId: 'calc-key-dot',
+                onTap: () => _append('.'),
+              ),
               _CalcKey(
                 label: '=',
                 keyId: 'calc-key-equals',
@@ -382,16 +430,17 @@ class _CalcKey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeExtension colors = context.appColors;
     final Color bg = switch (tone) {
-      _CalcKeyTone.number => AppColors.pageBackground,
-      _CalcKeyTone.operator => AppColors.orangePillSurface,
-      _CalcKeyTone.danger => const Color(0xFFFFEBEE),
+      _CalcKeyTone.number => colors.pageBackground,
+      _CalcKeyTone.operator => colors.orangePillSurface,
+      _CalcKeyTone.danger => colors.errorSurface,
       _CalcKeyTone.accent => accentColor,
     };
     final Color fg = switch (tone) {
-      _CalcKeyTone.number => AppColors.textPrimary,
-      _CalcKeyTone.operator => AppColors.brandStart,
-      _CalcKeyTone.danger => const Color(0xFFC62828),
+      _CalcKeyTone.number => colors.textPrimary,
+      _CalcKeyTone.operator => colors.brandStart,
+      _CalcKeyTone.danger => colors.error,
       _CalcKeyTone.accent => Colors.white,
     };
     return Material(

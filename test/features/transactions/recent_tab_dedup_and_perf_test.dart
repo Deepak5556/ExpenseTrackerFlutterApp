@@ -434,7 +434,9 @@ void main() {
 
       // Adding a transaction updates expenseDataProvider state, which must NOT
       // cause TransactionsController.build() to re-run readAll() repeatedly.
-      await container.read(transactionsControllerProvider.notifier).add(
+      await container
+          .read(transactionsControllerProvider.notifier)
+          .add(
             const v4.TransactionModel(
               transactionId: 'tx-added-1',
               type: v4.TransactionType.expense,
@@ -453,109 +455,113 @@ void main() {
       final List<v4.TransactionModel> ctrlList =
           container.read(transactionsControllerProvider).value ??
           const <v4.TransactionModel>[];
-      expect(ctrlList.where((t) => t.transactionId == 'tx-added-1'), hasLength(1));
+      expect(
+        ctrlList.where((t) => t.transactionId == 'tx-added-1'),
+        hasLength(1),
+      );
     });
   });
 
   group('Recent & Journal UI duplicate protection & sorting', () {
-    testWidgets('HomeScreen Recent transactions & JournalScreen display each unique ID once while preserving identical-amount distinct entries', (
-      WidgetTester tester,
-    ) async {
-      final DateTime now = DateTime.now();
-      final DateTime sameMinute = DateTime(
-        now.year,
-        now.month,
-        now.day,
-        14,
-        30,
-      );
-      final ExpenseDataState dirtyState = ExpenseDataState(
-        initialized: true,
-        hasLoadedOnce: true,
-        spreadsheetId: 'sheet-1',
-        spreadsheetName: 'Sheet',
-        categories: const <ExpenseCategory>[
-          ExpenseCategory(id: 'food', name: 'Food', type: 'expense'),
-        ],
-        transactions: <ExpenseTransaction>[
-          // Duplicate ID entry (must be collapsed to 1)
-          ExpenseTransaction(
-            id: 'dup-id',
-            type: TransactionType.expense,
-            title: 'Repeated Coffee',
-            amountMinor: 12000,
-            categoryId: 'food',
-            categoryName: 'Food',
-            occurredAt: sameMinute,
-          ),
-          ExpenseTransaction(
-            id: 'dup-id',
-            type: TransactionType.expense,
-            title: 'Repeated Coffee',
-            amountMinor: 12000,
-            categoryId: 'food',
-            categoryName: 'Food',
-            occurredAt: sameMinute,
-          ),
-          // Legitimate distinct transactions with identical amount/title/time
-          ExpenseTransaction(
-            id: 'legit-1',
-            type: TransactionType.expense,
-            title: 'Bus Fare',
-            amountMinor: 5000,
-            categoryId: 'food',
-            categoryName: 'Food',
-            occurredAt: sameMinute.subtract(const Duration(minutes: 5)),
-          ),
-          ExpenseTransaction(
-            id: 'legit-2',
-            type: TransactionType.expense,
-            title: 'Bus Fare',
-            amountMinor: 5000,
-            categoryId: 'food',
-            categoryName: 'Food',
-            occurredAt: sameMinute.subtract(const Duration(minutes: 5)),
-          ),
-        ],
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            expenseDataProvider.overrideWith(
-              () => _StaticExpenseDataController(dirtyState),
+    testWidgets(
+      'HomeScreen Recent transactions & JournalScreen display each unique ID once while preserving identical-amount distinct entries',
+      (WidgetTester tester) async {
+        final DateTime now = DateTime.now();
+        final DateTime sameMinute = DateTime(
+          now.year,
+          now.month,
+          now.day,
+          14,
+          30,
+        );
+        final ExpenseDataState dirtyState = ExpenseDataState(
+          initialized: true,
+          hasLoadedOnce: true,
+          spreadsheetId: 'sheet-1',
+          spreadsheetName: 'Sheet',
+          categories: const <ExpenseCategory>[
+            ExpenseCategory(id: 'food', name: 'Food', type: 'expense'),
+          ],
+          transactions: <ExpenseTransaction>[
+            // Duplicate ID entry (must be collapsed to 1)
+            ExpenseTransaction(
+              id: 'dup-id',
+              type: TransactionType.expense,
+              title: 'Repeated Coffee',
+              amountMinor: 12000,
+              categoryId: 'food',
+              categoryName: 'Food',
+              occurredAt: sameMinute,
+            ),
+            ExpenseTransaction(
+              id: 'dup-id',
+              type: TransactionType.expense,
+              title: 'Repeated Coffee',
+              amountMinor: 12000,
+              categoryId: 'food',
+              categoryName: 'Food',
+              occurredAt: sameMinute,
+            ),
+            // Legitimate distinct transactions with identical amount/title/time
+            ExpenseTransaction(
+              id: 'legit-1',
+              type: TransactionType.expense,
+              title: 'Bus Fare',
+              amountMinor: 5000,
+              categoryId: 'food',
+              categoryName: 'Food',
+              occurredAt: sameMinute.subtract(const Duration(minutes: 5)),
+            ),
+            ExpenseTransaction(
+              id: 'legit-2',
+              type: TransactionType.expense,
+              title: 'Bus Fare',
+              amountMinor: 5000,
+              categoryId: 'food',
+              categoryName: 'Food',
+              occurredAt: sameMinute.subtract(const Duration(minutes: 5)),
             ),
           ],
-          child: const MaterialApp(home: Scaffold(body: HomeScreen())),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
 
-      await tester.scrollUntilVisible(
-        find.text('Recent transactions'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              expenseDataProvider.overrideWith(
+                () => _StaticExpenseDataController(dirtyState),
+              ),
+            ],
+            child: const MaterialApp(home: Scaffold(body: HomeScreen())),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Repeated Coffee'), findsOneWidget);
-      expect(find.text('Bus Fare'), findsNWidgets(2));
+        await tester.scrollUntilVisible(
+          find.text('Recent transactions'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            expenseDataProvider.overrideWith(
-              () => _StaticExpenseDataController(dirtyState),
-            ),
-          ],
-          child: const MaterialApp(home: JournalScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
+        expect(find.text('Repeated Coffee'), findsOneWidget);
+        expect(find.text('Bus Fare'), findsNWidgets(2));
 
-      expect(find.text('Repeated Coffee'), findsOneWidget);
-      expect(find.text('Bus Fare'), findsNWidgets(2));
-      expect(find.text('3 transactions'), findsOneWidget);
-    });
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              expenseDataProvider.overrideWith(
+                () => _StaticExpenseDataController(dirtyState),
+              ),
+            ],
+            child: const MaterialApp(home: JournalScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Repeated Coffee'), findsOneWidget);
+        expect(find.text('Bus Fare'), findsNWidgets(2));
+        expect(find.text('3 transactions'), findsOneWidget);
+      },
+    );
   });
 }
