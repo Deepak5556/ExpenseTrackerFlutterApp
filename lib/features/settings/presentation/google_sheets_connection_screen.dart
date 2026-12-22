@@ -169,25 +169,25 @@ class _GoogleSheetsConnectionScreenState
                 Container(
                   padding: const EdgeInsets.all(AppSpacing.x3),
                   decoration: BoxDecoration(
-                    color: AppColors.mutedSurface,
+                    color: context.appColors.mutedSurface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: context.appColors.border),
                   ),
-                  child: const Row(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Icon(
                         Icons.info_outline_rounded,
                         size: 18,
-                        color: AppColors.brandStart,
+                        color: context.appColors.brandStart,
                       ),
-                      SizedBox(width: AppSpacing.x2),
+                      const SizedBox(width: AppSpacing.x2),
                       Expanded(
                         child: Text(
                           'Under Google’s drive.file permission, pasting a URL or ID only connects spreadsheets created by this app or previously shared with it. Arbitrary manual Drive sheets cannot be accessed without broader restricted scopes or Google Picker.',
                           style: TextStyle(
                             fontSize: 12.5,
-                            color: AppColors.textSecondary,
+                            color: context.appColors.textSecondary,
                           ),
                         ),
                       ),
@@ -543,29 +543,27 @@ class _XlsxGuidanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
     return Container(
       key: const Key('xlsx-guidance-card'),
       padding: const EdgeInsets.all(AppSpacing.x3),
       decoration: BoxDecoration(
-        color: AppColors.amberPillSurface,
+        color: colors.amberPillSurface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.amber.withValues(alpha: 0.45)),
+        border: Border.all(color: colors.amber.withValues(alpha: 0.45)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(
-                Icons.description_outlined,
-                color: AppColors.amberPillText,
-              ),
+              Icon(Icons.description_outlined, color: colors.amberPillText),
               const SizedBox(width: AppSpacing.x2),
               Expanded(
                 child: Text(
                   'Convert Excel (.xlsx) to Google Sheets first',
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: AppColors.amberPillText,
+                    color: colors.amberPillText,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -606,25 +604,26 @@ class _GuidanceBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.x3),
       decoration: BoxDecoration(
-        color: AppColors.orangePillSurface,
+        color: colors.orangePillSurface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.brandStart.withValues(alpha: 0.3)),
+        border: Border.all(color: colors.brandStart.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(icon, size: 18, color: AppColors.brandStart),
+              Icon(icon, size: 18, color: colors.brandStart),
               const SizedBox(width: AppSpacing.x2),
               Expanded(
                 child: Text(
                   title,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: AppColors.brandStart,
+                    color: colors.brandStart,
                     fontWeight: FontWeight.w700,
                   ),
                 ),

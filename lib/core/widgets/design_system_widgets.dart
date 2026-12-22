@@ -243,6 +243,7 @@ class KpiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeExtension colors = context.appColors;
     final compact = context.windowSizeClass.isCompact;
     final TextStyle? labelStyle = Theme.of(context).textTheme.labelSmall;
     final Widget contents = ConstrainedBox(
@@ -261,7 +262,7 @@ class KpiCard extends StatelessWidget {
                   style: labelStyle?.copyWith(
                     color: emphasized
                         ? AppColors.onGradientSecondary
-                        : AppColors.labels,
+                        : colors.labels,
                     fontSize: AppTypography.micro,
                     letterSpacing: 0.6,
                     fontWeight: FontWeight.w600,
@@ -273,7 +274,7 @@ class KpiCard extends StatelessWidget {
                 Icon(
                   icon,
                   size: 16,
-                  color: emphasized ? Colors.white : AppColors.accentOrange,
+                  color: emphasized ? Colors.white : colors.accentOrange,
                 ),
               ],
             ],
@@ -288,7 +289,7 @@ class KpiCard extends StatelessWidget {
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 color:
                     valueColor ??
-                    (emphasized ? Colors.white : AppColors.textPrimary),
+                    (emphasized ? Colors.white : colors.textPrimary),
                 fontSize: compact ? 22 : AppTypography.kpiValue,
                 letterSpacing: -0.5,
                 fontWeight: FontWeight.w700,
@@ -305,7 +306,7 @@ class KpiCard extends StatelessWidget {
               color: detail != null
                   ? (emphasized
                         ? AppColors.onGradientSecondary
-                        : AppColors.textSecondary)
+                        : colors.textSecondary)
                   : Colors.transparent,
               letterSpacing: 0,
             ),

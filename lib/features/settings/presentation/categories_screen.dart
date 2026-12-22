@@ -170,7 +170,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                       normalizedQuery.isNotEmpty
                           ? 'No custom $_type categories match your search.'
                           : 'No custom $_type categories yet. Tap Add category below to create one.',
-                      style: const TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: context.appColors.textSecondary),
                     ),
                   ),
                 )
@@ -190,11 +190,14 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
               onChanged: (bool? value) =>
                   setState(() => _showInactive = value ?? false),
             ),
-            const Padding(
-              padding: EdgeInsets.only(bottom: AppSpacing.x2),
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.x2),
               child: Text(
                 'Default categories are protected from deletion; custom categories can be edited, archived, or safely reassigned.',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                style: TextStyle(
+                  color: context.appColors.textSecondary,
+                  fontSize: 12,
+                ),
               ),
             ),
             Align(
@@ -210,7 +213,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             const SizedBox(height: AppSpacing.x2),
             Text(
               data.error!,
-              style: const TextStyle(color: AppColors.brandStart),
+              style: TextStyle(color: context.appColors.brandStart),
             ),
           ],
         ],
@@ -242,21 +245,21 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                       horizontal: AppSpacing.x4,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.orangePillSurface,
+                      color: context.appColors.orangePillSurface,
                       borderRadius: BorderRadius.circular(AppRadius.tile),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         Icon(
                           Icons.delete_outline_rounded,
-                          color: AppColors.brandStart,
+                          color: context.appColors.brandStart,
                         ),
-                        SizedBox(width: 6),
+                        const SizedBox(width: 6),
                         Text(
                           'Delete',
                           style: TextStyle(
-                            color: AppColors.brandStart,
+                            color: context.appColors.brandStart,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -666,9 +669,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                                   ),
                                 ),
                                 trailing: selected
-                                    ? const Icon(
+                                    ? Icon(
                                         Icons.check_circle_rounded,
-                                        color: AppColors.brandStart,
+                                        color: context.appColors.brandStart,
                                       )
                                     : null,
                                 onTap: running
@@ -691,7 +694,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                     Text(
                       'Updating $usage transactions via Google Sheets batchUpdate…',
                       style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: AppColors.textSecondary),
+                          ?.copyWith(color: context.appColors.textSecondary),
                     ),
                   ],
                   if (conflictOrError != null) ...<Widget>[
@@ -699,7 +702,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                     Container(
                       padding: const EdgeInsets.all(AppSpacing.x3),
                       decoration: BoxDecoration(
-                        color: AppColors.orangePillSurface,
+                        color: context.appColors.orangePillSurface,
                         borderRadius: BorderRadius.circular(AppRadius.tile),
                       ),
                       child: Row(
@@ -707,8 +710,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                           Expanded(
                             child: Text(
                               conflictOrError!,
-                              style: const TextStyle(
-                                color: AppColors.brandStart,
+                              style: TextStyle(
+                                color: context.appColors.brandStart,
                                 fontSize: 12,
                               ),
                             ),
@@ -743,7 +746,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                         child: FilledButton(
                           key: const Key('reassign-delete-btn'),
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.brandStart,
+                            backgroundColor: context.appColors.brandStart,
                           ),
                           onPressed: running
                               ? null
@@ -851,13 +854,13 @@ class _CategoryTile extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: AppColors.mutedSurface,
+                color: context.appColors.mutedSurface,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: context.appColors.border),
               ),
-              child: const Text(
+              child: Text(
                 'Default',
-                style: TextStyle(fontSize: 10, color: AppColors.labels),
+                style: TextStyle(fontSize: 10, color: context.appColors.labels),
               ),
             ),
           ],
@@ -866,13 +869,16 @@ class _CategoryTile extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: AppColors.mutedSurface,
+                color: context.appColors.mutedSurface,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: context.appColors.border),
               ),
-              child: const Text(
+              child: Text(
                 'Archived',
-                style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: context.appColors.textSecondary,
+                ),
               ),
             ),
           ],
@@ -906,9 +912,9 @@ class _CategoryTile extends StatelessWidget {
             IconButton(
               tooltip: 'Delete category',
               onPressed: onDelete,
-              icon: const Icon(
+              icon: Icon(
                 Icons.delete_outline_rounded,
-                color: AppColors.brandStart,
+                color: context.appColors.brandStart,
               ),
             ),
         ],
@@ -1071,7 +1077,7 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
                         border: Border.all(
                           color: _selectedColorIndex == i
                               ? CategoryVisuals.paletteOptions[i].$2
-                              : AppColors.border,
+                              : context.appColors.border,
                           width: _selectedColorIndex == i ? 2.2 : 1,
                         ),
                       ),
@@ -1089,8 +1095,10 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
             const SizedBox(height: AppSpacing.x3),
             Text(
               'ICON',
-              style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(color: AppColors.labels, letterSpacing: 0.8),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: context.appColors.labels,
+                letterSpacing: 0.8,
+              ),
             ),
             const SizedBox(height: AppSpacing.x2),
             SizedBox(
@@ -1114,12 +1122,12 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
                           decoration: BoxDecoration(
                             color: _selectedIconKey == entry.key
                                 ? accentColor.withValues(alpha: 0.14)
-                                : AppColors.mutedSurface,
+                                : context.appColors.mutedSurface,
                             borderRadius: BorderRadius.circular(AppRadius.tile),
                             border: Border.all(
                               color: _selectedIconKey == entry.key
                                   ? accentColor
-                                  : AppColors.border,
+                                  : context.appColors.border,
                               width: _selectedIconKey == entry.key ? 1.8 : 1,
                             ),
                           ),
@@ -1128,7 +1136,7 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
                             size: 22,
                             color: _selectedIconKey == entry.key
                                 ? accentColor
-                                : AppColors.textSecondary,
+                                : context.appColors.textSecondary,
                           ),
                         ),
                       ),

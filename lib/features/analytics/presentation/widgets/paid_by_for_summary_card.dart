@@ -121,7 +121,7 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
                 Text(
                   '${items.length} expense${items.length == 1 ? '' : 's'} in selected period',
                   style: Theme.of(sheetContext).textTheme.bodySmall
-                      ?.copyWith(color: AppColors.textSecondary),
+                      ?.copyWith(color: sheetContext.appColors.textSecondary),
                 ),
                 const SizedBox(height: AppSpacing.x3),
                 Expanded(
@@ -129,8 +129,9 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
                     controller: scrollController,
                     itemCount: items.length,
                     separatorBuilder: (BuildContext context, int index) =>
-                        const Divider(height: 1, color: AppColors.divider),
+                        Divider(height: 1, color: context.appColors.divider),
                     itemBuilder: (BuildContext context, int index) {
+                      final AppThemeColors colors = context.appColors;
                       final ExpenseTransaction tx = items[index];
                       final String txPaidBy = tx.paidBy.trim().isEmpty
                           ? 'Me'
@@ -162,18 +163,18 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
                               '${formatDate(tx.occurredAt)} · ${TextCapitalizer.label(tx.categoryName)}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppColors.textSecondary,
+                                color: colors.textSecondary,
                               ),
                             ),
                             Text(
                               'Paid by: $txPaidBy · Paid for: $txPaidFor',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppColors.labels,
+                                color: colors.labels,
                               ),
                             ),
                             if (tx.notes.trim().isNotEmpty)
@@ -181,9 +182,9 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
                                 tx.notes.trim(),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: AppColors.textSecondary,
+                                  color: colors.textSecondary,
                                 ),
                               ),
                           ],
@@ -193,9 +194,9 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
                             tx.amountMinor,
                             currency: widget.currency,
                           ),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                            color: colors.textPrimary,
                           ),
                         ),
                       );
@@ -254,7 +255,7 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
                     Text(
                       'Expense totals recorded by payer and beneficiary',
                       style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: AppColors.textSecondary),
+                          ?.copyWith(color: context.appColors.textSecondary),
                     ),
                   ],
                 ),
@@ -276,13 +277,13 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
                   key: Key('paid-by-for-filter-${option.name}'),
                   label: Text(_filterLabel(option)),
                   selected: _filter == option,
-                  selectedColor: AppColors.brandStart,
+                  selectedColor: context.appColors.brandStart,
                   labelStyle: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                     color: _filter == option
                         ? Colors.white
-                        : AppColors.textPrimary,
+                        : context.appColors.textPrimary,
                   ),
                   onSelected: (_) => _selectFilter(option),
                 ),
@@ -290,11 +291,11 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
           ),
           const SizedBox(height: AppSpacing.x4),
           if (summary.transactions.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.x3),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.x3),
               child: Text(
                 'No expenses found in this date range.',
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: context.appColors.textSecondary),
               ),
             )
           else ...<Widget>[
@@ -347,15 +348,16 @@ class _SummaryGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: AppColors.labels,
+            color: colors.labels,
             letterSpacing: 0.8,
           ),
         ),
@@ -376,15 +378,15 @@ class _SummaryGroup extends StatelessWidget {
                 children: <Widget>[
                   CircleAvatar(
                     radius: 16,
-                    backgroundColor: AppColors.orangePillSurface,
+                    backgroundColor: colors.orangePillSurface,
                     child: Text(
                       rows[i].personName.isEmpty
                           ? 'M'
                           : rows[i].personName.characters.first.toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.orangePillText,
+                        color: colors.orangePillText,
                       ),
                     ),
                   ),
@@ -397,18 +399,18 @@ class _SummaryGroup extends StatelessWidget {
                           rows[i].personName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
+                            color: colors.textPrimary,
                           ),
                         ),
                         Text(
                           '${rows[i].transactionCount} expense${rows[i].transactionCount == 1 ? '' : 's'}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.textSecondary,
+                            color: colors.textSecondary,
                           ),
                         ),
                       ],
@@ -417,23 +419,22 @@ class _SummaryGroup extends StatelessWidget {
                   const SizedBox(width: AppSpacing.x2),
                   Text(
                     formatMoney(rows[i].totalMinor, currency: currency),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: colors.textPrimary,
                     ),
                   ),
                   const SizedBox(width: 2),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 18,
-                    color: AppColors.labels,
+                    color: colors.labels,
                   ),
                 ],
               ),
             ),
           ),
-          if (i < rows.length - 1)
-            const Divider(height: 1, color: AppColors.divider),
+          if (i < rows.length - 1) Divider(height: 1, color: colors.divider),
         ],
       ],
     );

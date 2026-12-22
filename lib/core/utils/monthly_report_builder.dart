@@ -25,6 +25,22 @@ enum MonthlyReportType {
   };
 }
 
+class MonthlyPdfTrendPoint {
+  const MonthlyPdfTrendPoint({
+    required this.month,
+    required this.incomeMinor,
+    required this.expensesMinor,
+    required this.balanceMinor,
+    required this.savingsRatePercent,
+  });
+
+  final int month;
+  final int incomeMinor;
+  final int expensesMinor;
+  final int balanceMinor;
+  final int savingsRatePercent;
+}
+
 class MonthlyReportData {
   const MonthlyReportData({
     required this.year,
@@ -37,6 +53,9 @@ class MonthlyReportData {
     required this.budgetProgress,
     required this.expenseCategories,
     required this.incomeCategories,
+    this.incomeSources = const <CategorySpendSummary>[],
+    this.yearlyTrend = const <MonthlyPdfTrendPoint>[],
+    this.previousMonthExpensesMinor = 0,
     required this.transactions,
     required this.highestExpenseCategory,
     required this.mostUsedCategory,
@@ -53,6 +72,9 @@ class MonthlyReportData {
   final BudgetGoalProgress budgetProgress;
   final List<CategorySpendSummary> expenseCategories;
   final List<CategorySpendSummary> incomeCategories;
+  final List<CategorySpendSummary> incomeSources;
+  final List<MonthlyPdfTrendPoint> yearlyTrend;
+  final int previousMonthExpensesMinor;
   final List<ExpenseTransaction> transactions;
   final CategorySpendSummary? highestExpenseCategory;
   final CategorySpendSummary? mostUsedCategory;
@@ -113,6 +135,40 @@ abstract final class MonthlyReportBuilder {
       summary: summary,
     );
 
+    final List<CategorySpendSummary> incomeSourceBreakdown =
+        _buildIncomeSourceBreakdown(
+          transactions: monthTransactions,
+          summary: summary,
+        );
+
+    final List<MonthlyPdfTrendPoint> yearlyTrend = <MonthlyPdfTrendPoint>[
+      for (int m = 1; m <= 12; m++)
+        () {
+          final MonthlyFinancialSummary mSum = FinanceCalculator.monthlySummary(
+            transactions: data.transactions,
+            targetMonth: DateTime(year, m, 1),
+            salarySettingMinor: data.salaryMinor,
+            setupMonth: data.setupMonth,
+          );
+          return MonthlyPdfTrendPoint(
+            month: m,
+            incomeMinor: mSum.totalIncomeMinor,
+            expensesMinor: mSum.expensesMinor,
+            balanceMinor: mSum.remainingBalanceMinor,
+            savingsRatePercent: mSum.savingsRatePercent,
+          );
+        }(),
+    ];
+
+    final DateTime prevMonthDate = DateTime(year, month - 1, 1);
+    final MonthlyFinancialSummary prevSummary =
+        FinanceCalculator.monthlySummary(
+          transactions: data.transactions,
+          targetMonth: prevMonthDate,
+          salarySettingMinor: data.salaryMinor,
+          setupMonth: data.setupMonth,
+        );
+
     final List<ExpenseTransaction> filteredTransactions = switch (reportType) {
       MonthlyReportType.complete => monthTransactions,
       MonthlyReportType.expenseSummary ||
@@ -147,6 +203,9 @@ abstract final class MonthlyReportBuilder {
       budgetProgress: budget,
       expenseCategories: expenseBreakdown,
       incomeCategories: incomeBreakdown,
+      incomeSources: incomeSourceBreakdown,
+      yearlyTrend: yearlyTrend,
+      previousMonthExpensesMinor: prevSummary.expensesMinor,
       transactions: filteredTransactions,
       highestExpenseCategory: FinanceCalculator.highestExpenseCategory(
         expenseBreakdown,
@@ -156,6 +215,61 @@ abstract final class MonthlyReportBuilder {
       ),
       totalTransactionCount: monthTransactions.length,
     );
+  }
+
+  static List<CategorySpendSummary> _buildIncomeSourceBreakdown({
+    required List<ExpenseTransaction> transactions,
+    required MonthlyFinancialSummary summary,
+  }) {
+    final Map<String, int> totals = <String, int>{};
+    final Map<String, int> counts = <String, int>{};
+    final Map<String, String> labels = <String, String>{};
+
+    for (final ExpenseTransaction tx in transactions) {
+      if (tx.type != TransactionType.income) continue;
+      final String rawFrom = tx.incomeFrom.trim();
+      final String label = rawFrom.isNotEmpty
+          ? rawFrom
+          : (tx.categoryName.trim().isNotEmpty
+                ? tx.categoryName.trim()
+                : 'Unspecified source');
+      final String key = label.toLowerCase();
+      totals.update(
+        key,
+        (int v) => v + tx.amountMinor,
+        ifAbsent: () => tx.amountMinor,
+      );
+      counts.update(key, (int v) => v + 1, ifAbsent: () => 1);
+      labels.putIfAbsent(key, () => label);
+    }
+
+    if (!summary.salaryOverriddenByTransaction &&
+        summary.effectiveSalaryMinor > 0) {
+      const String key = '__configured_salary__';
+      totals[key] = summary.effectiveSalaryMinor;
+      counts[key] = 0;
+      labels[key] = 'Salary (Configured)';
+    }
+
+    final int total = totals.values.fold<int>(0, (int a, int b) => a + b);
+    final List<CategorySpendSummary> result =
+        totals.entries
+            .where((MapEntry<String, int> e) => e.value > 0)
+            .map(
+              (MapEntry<String, int> e) => CategorySpendSummary(
+                categoryId: e.key,
+                categoryName: labels[e.key] ?? 'Other',
+                amountMinor: e.value,
+                transactionCount: counts[e.key] ?? 0,
+                sharePercent: total <= 0 ? 0.0 : (e.value * 100.0) / total,
+              ),
+            )
+            .toList(growable: false)
+          ..sort(
+            (CategorySpendSummary a, CategorySpendSummary b) =>
+                b.amountMinor.compareTo(a.amountMinor),
+          );
+    return result;
   }
 
   static List<CategorySpendSummary> _buildIncomeBreakdown({

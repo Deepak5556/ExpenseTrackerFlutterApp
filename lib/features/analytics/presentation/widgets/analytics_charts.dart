@@ -294,7 +294,7 @@ class CategoryHighlightCard extends StatelessWidget {
                 Text(
                   title,
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -302,7 +302,7 @@ class CategoryHighlightCard extends StatelessWidget {
                 Text(
                   emptyText,
                   style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: AppColors.labels),
+                      ?.copyWith(color: context.appColors.labels),
                 ),
               ],
             )
@@ -314,7 +314,7 @@ class CategoryHighlightCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.appColors.textSecondary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -355,7 +355,7 @@ class CategoryHighlightCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                    color: context.appColors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -366,7 +366,7 @@ class CategoryHighlightCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: AppColors.textSecondary),
+                      ?.copyWith(color: context.appColors.textSecondary),
                 ),
               ],
             ),
@@ -435,7 +435,10 @@ class IncomeVsExpensesCard extends StatelessWidget {
                       barTouchData: BarTouchData(
                         enabled: true,
                         touchTooltipData: BarTouchTooltipData(
-                          getTooltipColor: (_) => AppColors.textPrimary,
+                          getTooltipColor: (_) =>
+                              Theme.of(context).brightness == Brightness.dark
+                              ? context.appColors.mutedSurface
+                              : context.appColors.textPrimary,
                           getTooltipItem:
                               (
                                 BarChartGroupData group,
@@ -573,10 +576,13 @@ class SavingsTrendCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const SectionHeader(
+          SectionHeader(
             title: 'Savings trend',
             subtitle: 'Monthly savings rate (%) across the year',
-            leading: Icon(Icons.show_chart_rounded, color: AppColors.income),
+            leading: Icon(
+              Icons.show_chart_rounded,
+              color: context.appColors.income,
+            ),
           ),
           const SizedBox(height: AppSpacing.x3),
           if (!hasData)
@@ -604,7 +610,10 @@ class SavingsTrendCard extends StatelessWidget {
                       lineTouchData: LineTouchData(
                         enabled: true,
                         touchTooltipData: LineTouchTooltipData(
-                          getTooltipColor: (_) => AppColors.textPrimary,
+                          getTooltipColor: (_) =>
+                              Theme.of(context).brightness == Brightness.dark
+                              ? context.appColors.mutedSurface
+                              : context.appColors.textPrimary,
                           getTooltipItems: (List<LineBarSpot> spots) {
                             return spots
                                 .map((LineBarSpot spot) {
@@ -643,7 +652,9 @@ class SavingsTrendCard extends StatelessWidget {
                                 Text(
                                   '${value.toInt()}%',
                                   style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(color: AppColors.labels),
+                                      ?.copyWith(
+                                        color: context.appColors.labels,
+                                      ),
                                 ),
                           ),
                         ),
@@ -682,7 +693,7 @@ class SavingsTrendCard extends StatelessWidget {
                           ],
                           isCurved: true,
                           preventCurveOverShooting: true,
-                          color: AppColors.income,
+                          color: context.appColors.income,
                           barWidth: 3,
                           dotData: FlDotData(
                             show: true,
@@ -694,17 +705,21 @@ class SavingsTrendCard extends StatelessWidget {
                                   int index,
                                 ) => FlDotCirclePainter(
                                   radius: 3.5,
-                                  color: Colors.white,
+                                  color: context.appColors.card,
                                   strokeWidth: 2,
-                                  strokeColor: AppColors.income,
+                                  strokeColor: context.appColors.income,
                                 ),
                           ),
                           belowBarData: BarAreaData(
                             show: true,
                             gradient: LinearGradient(
                               colors: <Color>[
-                                AppColors.income.withValues(alpha: 0.28),
-                                AppColors.income.withValues(alpha: 0.02),
+                                context.appColors.income.withValues(
+                                  alpha: 0.28,
+                                ),
+                                context.appColors.income.withValues(
+                                  alpha: 0.02,
+                                ),
                               ],
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
@@ -763,9 +778,9 @@ class _CategorySpendingCardState extends State<CategorySpendingCard> {
             title: 'Category-wise spending',
             subtitle:
                 '${widget.breakdown.length} categories · ${widget.periodLabel}',
-            leading: const Icon(
+            leading: Icon(
               Icons.donut_large_rounded,
-              color: AppColors.accentOrange,
+              color: context.appColors.accentOrange,
             ),
             actionLabel: 'Manage',
             onAction: widget.onManageCategories,
@@ -818,8 +833,8 @@ class _CategorySpendingCardState extends State<CategorySpendingCard> {
                                 value: widget.breakdown[i].amountMinor
                                     .toDouble(),
                                 color:
-                                    AppColors.chartPalette[i %
-                                        AppColors.chartPalette.length],
+                                    context.appColors.chartPalette[i %
+                                        context.appColors.chartPalette.length],
                                 radius: i == _touchedIndex ? 52 : 44,
                                 title: '',
                               ),
@@ -848,7 +863,9 @@ class _CategorySpendingCardState extends State<CategorySpendingCard> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(color: AppColors.textSecondary),
+                                    ?.copyWith(
+                                      color: context.appColors.textSecondary,
+                                    ),
                               ),
                               Text(
                                 formatMoney(
@@ -874,8 +891,9 @@ class _CategorySpendingCardState extends State<CategorySpendingCard> {
             for (int i = 0; i < widget.breakdown.length; i++)
               _RankedCategoryRow(
                 item: widget.breakdown[i],
-                color:
-                    AppColors.chartPalette[i % AppColors.chartPalette.length],
+                color: context
+                    .appColors
+                    .chartPalette[i % context.appColors.chartPalette.length],
                 currency: widget.currency,
                 budgetMinor:
                     widget.categoryBudgets[widget.breakdown[i].categoryId] ?? 0,
@@ -934,7 +952,7 @@ class _RankedCategoryRow extends StatelessWidget {
                     value: barRatio,
                     minHeight: 5,
                     color: color,
-                    backgroundColor: AppColors.border,
+                    backgroundColor: context.appColors.border,
                   ),
                 ),
               ],
@@ -954,8 +972,8 @@ class _RankedCategoryRow extends StatelessWidget {
                     : '$percent% · ${item.transactionCount}x',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: overBudget
-                      ? AppColors.brandStart
-                      : AppColors.textSecondary,
+                      ? context.appColors.brandStart
+                      : context.appColors.textSecondary,
                 ),
               ),
             ],
@@ -994,10 +1012,10 @@ class DailyAverageCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const SectionHeader(
+          SectionHeader(
             title: 'Daily average',
             subtitle: 'Average spend per day vs previous period',
-            leading: Icon(Icons.today_rounded, color: AppColors.amber),
+            leading: Icon(Icons.today_rounded, color: context.appColors.amber),
           ),
           const SizedBox(height: AppSpacing.x3),
           if (!hasData)
@@ -1015,7 +1033,7 @@ class DailyAverageCard extends StatelessWidget {
                       Text(
                         currentLabel,
                         style: Theme.of(context).textTheme.labelSmall
-                            ?.copyWith(color: AppColors.textSecondary),
+                            ?.copyWith(color: context.appColors.textSecondary),
                       ),
                       Text(
                         '${formatMoney(stats.currentDailyMinor, currency: currency)} / day',
@@ -1035,14 +1053,14 @@ class DailyAverageCard extends StatelessWidget {
                       Text(
                         previousLabel,
                         style: Theme.of(context).textTheme.labelSmall
-                            ?.copyWith(color: AppColors.textSecondary),
+                            ?.copyWith(color: context.appColors.textSecondary),
                       ),
                       Text(
                         '${formatMoney(stats.previousDailyMinor, currency: currency)} / day',
                         style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(
                               fontWeight: FontWeight.w700,
-                              color: AppColors.textSecondary,
+                              color: context.appColors.textSecondary,
                             ),
                       ),
                     ],
@@ -1067,7 +1085,10 @@ class DailyAverageCard extends StatelessWidget {
                       barTouchData: BarTouchData(
                         enabled: true,
                         touchTooltipData: BarTouchTooltipData(
-                          getTooltipColor: (_) => AppColors.textPrimary,
+                          getTooltipColor: (_) =>
+                              Theme.of(context).brightness == Brightness.dark
+                              ? context.appColors.mutedSurface
+                              : context.appColors.textPrimary,
                           getTooltipItem:
                               (
                                 BarChartGroupData group,
@@ -1122,7 +1143,9 @@ class DailyAverageCard extends StatelessWidget {
                           barRods: <BarChartRodData>[
                             BarChartRodData(
                               toY: stats.previousDailyMinor / 100.0,
-                              color: AppColors.labels.withValues(alpha: 0.45),
+                              color: context.appColors.labels.withValues(
+                                alpha: 0.45,
+                              ),
                               width: 34,
                               borderRadius: const BorderRadius.vertical(
                                 top: Radius.circular(8),
@@ -1135,7 +1158,7 @@ class DailyAverageCard extends StatelessWidget {
                           barRods: <BarChartRodData>[
                             BarChartRodData(
                               toY: stats.currentDailyMinor / 100.0,
-                              color: AppColors.brandStart,
+                              color: context.appColors.brandStart,
                               width: 34,
                               borderRadius: const BorderRadius.vertical(
                                 top: Radius.circular(8),
@@ -1197,9 +1220,9 @@ class MonthlyComparisonCard extends StatelessWidget {
           SectionHeader(
             title: 'Monthly comparison',
             subtitle: '$currentLabel vs $previousLabel by category',
-            leading: const Icon(
+            leading: Icon(
               Icons.compare_arrows_rounded,
-              color: AppColors.brandMiddle,
+              color: context.appColors.gradientMiddle,
             ),
           ),
           const SizedBox(height: AppSpacing.x3),
@@ -1230,12 +1253,12 @@ class MonthlyComparisonCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 _ChartLegendDot(
-                  color: AppColors.brandStart,
+                  color: context.appColors.brandStart,
                   label: currentLabel,
                 ),
                 const SizedBox(width: AppSpacing.x4),
                 _ChartLegendDot(
-                  color: AppColors.labels.withValues(alpha: 0.45),
+                  color: context.appColors.labels.withValues(alpha: 0.45),
                   label: previousLabel,
                 ),
               ],
@@ -1271,10 +1294,10 @@ class _CategoryComparisonRow extends StatelessWidget {
         ? (item.currentMinor > 0 ? 'New' : '—')
         : '${pct >= 0 ? '+' : ''}${pct.round()}%';
     final Color deltaColor = pct == null
-        ? AppColors.accentOrange
+        ? context.appColors.accentOrange
         : pct <= 0
-        ? AppColors.income
-        : const Color(0xFFD32F2F);
+        ? context.appColors.income
+        : context.appColors.error;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.x3),
@@ -1320,8 +1343,8 @@ class _CategoryComparisonRow extends StatelessWidget {
             child: LinearProgressIndicator(
               value: currentRatio,
               minHeight: 6,
-              color: AppColors.brandStart,
-              backgroundColor: AppColors.border,
+              color: context.appColors.brandStart,
+              backgroundColor: context.appColors.border,
             ),
           ),
           const SizedBox(height: 4),
@@ -1330,8 +1353,8 @@ class _CategoryComparisonRow extends StatelessWidget {
             child: LinearProgressIndicator(
               value: prevRatio,
               minHeight: 5,
-              color: AppColors.labels.withValues(alpha: 0.55),
-              backgroundColor: AppColors.mutedSurface,
+              color: context.appColors.labels.withValues(alpha: 0.55),
+              backgroundColor: context.appColors.mutedSurface,
             ),
           ),
         ],
@@ -1355,20 +1378,20 @@ class _ChartEmptyState extends StatelessWidget {
         vertical: AppSpacing.x5,
       ),
       decoration: BoxDecoration(
-        color: AppColors.mutedSurface,
+        color: context.appColors.mutedSurface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: context.appColors.border),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(icon, size: 28, color: AppColors.labels),
+          Icon(icon, size: 28, color: context.appColors.labels),
           const SizedBox(height: AppSpacing.x2),
           Text(
             message,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: AppColors.textSecondary),
+                ?.copyWith(color: context.appColors.textSecondary),
           ),
         ],
       ),

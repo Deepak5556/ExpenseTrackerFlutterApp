@@ -90,7 +90,7 @@ class _FakeOfflineThenOnlineRepo extends ExpenseRepository {
     if (failOffline) {
       throw const AppFailure(
         AppFailureKind.network,
-        'Network connection failed. Check your internet and try again.',
+        'No internet connection. Please check your network and try again.',
       );
     }
     return ExpenseSnapshot(

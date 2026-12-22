@@ -296,7 +296,7 @@ class _OnboardingIllustration extends StatelessWidget {
               '₹ 12,480.52',
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
+                color: context.appColors.textPrimary,
               ),
             ),
           ],
@@ -310,26 +310,26 @@ class _OnboardingIllustration extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppColors.incomeSurface,
+              color: context.appColors.incomeSurface,
               borderRadius: BorderRadius.circular(AppRadius.card),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: const <Widget>[
+              children: <Widget>[
                 Icon(
                   Icons.table_chart_rounded,
-                  color: AppColors.income,
+                  color: context.appColors.income,
                   size: 48,
                 ),
-                SizedBox(height: 12),
-                Text(
+                const SizedBox(height: 12),
+                const Text(
                   'Your Google Sheet',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
-                SizedBox(height: 16),
-                _SheetLine(),
-                _SheetLine(),
-                _SheetLine(),
+                const SizedBox(height: 16),
+                const _SheetLine(),
+                const _SheetLine(),
+                const _SheetLine(),
               ],
             ),
           ),
@@ -351,19 +351,22 @@ class _OnboardingIllustration extends StatelessWidget {
                 child: CircularProgressIndicator(
                   value: 0.76,
                   strokeWidth: 25,
-                  backgroundColor: AppColors.border,
-                  color: AppColors.accentOrange,
+                  backgroundColor: context.appColors.border,
+                  color: context.appColors.accentOrange,
                 ),
               ),
-              const Column(
+              Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Text(
                     'THIS MONTH',
-                    style: TextStyle(color: AppColors.labels, fontSize: 11),
+                    style: TextStyle(
+                      color: context.appColors.labels,
+                      fontSize: 11,
+                    ),
                   ),
-                  SizedBox(height: 5),
-                  Text(
+                  const SizedBox(height: 5),
+                  const Text(
                     '₹ 8,420',
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 21),
                   ),
@@ -593,6 +596,8 @@ class _LoginForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -608,7 +613,7 @@ class _LoginForm extends StatelessWidget {
               : 'Sign in to keep your journal in your Google Sheet.',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(color: AppColors.textSecondary),
+              ?.copyWith(color: colors.textSecondary),
         ),
         const SizedBox(height: 20),
         if (failure != null) ...<Widget>[
@@ -616,12 +621,12 @@ class _LoginForm extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFFFF2EF),
+              color: colors.errorSurface,
               borderRadius: BorderRadius.circular(14),
             ),
             child: Text(
               failure!.message,
-              style: const TextStyle(color: AppColors.brandStart),
+              style: TextStyle(color: colors.error),
             ),
           ),
           const SizedBox(height: 12),
@@ -636,12 +641,19 @@ class _LoginForm extends StatelessWidget {
                       ? controller.authorizeAndContinue()
                       : controller.signIn(),
             style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.textPrimary,
-              backgroundColor: Colors.white,
-              side: const BorderSide(color: AppColors.border),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+              backgroundColor: isDark ? const Color(0xFF131314) : Colors.white,
+              foregroundColor: isDark
+                  ? const Color(0xFFE3E3E3)
+                  : const Color(0xFF1F1F1F),
+              side: BorderSide(
+                color: isDark
+                    ? const Color(0xFF8E918F)
+                    : const Color(0xFF747775),
               ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
             ),
             child: state.isBusy
                 ? Row(
@@ -653,10 +665,14 @@ class _LoginForm extends StatelessWidget {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                       const SizedBox(width: 12),
-                      Text(
-                        state is AuthBusy
-                            ? (state as AuthBusy).step
-                            : 'Please wait…',
+                      Flexible(
+                        child: Text(
+                          state is AuthBusy
+                              ? (state as AuthBusy).step
+                              : 'Please wait…',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ],
                   )
@@ -665,11 +681,15 @@ class _LoginForm extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
-                        GoogleMark(),
+                        GoogleMark(size: 20),
                         SizedBox(width: 12),
                         Text(
                           'Continue with Google',
-                          style: TextStyle(fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.1,
+                          ),
                         ),
                       ],
                     ),
@@ -677,10 +697,10 @@ class _LoginForm extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        const Text(
+        Text(
           'Your spreadsheet stays in your Google Drive. We only request access when needed.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.labels, fontSize: 12),
+          style: TextStyle(color: colors.labels, fontSize: 12),
         ),
       ],
     );
@@ -1181,42 +1201,79 @@ class WalletMark extends StatelessWidget {
 }
 
 class GoogleMark extends StatelessWidget {
-  const GoogleMark({super.key});
+  const GoogleMark({this.size = 20, super.key});
+
+  final double size;
+
   @override
-  Widget build(BuildContext context) => const SizedBox(
-    width: 22,
-    height: 22,
-    child: CustomPaint(painter: _GoogleMarkPainter()),
+  Widget build(BuildContext context) => SizedBox(
+    width: size,
+    height: size,
+    child: const CustomPaint(painter: _GoogleMarkPainter()),
   );
 }
 
 class _GoogleMarkPainter extends CustomPainter {
   const _GoogleMarkPainter();
+
   @override
   void paint(Canvas canvas, Size size) {
-    final Rect rect = Offset.zero & size;
-    const List<Color> colors = <Color>[
-      Color(0xFF4285F4),
-      Color(0xFF34A853),
-      Color(0xFFFBBC05),
-      Color(0xFFEA4335),
-    ];
-    for (int index = 0; index < colors.length; index++) {
-      final Paint paint = Paint()
-        ..color = colors[index]
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5
-        ..strokeCap = StrokeCap.butt;
-      canvas.drawArc(rect.deflate(2), -0.55 + index * 1.57, 1.40, false, paint);
-    }
-    final Paint blue = Paint()
-      ..color = const Color(0xFF4285F4)
-      ..strokeWidth = 3.5;
-    canvas.drawLine(
-      Offset(size.width * .55, size.height * .5),
-      Offset(size.width - 1, size.height * .5),
-      blue,
-    );
+    final double sx = size.width / 24.0;
+    final double sy = size.height / 24.0;
+    canvas.save();
+    canvas.scale(sx, sy);
+
+    // Official Google 'G' identity mark (4 brand colors on 24x24 viewBox).
+    final Path bluePath = Path()
+      ..moveTo(22.56, 12.25)
+      ..cubicTo(22.56, 11.47, 22.49, 10.72, 22.36, 10.0)
+      ..lineTo(12.0, 10.0)
+      ..lineTo(12.0, 14.26)
+      ..lineTo(17.92, 14.26)
+      ..cubicTo(17.66, 15.63, 16.88, 16.79, 15.71, 17.57)
+      ..lineTo(15.71, 20.34)
+      ..lineTo(19.28, 20.34)
+      ..cubicTo(21.36, 18.42, 22.56, 15.6, 22.56, 12.25)
+      ..close();
+    canvas.drawPath(bluePath, Paint()..color = const Color(0xFF4285F4));
+
+    final Path greenPath = Path()
+      ..moveTo(12.0, 23.0)
+      ..cubicTo(14.97, 23.0, 17.46, 22.02, 19.28, 20.34)
+      ..lineTo(15.71, 17.57)
+      ..cubicTo(14.73, 18.23, 13.48, 18.63, 12.0, 18.63)
+      ..cubicTo(9.14, 18.63, 6.71, 16.7, 5.84, 14.1)
+      ..lineTo(2.18, 14.1)
+      ..lineTo(2.18, 16.94)
+      ..cubicTo(3.99, 20.53, 7.7, 23.0, 12.0, 23.0)
+      ..close();
+    canvas.drawPath(greenPath, Paint()..color = const Color(0xFF34A853));
+
+    final Path yellowPath = Path()
+      ..moveTo(5.84, 14.09)
+      ..cubicTo(5.62, 13.43, 5.49, 12.73, 5.49, 12.0)
+      ..cubicTo(5.49, 11.27, 5.62, 10.57, 5.84, 9.91)
+      ..lineTo(5.84, 7.07)
+      ..lineTo(2.18, 7.07)
+      ..cubicTo(1.43, 8.55, 1.0, 10.22, 1.0, 12.0)
+      ..cubicTo(1.0, 13.78, 1.43, 15.45, 2.18, 16.93)
+      ..lineTo(5.03, 14.71)
+      ..lineTo(5.84, 14.09)
+      ..close();
+    canvas.drawPath(yellowPath, Paint()..color = const Color(0xFFFBBC05));
+
+    final Path redPath = Path()
+      ..moveTo(12.0, 5.38)
+      ..cubicTo(13.62, 5.38, 15.06, 5.94, 16.21, 7.02)
+      ..lineTo(19.36, 3.87)
+      ..cubicTo(17.45, 2.09, 14.97, 1.0, 12.0, 1.0)
+      ..cubicTo(7.7, 1.0, 3.99, 3.47, 2.18, 7.07)
+      ..lineTo(5.84, 9.91)
+      ..cubicTo(6.71, 7.31, 9.14, 5.38, 12.0, 5.38)
+      ..close();
+    canvas.drawPath(redPath, Paint()..color = const Color(0xFFEA4335));
+
+    canvas.restore();
   }
 
   @override

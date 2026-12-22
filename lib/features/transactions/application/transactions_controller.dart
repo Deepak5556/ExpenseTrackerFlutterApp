@@ -20,6 +20,11 @@ final class MutationSuccess extends TransactionMutationResult {
   final TransactionModel item;
 }
 
+final class MutationQueuedOffline extends TransactionMutationResult {
+  const MutationQueuedOffline(this.item);
+  final TransactionModel item;
+}
+
 final class MutationConflict extends TransactionMutationResult {
   const MutationConflict({required this.attempted, required this.current});
   final TransactionModel attempted;
@@ -82,6 +87,18 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
       return MutationSuccess(item);
     } catch (error) {
       final AppFailure mapped = mapGoogleFailure(error);
+      if (mapped.kind == AppFailureKind.network ||
+          mapped.kind == AppFailureKind.timeout) {
+        final List<TransactionModel> currentList =
+            state.value ?? const <TransactionModel>[];
+        state = AsyncData<List<TransactionModel>>(
+          upsertTransactionModel(currentList, item),
+        );
+        await ref
+            .read(expenseDataProvider.notifier)
+            .queueOfflineTransaction(item, isEdit: false);
+        return MutationQueuedOffline(item);
+      }
       return MutationFailure(error, message: mapped.message);
     }
   }
@@ -111,6 +128,19 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
       return MutationConflict(attempted: item, current: conflict.current);
     } catch (error) {
       final AppFailure mapped = mapGoogleFailure(error);
+      if (!force &&
+          (mapped.kind == AppFailureKind.network ||
+              mapped.kind == AppFailureKind.timeout)) {
+        final List<TransactionModel> currentList =
+            state.value ?? const <TransactionModel>[];
+        state = AsyncData<List<TransactionModel>>(
+          upsertTransactionModel(currentList, item),
+        );
+        await ref
+            .read(expenseDataProvider.notifier)
+            .queueOfflineTransaction(item, isEdit: true);
+        return MutationQueuedOffline(item);
+      }
       return MutationFailure(error, message: mapped.message);
     }
   }

@@ -96,13 +96,16 @@ class PdfStorageService {
     final String monthName = (month >= 1 && month <= 12)
         ? _monthNames[month - 1]
         : 'Month_$month';
+    if (reportType == MonthlyReportType.complete) {
+      return 'Expense_Report_${year}_$monthName.pdf';
+    }
     final String suffix = switch (reportType) {
       MonthlyReportType.complete => 'Report',
       MonthlyReportType.expenseSummary => 'Expense_Summary',
       MonthlyReportType.incomeSummary => 'Income_Summary',
       MonthlyReportType.categoryWiseExpense => 'Category_Expense_Report',
     };
-    return '${monthName}_${year}_$suffix.pdf';
+    return 'Expense_Report_${year}_${monthName}_$suffix.pdf';
   }
 
   Future<bool> reportExists({
@@ -246,7 +249,10 @@ class PdfStorageService {
     int? month;
     final String lower = fileName.toLowerCase();
     for (int i = 0; i < _monthNames.length; i++) {
-      if (lower.startsWith(_monthNames[i].toLowerCase())) {
+      final String mLower = _monthNames[i].toLowerCase();
+      if (lower.startsWith(mLower) ||
+          lower.contains('_$mLower.') ||
+          lower.contains('_${mLower}_')) {
         month = i + 1;
         break;
       }

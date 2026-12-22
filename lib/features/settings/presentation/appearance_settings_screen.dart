@@ -144,6 +144,20 @@ class AppearanceSettingsScreen extends ConsumerWidget {
               ),
             ),
             SettingsSectionCard(
+              title: 'Live Theme Preview',
+              child: _LiveAppearancePreviewBanner(
+                resolved: AppPalettes.resolve(
+                  paletteId: state.paletteId,
+                  brightness: effectiveBrightness,
+                  customData: state.customPalette,
+                ),
+                paletteName: state.isUsingCustomPalette
+                    ? 'Custom Theme'
+                    : AppPalettes.byId(state.paletteId).name,
+                brightness: effectiveBrightness,
+              ),
+            ),
+            SettingsSectionCard(
               title: 'Color Palettes',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -790,6 +804,150 @@ class _ChannelSlider extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _LiveAppearancePreviewBanner extends StatelessWidget {
+  const _LiveAppearancePreviewBanner({
+    required this.resolved,
+    required this.paletteName,
+    required this.brightness,
+  });
+
+  final ResolvedAppPalette resolved;
+  final String paletteName;
+  final Brightness brightness;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = brightness == Brightness.dark;
+    return Container(
+      key: const Key('appearance-live-preview'),
+      padding: const EdgeInsets.all(AppSpacing.x3),
+      decoration: BoxDecoration(
+        color: resolved.background,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: resolved.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.x3),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: <Color>[resolved.primary, resolved.secondary],
+              ),
+              borderRadius: BorderRadius.circular(AppRadius.tile),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        paletteName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      Text(
+                        isDark ? 'Dark mode active' : 'Light mode active',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.9),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: const Text(
+                    '₹ 24,500',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x2),
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.x3),
+            decoration: BoxDecoration(
+              color: resolved.surface,
+              borderRadius: BorderRadius.circular(AppRadius.tile),
+              border: Border.all(color: resolved.border),
+            ),
+            child: Row(
+              children: <Widget>[
+                CircleAvatar(
+                  radius: 14,
+                  backgroundColor: resolved.pillSurface,
+                  child: Icon(
+                    Icons.receipt_long_rounded,
+                    size: 16,
+                    color: resolved.pillText,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.x2),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Sample Groceries & Dining',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: resolved.textPrimary,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                      Text(
+                        'High-contrast card text & borders',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: resolved.textSecondary,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  '+₹500',
+                  style: TextStyle(
+                    color: resolved.success,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

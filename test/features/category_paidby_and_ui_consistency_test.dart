@@ -460,7 +460,7 @@ void main() {
           paidFor: 'Me',
         );
         final List<Object?> row = model.toSheetRow();
-        expect(row.length, 17);
+        expect(row.length, 18);
         expect(row[11], 'Adithyan');
         expect(row[12], 'Me');
 

@@ -118,7 +118,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 children: <Widget>[
                   CircleAvatar(
                     radius: 36,
-                    backgroundColor: AppColors.orangePillSurface,
+                    backgroundColor: context.appColors.orangePillSurface,
                     backgroundImage: hasPhoto ? NetworkImage(photoUrl) : null,
                     onBackgroundImageError: hasPhoto ? (_, _) {} : null,
                     child: hasPhoto
@@ -128,7 +128,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 ? name.trim().characters.first.toUpperCase()
                                 : 'G',
                             style: Theme.of(context).textTheme.headlineMedium
-                                ?.copyWith(color: AppColors.brandStart),
+                                ?.copyWith(color: context.appColors.brandStart),
                           ),
                   ),
                   const SizedBox(height: AppSpacing.x3),
@@ -143,7 +143,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ? email
                         : 'Not signed in',
                     style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: AppColors.textSecondary),
+                        ?.copyWith(color: context.appColors.textSecondary),
                   ),
                   const SizedBox(height: AppSpacing.x3),
                   PillBadge(
@@ -179,13 +179,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   children: <Widget>[
                     Row(
                       children: <Widget>[
-                        const Expanded(
+                        Expanded(
                           child: SectionHeader(
                             title: 'Kanakupillai profile name',
                             subtitle: 'Saved in your Google Sheet without modifying your Google account.',
                             leading: Icon(
                               Icons.badge_outlined,
-                              color: AppColors.brandStart,
+                              color: context.appColors.brandStart,
                             ),
                           ),
                         ),
@@ -280,12 +280,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const SectionHeader(
+                  SectionHeader(
                     title: 'Data ownership',
                     subtitle: 'Your spreadsheet is the system of record.',
                     leading: Icon(
                       Icons.verified_user_outlined,
-                      color: AppColors.income,
+                      color: context.appColors.income,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.x2),
@@ -304,12 +304,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 icon: const Icon(Icons.link_off_rounded),
                 label: const Text('Disconnect this device'),
               ),
-              const Padding(
-                padding: EdgeInsets.all(AppSpacing.x2),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.x2),
                 child: Text(
                   'Disconnecting removes the saved workbook reference from this device. The workbook and its rows stay in your Google Drive.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: context.appColors.textSecondary),
                 ),
               ),
             ],

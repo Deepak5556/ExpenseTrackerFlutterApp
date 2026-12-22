@@ -261,7 +261,7 @@ void main() {
         year: 2026,
         month: 1,
       );
-      expect(jan.fileName, 'January_2026_Report.pdf');
+      expect(jan.fileName, 'Expense_Report_2026_January.pdf');
       expect(
         jan.file.path,
         contains(
@@ -276,21 +276,24 @@ void main() {
         month: 1,
         onDuplicate: DuplicatePdfAction.rename,
       );
-      expect(janCopy.fileName, 'January_2026_Report (2).pdf');
+      expect(janCopy.fileName, 'Expense_Report_2026_January (2).pdf');
 
       final SavedPdfReport jan2027 = await storage.saveReportPdf(
         bytes: dummyPdf,
         year: 2027,
         month: 1,
       );
-      expect(jan2027.fileName, 'January_2027_Report.pdf');
+      expect(jan2027.fileName, 'Expense_Report_2027_January.pdf');
 
       final List<SavedPdfReport> list = await storage.listSavedReports();
       expect(list.length, 3);
 
       final String downloadDest = await storage.exportToDownloads(jan);
-      expect(downloadDest, 'Downloads/Kanakupillai/January_2026_Report.pdf');
-      expect(exportedNames, <String>['January_2026_Report.pdf']);
+      expect(
+        downloadDest,
+        'Downloads/Kanakupillai/Expense_Report_2026_January.pdf',
+      );
+      expect(exportedNames, <String>['Expense_Report_2026_January.pdf']);
 
       await storage.deleteReport(janCopy);
       expect((await storage.listSavedReports()).length, 2);

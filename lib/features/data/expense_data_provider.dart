@@ -25,6 +25,7 @@ import '../../repositories/settings_repository.dart';
 import '../../repositories/sheets_repositories.dart';
 import '../../services/connectivity_monitor.dart';
 import '../../services/google_sheets_service.dart';
+import '../../services/offline_sync_queue.dart';
 import '../authentication/auth_controller.dart'
     show authControllerProvider, googleAuthServiceProvider;
 import 'spreadsheet_connection_provider.dart';
@@ -138,6 +139,7 @@ class ExpenseDataState {
     this.cachedCurrency,
     this.error,
     this.failure,
+    this.pendingSyncTransactionIds = const <String>{},
   });
 
   final bool initialized;
@@ -167,6 +169,9 @@ class ExpenseDataState {
   final String? cachedCurrency;
   final String? error;
   final AppFailure? failure;
+  final Set<String> pendingSyncTransactionIds;
+
+  int get pendingSyncCount => pendingSyncTransactionIds.length;
 
   bool get isConnected => spreadsheetId != null && spreadsheetId!.isNotEmpty;
 
@@ -310,6 +315,7 @@ class ExpenseDataState {
     String? cachedCurrency,
     String? error,
     AppFailure? failure,
+    Set<String>? pendingSyncTransactionIds,
     bool clearError = false,
     bool clearAccount = false,
     bool clearLastSync = false,
@@ -349,6 +355,8 @@ class ExpenseDataState {
     cachedCurrency: cachedCurrency ?? this.cachedCurrency,
     error: clearError ? null : error ?? this.error,
     failure: clearError ? null : failure ?? this.failure,
+    pendingSyncTransactionIds:
+        pendingSyncTransactionIds ?? this.pendingSyncTransactionIds,
   );
 }
 
@@ -356,6 +364,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
   late ExpenseRepository _repository;
   late CacheManager _cacheManager;
   late ConnectivityMonitor _connectivityMonitor;
+  late OfflineSyncQueueService _syncQueue;
   bool _initializationStarted = false;
   bool _isRefreshing = false;
   Future<void>? _inFlightInit;
@@ -364,6 +373,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
   final Map<String, exp.ExpenseTransaction> _pendingUpsertsById =
       <String, exp.ExpenseTransaction>{};
   final Set<String> _pendingDeletedIds = <String>{};
+  final Set<String> _deletingTransactionIds = <String>{};
   final Set<String> _seededProfileKeys = <String>{};
   bool _needsFollowUpRefresh = false;
 
@@ -372,6 +382,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     _repository = ref.watch(expenseRepositoryProvider);
     _cacheManager = ref.watch(cacheManagerProvider);
     _connectivityMonitor = ref.watch(connectivityMonitorProvider);
+    _syncQueue = ref.watch(offlineSyncQueueProvider);
     final String? cachedAccountKey =
         _cacheManager.connectedAccountId ?? _cacheManager.connectedAccountEmail;
     final AccountSpreadsheetConnection? scopedConn = cachedAccountKey != null
@@ -390,6 +401,10 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         (cachedAccountKey != null && cachedId != null && cachedId.isNotEmpty)
         ? _cacheManager.getFinancialCache(cachedAccountKey, cachedId)
         : null;
+
+    final Set<String> startupPendingIds = cachedAccountKey != null
+        ? _syncQueue.pendingTransactionIds(cachedAccountKey)
+        : const <String>{};
 
     if (cachedSnapshot != null) {
       return ExpenseDataState(
@@ -425,6 +440,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         hasLoadedOnce: true,
         isFromCache: true,
         syncStatus: SyncStatus.syncing,
+        pendingSyncTransactionIds: startupPendingIds,
       );
     }
 
@@ -440,6 +456,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       accountEmail: _cacheManager.connectedAccountEmail,
       cachedCurrency: _cacheManager.selectedCurrency,
       lastSyncTime: _cacheManager.lastSyncTime,
+      pendingSyncTransactionIds: startupPendingIds,
     );
   }
 
@@ -750,6 +767,12 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       clearError: true,
     );
     try {
+      if (_syncQueue.loadQueue(accountKey).isNotEmpty) {
+        await _syncQueue.flush(
+          accountKey,
+          ref.read(sheetsExpenseRepositoryProvider),
+        );
+      }
       final ExpenseSnapshot snapshot = await _repository.loadSnapshot();
       final String? currencyFromSheet = snapshot.settings['currency'];
       if (currencyFromSheet != null && currencyFromSheet.isNotEmpty) {
@@ -818,6 +841,21 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         resolvedSettings,
         syncedTransactions,
       );
+      final List<OfflineQueuedOperation> remainingOps = _syncQueue.loadQueue(
+        accountKey,
+      );
+      final Set<String> remainingPendingIds = remainingOps
+          .map(
+            (OfflineQueuedOperation op) => op.transaction.transactionId.trim(),
+          )
+          .where((String s) => s.isNotEmpty)
+          .toSet();
+      for (final OfflineQueuedOperation pending in remainingOps) {
+        syncedTransactions = upsertExpenseTransaction(
+          syncedTransactions,
+          _toExpenseTransaction(pending.transaction),
+        );
+      }
       state = state.copyWith(
         transactions: syncedTransactions,
         categories: snapshot.categories,
@@ -832,7 +870,10 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         loading: false,
         hasLoadedOnce: true,
         isFromCache: false,
-        syncStatus: SyncStatus.synced,
+        syncStatus: remainingPendingIds.isEmpty
+            ? SyncStatus.synced
+            : SyncStatus.offline,
+        pendingSyncTransactionIds: remainingPendingIds,
         clearError: true,
       );
       _connectivityMonitor.stop();
@@ -932,6 +973,48 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     }
   }
 
+  /// Queues a locally created/edited transaction for cloud sync when offline,
+  /// updating local state and cache without claiming remote confirmation yet.
+  Future<void> queueOfflineTransaction(
+    v4.TransactionModel item, {
+    required bool isEdit,
+  }) async {
+    _mutationSeq++;
+    final String accountKey = _resolveAccountKey();
+    final exp.ExpenseTransaction mapped = _toExpenseTransaction(item);
+    final String cleanId = mapped.id.trim();
+    await _syncQueue.enqueue(
+      accountKey,
+      OfflineQueuedOperation(
+        kind: isEdit
+            ? OfflineSyncOpKind.updateTransaction
+            : OfflineSyncOpKind.addTransaction,
+        transaction: item,
+        queuedAtIso: ref.read(clockProvider)().toUtc().toIso8601String(),
+      ),
+    );
+    if (_isRefreshing && cleanId.isNotEmpty) {
+      _pendingDeletedIds.remove(cleanId);
+      _pendingUpsertsById[cleanId] = mapped;
+    }
+    final List<exp.ExpenseTransaction> updated = upsertExpenseTransaction(
+      state.transactions,
+      mapped,
+      prependIfNew: !isEdit,
+    );
+    final Set<String> pendingIds = _syncQueue.pendingTransactionIds(accountKey);
+    state = state.copyWith(
+      transactions: updated,
+      pendingSyncTransactionIds: pendingIds,
+      hasLoadedOnce: true,
+      isFromCache: true,
+      syncStatus: SyncStatus.offline,
+      clearError: true,
+    );
+    _watchConnectivityForRetry();
+    await _persistFinancialCache();
+  }
+
   /// Synchronizes an externally saved transaction (e.g. from TransactionsController)
   /// immediately into state + local cache, then refreshes in background.
   void syncExternalTransaction(
@@ -971,6 +1054,9 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
   void syncExternalTransactionDeleted(String transactionId) {
     _mutationSeq++;
     final String cleanId = transactionId.trim();
+    final bool hadAllocations = state.allocations.any(
+      (ExpenseAllocationModel a) => a.transactionId.trim() == cleanId,
+    );
     if (_isRefreshing && cleanId.isNotEmpty) {
       _pendingUpsertsById.remove(cleanId);
       _pendingDeletedIds.add(cleanId);
@@ -986,10 +1072,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
           .toList(growable: false),
       syncStatus: SyncStatus.synced,
     );
-    if (state.isConnected &&
-        state.allocations.any(
-          (ExpenseAllocationModel a) => a.transactionId.trim() == cleanId,
-        )) {
+    if (state.isConnected && hadAllocations) {
       unawaited(
         _repository
             .replaceTransactionAllocations(
@@ -1061,6 +1144,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       paidForIds: item.paidForIds,
       splitMethod: item.splitMethod,
       allocationRef: item.allocationRef,
+      incomeFrom: item.incomeFrom,
     );
   }
 
@@ -1078,6 +1162,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     List<String> paidForIds = const <String>[],
     SplitMethod splitMethod = SplitMethod.equally,
     String allocationRef = '',
+    String incomeFrom = '',
   }) async {
     await _runSaving(() async {
       _mutationSeq++;
@@ -1095,6 +1180,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         paidForIds: paidForIds,
         splitMethod: splitMethod,
         allocationRef: allocationRef,
+        incomeFrom: incomeFrom,
       );
       final List<exp.ExpenseTransaction> updatedTx = upsertExpenseTransaction(
         state.transactions,
@@ -1125,42 +1211,56 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
 
   Future<void> deleteTransaction(String id) async {
     final String cleanId = id.trim();
-    final item = state.transactions
-        .where((transaction) => transaction.id.trim() == cleanId)
-        .firstOrNull;
-    if (item == null) {
-      throw StateError('Transaction is not loaded. Refresh and try again.');
+    if (cleanId.isEmpty) return;
+    // Prevent duplicate concurrent delete calls for the same transaction.
+    if (!_deletingTransactionIds.add(cleanId)) {
+      return;
     }
-    await _runSaving(() async {
-      _mutationSeq++;
-      final bool hadAllocations = state.allocations.any(
-        (ExpenseAllocationModel a) => a.transactionId.trim() == cleanId,
-      );
-      await _repository.deleteTransaction(
-        id,
-        expectedUpdatedAt: item.updatedAt,
-      );
-      if (hadAllocations) {
-        try {
-          await _repository.replaceTransactionAllocations(
-            cleanId,
-            const <ExpenseAllocationModel>[],
-          );
-        } catch (_) {}
+    try {
+      final exp.ExpenseTransaction? item = state.transactions
+          .where((transaction) => transaction.id.trim() == cleanId)
+          .firstOrNull;
+      if (item == null && _pendingDeletedIds.contains(cleanId)) {
+        return;
       }
-      state = state.copyWith(
-        transactions: state.transactions
-            .where((transaction) => transaction.id.trim() != cleanId)
-            .toList(growable: false),
-        allocations: state.allocations
-            .where(
-              (ExpenseAllocationModel a) => a.transactionId.trim() != cleanId,
-            )
-            .toList(growable: false),
-        syncStatus: SyncStatus.synced,
-      );
-      await _persistFinancialCache();
-    });
+      await _runSaving(() async {
+        _mutationSeq++;
+        final bool hadAllocations = state.allocations.any(
+          (ExpenseAllocationModel a) => a.transactionId.trim() == cleanId,
+        );
+        await _repository.deleteTransaction(
+          cleanId,
+          expectedUpdatedAt: item?.updatedAt,
+        );
+        if (_isRefreshing) {
+          _pendingUpsertsById.remove(cleanId);
+          _pendingDeletedIds.add(cleanId);
+          _needsFollowUpRefresh = true;
+        }
+        if (hadAllocations) {
+          try {
+            await _repository.replaceTransactionAllocations(
+              cleanId,
+              const <ExpenseAllocationModel>[],
+            );
+          } catch (_) {}
+        }
+        state = state.copyWith(
+          transactions: state.transactions
+              .where((transaction) => transaction.id.trim() != cleanId)
+              .toList(growable: false),
+          allocations: state.allocations
+              .where(
+                (ExpenseAllocationModel a) => a.transactionId.trim() != cleanId,
+              )
+              .toList(growable: false),
+          syncStatus: SyncStatus.synced,
+        );
+        await _persistFinancialCache();
+      });
+    } finally {
+      _deletingTransactionIds.remove(cleanId);
+    }
   }
 
   Future<void> addCategory(ExpenseCategory category) async {

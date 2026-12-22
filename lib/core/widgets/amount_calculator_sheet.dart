@@ -184,13 +184,13 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
               children: <Widget>[
                 Icon(Icons.calculate_outlined, color: widget.accentColor),
                 const SizedBox(width: AppSpacing.x2),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Amount calculator',
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: context.appColors.textPrimary,
                     ),
                   ),
                 ),
@@ -206,9 +206,9 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
             Container(
               padding: const EdgeInsets.all(AppSpacing.x3),
               decoration: BoxDecoration(
-                color: AppColors.mutedSurface,
+                color: context.appColors.mutedSurface,
                 borderRadius: BorderRadius.circular(AppRadius.tile),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: context.appColors.border),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -220,11 +220,11 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
                       _expression.isEmpty ? '0' : _expression,
                       key: const Key('calculator-expression-text'),
                       maxLines: 1,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                        fontFeatures: <FontFeature>[
+                        color: context.appColors.textPrimary,
+                        fontFeatures: const <FontFeature>[
                           FontFeature.tabularFigures(),
                         ],
                       ),
@@ -247,8 +247,8 @@ class _AmountCalculatorContentState extends State<_AmountCalculatorContent> {
                       color: preview.isValid
                           ? widget.accentColor
                           : (_expression.isEmpty
-                                ? AppColors.textSecondary
-                                : const Color(0xFFC62828)),
+                                ? context.appColors.textSecondary
+                                : context.appColors.error),
                     ),
                   ),
                 ],
@@ -457,7 +457,7 @@ class _CalcKey extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.tile),
             border: tone == _CalcKeyTone.accent
                 ? null
-                : Border.all(color: AppColors.border),
+                : Border.all(color: colors.border),
           ),
           child: Text(
             label,

@@ -296,11 +296,12 @@ class _PersonManagementCard extends StatelessWidget {
         : net < 0
         ? 'Net: You owe ${formatMoney(-net, currency: currency)}'
         : 'Net: Settled';
+    final AppThemeColors colors = context.appColors;
     final Color netColor = net > 0
-        ? AppColors.income
+        ? colors.income
         : net < 0
-        ? AppColors.brandStart
-        : AppColors.textSecondary;
+        ? colors.brandStart
+        : colors.textSecondary;
 
     return SurfaceCard(
       onTap: onOpenDetails,
@@ -312,12 +313,12 @@ class _PersonManagementCard extends StatelessWidget {
             children: <Widget>[
               CircleAvatar(
                 radius: 20,
-                backgroundColor: AppColors.orangePillSurface,
+                backgroundColor: colors.orangePillSurface,
                 child: Text(
                   initial,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.orangePillText,
+                    color: colors.orangePillText,
                   ),
                 ),
               ),
@@ -345,17 +346,17 @@ class _PersonManagementCard extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.mutedSurface,
+                              color: colors.mutedSurface,
                               borderRadius: BorderRadius.circular(
                                 AppRadius.pill,
                               ),
-                              border: Border.all(color: AppColors.border),
+                              border: Border.all(color: colors.border),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Archived',
                               style: TextStyle(
                                 fontSize: 10,
-                                color: AppColors.textSecondary,
+                                color: colors.textSecondary,
                               ),
                             ),
                           ),
@@ -368,7 +369,7 @@ class _PersonManagementCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: AppColors.textSecondary),
+                            ?.copyWith(color: colors.textSecondary),
                       ),
                   ],
                 ),
@@ -386,9 +387,7 @@ class _PersonManagementCard extends StatelessWidget {
                 icon: Icon(
                   person.isActive ? AppIcons.delete : AppIcons.restore,
                   size: 20,
-                  color: person.isActive
-                      ? AppColors.brandStart
-                      : AppColors.income,
+                  color: person.isActive ? colors.brandStart : colors.income,
                 ),
               ),
             ],
@@ -401,12 +400,12 @@ class _PersonManagementCard extends StatelessWidget {
               Text(
                 'Owes you: ${formatMoney(theyOwe, currency: currency)}',
                 style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: AppColors.textSecondary),
+                    ?.copyWith(color: colors.textSecondary),
               ),
               Text(
                 'You owe: ${formatMoney(youOwe, currency: currency)}',
                 style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: AppColors.textSecondary),
+                    ?.copyWith(color: colors.textSecondary),
               ),
               Text(
                 netLabel,

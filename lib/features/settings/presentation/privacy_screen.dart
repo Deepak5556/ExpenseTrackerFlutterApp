@@ -19,17 +19,17 @@ class PrivacyScreen extends StatelessWidget {
         SurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: const <Widget>[
+            children: <Widget>[
               SectionHeader(
                 title: 'Privacy Policy · Your data stays with you',
                 subtitle: 'No developer backend server — your Google Sheet is the source of truth.',
                 leading: Icon(
                   Icons.privacy_tip_outlined,
-                  color: AppColors.brandStart,
+                  color: context.appColors.brandStart,
                 ),
               ),
-              SizedBox(height: AppSpacing.x3),
-              _PrivacyItem(
+              const SizedBox(height: AppSpacing.x3),
+              const _PrivacyItem(
                 title: 'Spreadsheet access',
                 body: 'This app requests only Google Drive’s drive.file permission, allowing access solely to workbooks created by or explicitly opened with this app.',
               ),
@@ -83,9 +83,9 @@ class _ManageAdConsentCard extends StatelessWidget {
               child: SurfaceCard(
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.tune_rounded,
-                    color: AppColors.brandStart,
+                    color: context.appColors.brandStart,
                   ),
                   title: const Text('Ad privacy & consent preferences'),
                   subtitle: const Text(
@@ -120,7 +120,7 @@ class _PrivacyItem extends StatelessWidget {
         Text(
           body,
           style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(color: AppColors.textSecondary),
+              ?.copyWith(color: context.appColors.textSecondary),
         ),
       ],
     ),

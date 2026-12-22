@@ -480,20 +480,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 QuickAction(
                                   label: 'Income',
                                   icon: Icons.south_west_rounded,
-                                  color: AppColors.income,
+                                  color: context.appColors.income,
                                   onPressed: () =>
                                       context.go('/add?type=income'),
                                 ),
                                 QuickAction(
                                   label: 'Journal',
                                   icon: Icons.receipt_long_outlined,
-                                  color: AppColors.amber,
+                                  color: context.appColors.amber,
                                   onPressed: () => context.go('/journal'),
                                 ),
                                 QuickAction(
                                   label: 'More',
                                   icon: Icons.more_horiz_rounded,
-                                  color: AppColors.labels,
+                                  color: context.appColors.labels,
                                   onPressed: () => _showMore(context),
                                 ),
                               ],
@@ -965,12 +965,12 @@ class _MonthlyTrajectory extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            const SectionHeader(
+            SectionHeader(
               title: 'Monthly expense trajectory',
               subtitle: 'Compare your spending over the last six months',
               leading: Icon(
                 Icons.bar_chart_rounded,
-                color: AppColors.brandStart,
+                color: context.appColors.brandStart,
               ),
             ),
             const SizedBox(height: AppSpacing.x4),
@@ -1145,18 +1145,18 @@ class _CategorySummary extends StatelessWidget {
             title: 'Category spend',
             subtitle:
                 'Total ${formatMoney(total, currency: currency)} this month',
-            leading: const Icon(
+            leading: Icon(
               Icons.donut_large_rounded,
-              color: AppColors.accentOrange,
+              color: context.appColors.accentOrange,
             ),
             actionLabel: 'View',
             onAction: () => context.push('/categories'),
           ),
           const SizedBox(height: AppSpacing.x3),
           if (used.isEmpty)
-            const Text(
+            Text(
               'No expense categories have spending this month.',
-              style: TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(color: context.appColors.textSecondary),
             )
           else
             for (final ExpenseCategory category in used.take(5))
@@ -1170,8 +1170,8 @@ class _CategorySummary extends StatelessWidget {
                         Container(
                           width: 9,
                           height: 9,
-                          decoration: const BoxDecoration(
-                            color: AppColors.accentOrange,
+                          decoration: BoxDecoration(
+                            color: context.appColors.accentOrange,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -1207,7 +1207,7 @@ class _CategorySummary extends StatelessWidget {
                             overflow: TextOverflow.fade,
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
-                                  color: AppColors.textSecondary,
+                                  color: context.appColors.textSecondary,
                                   fontFeatures: const <FontFeature>[
                                     FontFeature.tabularFigures(),
                                   ],
@@ -1227,9 +1227,9 @@ class _CategorySummary extends StatelessWidget {
                                 1.0,
                               ),
                         minHeight: 4,
-                        backgroundColor: AppColors.divider,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          AppColors.accentOrange,
+                        backgroundColor: context.appColors.divider,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          context.appColors.accentOrange,
                         ),
                       ),
                     ),

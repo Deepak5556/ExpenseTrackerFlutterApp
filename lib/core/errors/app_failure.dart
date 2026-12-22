@@ -139,7 +139,7 @@ AppFailure mapGoogleFailure(Object error, {String? stage}) {
       error is HandshakeException) {
     return AppFailure(
       AppFailureKind.network,
-      'Network connection failed. Check your internet and try again.',
+      'No internet connection. Please check your network and try again.',
       cause: error,
     );
   }
@@ -174,7 +174,7 @@ AppFailure mapGoogleFailure(Object error, {String? stage}) {
       lower.contains('connection terminated')) {
     return AppFailure(
       AppFailureKind.network,
-      'Network connection failed. Check your internet and try again.',
+      'No internet connection. Please check your network and try again.',
       cause: error,
     );
   }

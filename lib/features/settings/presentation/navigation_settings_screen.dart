@@ -191,7 +191,7 @@ class NavigationSettingsScreen extends ConsumerWidget {
                   Text(
                     'Financial data lives strictly in your Google Sheet. Device SharedPreferences holds only session timestamps (10-day inactivity timeout), reminder preferences, and a local read cache for fast startup. No app server or OAuth tokens are stored.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
+                      color: context.appColors.textSecondary,
                       height: 1.45,
                     ),
                   ),
@@ -229,14 +229,14 @@ class NavigationSettingsScreen extends ConsumerWidget {
             ),
             SettingsSectionCard(
               title: 'Danger zone',
-              borderColor: AppColors.brandStart.withValues(alpha: 0.35),
+              borderColor: context.appColors.brandStart.withValues(alpha: 0.35),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
                     'Delete app-created spreadsheet',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: AppColors.brandStart,
+                      color: context.appColors.brandStart,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -248,17 +248,17 @@ class NavigationSettingsScreen extends ConsumerWidget {
                         ? 'Removes the workbook created by this app (Trash or Permanent Delete after typing DELETE).'
                         : 'Disabled for user-owned or external spreadsheets. This app never deletes files it did not create.',
                     style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: AppColors.textSecondary),
+                        ?.copyWith(color: context.appColors.textSecondary),
                   ),
                   const SizedBox(height: AppSpacing.x3),
                   OutlinedButton.icon(
                     key: const Key('settings-delete-spreadsheet-btn'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.brandStart,
+                      foregroundColor: context.appColors.brandStart,
                       side: BorderSide(
                         color: data.isConnected && data.isAppCreatedSpreadsheet
-                            ? AppColors.brandStart
-                            : AppColors.border,
+                            ? context.appColors.brandStart
+                            : context.appColors.border,
                       ),
                     ),
                     onPressed: data.isConnected && data.isAppCreatedSpreadsheet
@@ -435,8 +435,8 @@ class _DeleteSpreadsheetDialogState extends State<_DeleteSpreadsheetDialog> {
               const SizedBox(height: 8),
               Text(
                 _error!,
-                style: const TextStyle(
-                  color: AppColors.brandStart,
+                style: TextStyle(
+                  color: context.appColors.brandStart,
                   fontSize: 12,
                 ),
               ),
@@ -451,7 +451,9 @@ class _DeleteSpreadsheetDialogState extends State<_DeleteSpreadsheetDialog> {
         ),
         FilledButton(
           key: const Key('delete-spreadsheet-confirm-btn'),
-          style: FilledButton.styleFrom(backgroundColor: AppColors.brandStart),
+          style: FilledButton.styleFrom(
+            backgroundColor: context.appColors.brandStart,
+          ),
           onPressed: _canConfirm ? _submit : null,
           child: _submitting
               ? const SizedBox.square(

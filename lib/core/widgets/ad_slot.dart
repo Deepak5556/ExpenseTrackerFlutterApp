@@ -203,11 +203,12 @@ class _AdSlotState extends ConsumerState<AdSlot> {
           if (_adHandle!.widthDp > rawWidth + 0.5) {
             return const SizedBox.shrink();
           }
+          final AppThemeExtension colors = context.appColors;
           return DecoratedBox(
             key: const Key('ad-slot-loaded'),
-            decoration: const BoxDecoration(
-              color: AppColors.mutedSurface,
-              border: Border(top: BorderSide(color: AppColors.border)),
+            decoration: BoxDecoration(
+              color: colors.mutedSurface,
+              border: Border(top: BorderSide(color: colors.border)),
             ),
             child: Center(
               child: SizedBox(
@@ -267,12 +268,13 @@ class _AdLoadingShimmerState extends State<_AdLoadingShimmer>
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeExtension colors = context.appColors;
     return Container(
       height: widget.height,
       width: double.infinity,
-      decoration: const BoxDecoration(
-        color: AppColors.mutedSurface,
-        border: Border(top: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: colors.mutedSurface,
+        border: Border(top: BorderSide(color: colors.border)),
       ),
       alignment: Alignment.center,
       child: FadeTransition(
@@ -281,7 +283,7 @@ class _AdLoadingShimmerState extends State<_AdLoadingShimmer>
           width: 180,
           height: 14,
           decoration: BoxDecoration(
-            color: AppColors.border,
+            color: colors.border,
             borderRadius: BorderRadius.circular(7),
           ),
         ),

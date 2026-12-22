@@ -272,20 +272,20 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                           }),
                           hintText: 'Search transactions, categories, or notes',
                           elevation: const WidgetStatePropertyAll<double>(0),
-                          backgroundColor: const WidgetStatePropertyAll<Color>(
-                            AppColors.card,
+                          backgroundColor: WidgetStatePropertyAll<Color>(
+                            context.appColors.card,
                           ),
-                          side: const WidgetStatePropertyAll<BorderSide>(
-                            BorderSide(color: AppColors.border),
+                          side: WidgetStatePropertyAll<BorderSide>(
+                            BorderSide(color: context.appColors.border),
                           ),
                           shape: WidgetStatePropertyAll<OutlinedBorder>(
                             RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(28),
                             ),
                           ),
-                          leading: const Icon(
+                          leading: Icon(
                             Icons.search_rounded,
-                            color: AppColors.textSecondary,
+                            color: context.appColors.textSecondary,
                           ),
                           trailing: <Widget>[
                             if (_query.isNotEmpty)
@@ -326,9 +326,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                                       child: Text('Amount: low to high'),
                                     ),
                                   ],
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.tune_rounded,
-                                color: AppColors.textSecondary,
+                                color: context.appColors.textSecondary,
                               ),
                             ),
                           ],
@@ -579,7 +579,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                                           .textTheme
                                           .labelSmall
                                           ?.copyWith(
-                                            color: AppColors.textSecondary,
+                                            color:
+                                                context.appColors.textSecondary,
                                             fontWeight: FontWeight.w700,
                                             letterSpacing: 0.7,
                                           ),
@@ -590,7 +591,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                                           .textTheme
                                           .labelSmall
                                           ?.copyWith(
-                                            color: AppColors.textSecondary,
+                                            color:
+                                                context.appColors.textSecondary,
                                             fontWeight: FontWeight.w600,
                                           ),
                                     ),
@@ -947,10 +949,13 @@ class _GPayTransactionTile extends StatelessWidget {
     final bool hasCustomPeople =
         !income &&
         (paidBy.toLowerCase() != 'me' || paidFor.toLowerCase() != 'me');
+    final String fromTag = income && item.incomeFrom.trim().isNotEmpty
+        ? ' · From: ${item.incomeFrom.trim()}'
+        : '';
     final String peopleTag = hasCustomPeople ? ' · $paidBy → $paidFor' : '';
     final String subtitle = methodLabel.trim().isNotEmpty
-        ? '$timeStr · $catLabel · $methodLabel$peopleTag'
-        : '$timeStr · $catLabel$peopleTag';
+        ? '$timeStr · $catLabel · $methodLabel$fromTag$peopleTag'
+        : '$timeStr · $catLabel$fromTag$peopleTag';
 
     return InkWell(
       onTap: () => context.push('/transaction/${item.id}'),
@@ -1058,15 +1063,45 @@ class _GPayTransactionTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  Text(
-                    income ? 'Received' : 'Paid',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: income
-                          ? context.appColors.income
-                          : context.appColors.textSecondary,
-                    ),
+                  Consumer(
+                    builder: (BuildContext context, WidgetRef ref, _) {
+                      final bool pendingSync = ref.watch(
+                        expenseDataProvider.select(
+                          (ExpenseDataState s) => s.pendingSyncTransactionIds
+                              .contains(item.id.trim()),
+                        ),
+                      );
+                      if (pendingSync) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: context.appColors.amberPillSurface,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: Text(
+                            'Pending sync',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: context.appColors.amberPillText,
+                            ),
+                          ),
+                        );
+                      }
+                      return Text(
+                        income ? 'Received' : 'Paid',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: income
+                              ? context.appColors.income
+                              : context.appColors.textSecondary,
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -1289,14 +1324,15 @@ class _GroupedTransactionCardRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
     final BorderRadius radius = BorderRadius.vertical(
       top: isFirst ? const Radius.circular(20) : Radius.zero,
       bottom: isLast ? const Radius.circular(20) : Radius.zero,
     );
-    const BorderSide side = BorderSide(color: AppColors.border);
+    final BorderSide side = BorderSide(color: colors.border);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: colors.card,
         borderRadius: radius,
         border: Border(
           left: side,
@@ -1314,11 +1350,11 @@ class _GroupedTransactionCardRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               if (!isFirst)
-                const Divider(
+                Divider(
                   height: 1,
                   indent: 72,
                   endIndent: AppSpacing.x4,
-                  color: AppColors.divider,
+                  color: colors.divider,
                 ),
               _GPayTransactionTile(item: item, currency: currency),
             ],

@@ -41,6 +41,7 @@ class OfflineBanner extends StatelessWidget {
               )
             : null);
 
+    final AppThemeExtension colors = context.appColors;
     return Semantics(
       liveRegion: true,
       container: true,
@@ -56,25 +57,25 @@ class OfflineBanner extends StatelessWidget {
           vertical: AppSpacing.x2,
         ),
         decoration: BoxDecoration(
-          color: AppColors.orangePillSurface,
+          color: colors.orangePillSurface,
           borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(
-            color: AppColors.accentOrange.withValues(alpha: 0.35),
+            color: colors.accentOrange.withValues(alpha: 0.35),
           ),
         ),
         child: Row(
           children: <Widget>[
-            const Icon(
+            Icon(
               Icons.cloud_off_rounded,
               size: 20,
-              color: AppColors.brandStart,
+              color: colors.orangePillText,
             ),
             const SizedBox(width: AppSpacing.x2),
             Expanded(
               child: Text(
                 message,
-                style: const TextStyle(
-                  color: AppColors.brandStart,
+                style: TextStyle(
+                  color: colors.orangePillText,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
@@ -92,10 +93,10 @@ class OfflineBanner extends StatelessWidget {
                   minimumSize: const Size(48, 48),
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),
-                child: const Text(
+                child: Text(
                   'Help',
                   style: TextStyle(
-                    color: AppColors.brandStart,
+                    color: colors.orangePillText,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
@@ -111,10 +112,10 @@ class OfflineBanner extends StatelessWidget {
                   minimumSize: const Size(48, 48),
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),
-                child: const Text(
+                child: Text(
                   'Retry',
                   style: TextStyle(
-                    color: AppColors.brandStart,
+                    color: colors.orangePillText,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),

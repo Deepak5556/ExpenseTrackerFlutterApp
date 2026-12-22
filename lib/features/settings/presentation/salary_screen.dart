@@ -114,9 +114,9 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
                       title: 'Salary, currency & profile',
                       subtitle:
                           'Monthly salary applies from your setup month ($activeSetupMonth) onward.',
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.payments_outlined,
-                        color: AppColors.brandStart,
+                        color: context.appColors.brandStart,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.x4),
@@ -178,7 +178,7 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
                       Text(
                         'Current salary · ${formatMoney(data.salaryMinor, currency: data.currency)}',
                         style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: AppColors.textSecondary),
+                            ?.copyWith(color: context.appColors.textSecondary),
                       ),
                     const SizedBox(height: AppSpacing.x4),
                     SizedBox(
@@ -203,7 +203,7 @@ class _SalaryScreenState extends ConsumerState<SalaryScreen> {
                       const SizedBox(height: AppSpacing.x2),
                       Text(
                         data.error!,
-                        style: const TextStyle(color: AppColors.brandStart),
+                        style: TextStyle(color: context.appColors.brandStart),
                       ),
                     ],
                   ],

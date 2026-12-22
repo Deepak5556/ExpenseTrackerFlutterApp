@@ -98,6 +98,28 @@ ThemeData buildThemeForPalette(
     brightness: palette.brightness,
     colorScheme: scheme,
     scaffoldBackgroundColor: palette.background,
+    canvasColor: palette.surface,
+    cardColor: palette.surface,
+    popupMenuTheme: PopupMenuThemeData(
+      color: palette.surface,
+      surfaceTintColor: Colors.transparent,
+      textStyle: AppTypography.textTheme(
+        palette.textPrimary,
+        logicalWidth: logicalWidth,
+      ).bodyMedium,
+    ),
+    dropdownMenuTheme: DropdownMenuThemeData(
+      textStyle: AppTypography.textTheme(
+        palette.textPrimary,
+        logicalWidth: logicalWidth,
+      ).bodyMedium,
+      menuStyle: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll<Color>(palette.surface),
+        surfaceTintColor: const WidgetStatePropertyAll<Color>(
+          Colors.transparent,
+        ),
+      ),
+    ),
     fontFamily: AppTypography.family,
     textTheme: textTheme,
     visualDensity: VisualDensity.standard,

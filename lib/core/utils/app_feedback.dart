@@ -42,6 +42,41 @@ class AppFeedback {
     );
   }
 
+  static void showQueuedOffline(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: <Widget>[
+            const Icon(
+              Icons.cloud_queue_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
+            const SizedBox(width: AppSpacing.x3),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: context.appColors.amberPillText,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.tile),
+        ),
+        margin: const EdgeInsets.all(AppSpacing.x4),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
   static void showError(
     BuildContext context,
     String message, {

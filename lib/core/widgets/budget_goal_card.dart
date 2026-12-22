@@ -144,7 +144,7 @@ class _BudgetGoalSheetState extends State<_BudgetGoalSheet> {
           Text(
             'Track monthly spending against this target on Dashboard and Analytics.',
             style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: AppColors.textSecondary),
+                ?.copyWith(color: context.appColors.textSecondary),
           ),
           const SizedBox(height: AppSpacing.x4),
           TextField(

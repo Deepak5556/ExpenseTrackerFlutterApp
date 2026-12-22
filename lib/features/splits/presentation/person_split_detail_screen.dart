@@ -158,10 +158,10 @@ class _PersonSplitDetailScreenState
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: net > 0
-                        ? AppColors.income
+                        ? context.appColors.income
                         : net < 0
-                        ? AppColors.brandStart
-                        : AppColors.textPrimary,
+                        ? context.appColors.brandStart
+                        : context.appColors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.x3),
@@ -431,20 +431,21 @@ class _PersonLedgerRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
     final (Color bg, Color fg, IconData icon) = switch (entry.status) {
       AllocationPaymentStatus.paid => (
-        AppColors.incomeSurface,
-        AppColors.income,
+        colors.incomeSurface,
+        colors.income,
         Icons.check_circle_rounded,
       ),
       AllocationPaymentStatus.partiallyPaid => (
-        AppColors.amberPillSurface,
-        AppColors.amberPillText,
+        colors.amberPillSurface,
+        colors.amberPillText,
         Icons.timelapse_rounded,
       ),
       AllocationPaymentStatus.pending => (
-        AppColors.orangePillSurface,
-        AppColors.orangePillText,
+        colors.orangePillSurface,
+        colors.orangePillText,
         Icons.pending_outlined,
       ),
     };
@@ -477,7 +478,7 @@ class _PersonLedgerRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: AppColors.textSecondary),
+                        ?.copyWith(color: colors.textSecondary),
                   ),
                 ],
               ),
@@ -515,10 +516,7 @@ class _PersonLedgerRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     'Left: ${formatMoney(entry.remainingMinor, currency: currency)}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                    ),
+                    style: TextStyle(fontSize: 11, color: colors.textSecondary),
                   ),
                 ],
               ],

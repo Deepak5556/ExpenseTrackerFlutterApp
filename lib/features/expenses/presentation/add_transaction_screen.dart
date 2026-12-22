@@ -53,10 +53,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _amountController = TextEditingController();
+  final TextEditingController _incomeFromController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
 
   final FocusNode _titleFocus = FocusNode();
   final FocusNode _amountFocus = FocusNode();
+  final FocusNode _incomeFromFocus = FocusNode();
   final FocusNode _notesFocus = FocusNode();
 
   late TransactionType _type;
@@ -84,7 +86,17 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   BackNavigationCoordinator? _coordinator;
   String _lastTitleText = '';
   String _lastAmountText = '';
+  String _lastIncomeFromText = '';
   String _lastNotesText = '';
+
+  static const List<String> _defaultIncomeSources = <String>[
+    'Salary',
+    'Company',
+    'Friend',
+    'Client',
+    'Freelancing',
+    'Other',
+  ];
 
   static const List<String> _paymentMethods = <String>[
     'Cash',
@@ -102,6 +114,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
     _titleController.addListener(_onFieldChanged);
     _amountController.addListener(_onFieldChanged);
+    _incomeFromController.addListener(_onFieldChanged);
     _notesController.addListener(_onFieldChanged);
 
     if (widget.transactionId != null) {
@@ -176,14 +189,17 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     if (!mounted) return;
     final String title = _titleController.text;
     final String amount = _amountController.text;
+    final String incomeFrom = _incomeFromController.text;
     final String notes = _notesController.text;
     final bool textChanged =
         title != _lastTitleText ||
         amount != _lastAmountText ||
+        incomeFrom != _lastIncomeFromText ||
         notes != _lastNotesText;
     if (!textChanged) return;
     _lastTitleText = title;
     _lastAmountText = amount;
+    _lastIncomeFromText = incomeFrom;
     _lastNotesText = notes;
     if (!_isDirty || _hasSubmitted) {
       setState(() {
@@ -332,9 +348,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           );
         }
       }
+      _incomeFromController.text = item.incomeFrom;
       _notesController.text = item.notes;
       _lastTitleText = _titleController.text;
       _lastAmountText = _amountController.text;
+      _lastIncomeFromText = _incomeFromController.text;
       _lastNotesText = _notesController.text;
       _existingUpdatedAt = item.updatedAt;
 
@@ -361,9 +379,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   void _resetForm({TransactionType? type}) {
     _lastTitleText = '';
     _lastAmountText = '';
+    _lastIncomeFromText = '';
     _lastNotesText = '';
     _titleController.clear();
     _amountController.clear();
+    _incomeFromController.clear();
     _notesController.clear();
     _clearSplitControllers();
     setState(() {
@@ -417,9 +437,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     _clearSplitControllers();
     _titleController.dispose();
     _amountController.dispose();
+    _incomeFromController.dispose();
     _notesController.dispose();
     _titleFocus.dispose();
     _amountFocus.dispose();
+    _incomeFromFocus.dispose();
     _notesFocus.dispose();
     super.dispose();
   }
@@ -530,6 +552,13 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                     if (_type == TransactionType.expense) ...<Widget>[
                       const SizedBox(height: AppSpacing.x3),
                       _FormCard(children: <Widget>[_buildPaidByForSection()]),
+                    ],
+                    if (_type == TransactionType.income) ...<Widget>[
+                      const SizedBox(height: AppSpacing.x3),
+                      _FormCard(
+                        title: 'FROM',
+                        children: <Widget>[_buildIncomeFromSection()],
+                      ),
                     ],
                     const SizedBox(height: AppSpacing.x3),
                     _FormCard(
@@ -749,6 +778,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   }
 
   Widget _buildTitleField() {
+    final AppThemeColors colors = context.appColors;
     return TextFormField(
       controller: _titleController,
       focusNode: _titleFocus,
@@ -758,11 +788,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       scrollPadding: const EdgeInsets.only(bottom: 120),
       maxLength: FormValidators.maxTitleLength,
       textCapitalization: TextCapitalization.sentences,
-      decoration: const InputDecoration(
-        fillColor: AppColors.mutedSurface,
+      decoration: InputDecoration(
+        fillColor: colors.mutedSurface,
         labelText: 'Title',
         hintText: 'e.g. Groceries, Dinner, Salary',
-        prefixIcon: Icon(Icons.title_rounded),
+        prefixIcon: const Icon(Icons.title_rounded),
         counterText: '',
       ),
       validator: FormValidators.validateTitle,
@@ -789,9 +819,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   }
 
   Widget _buildAmountField() {
+    final AppThemeColors colors = context.appColors;
     final Color accentColor = _type == TransactionType.income
-        ? AppColors.income
-        : AppColors.brandStart;
+        ? colors.income
+        : colors.brandStart;
     final String activeCurrency = ref.watch(expenseDataProvider).currency;
     return TextFormField(
       controller: _amountController,
@@ -808,7 +839,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
       ),
       decoration: InputDecoration(
-        fillColor: AppColors.mutedSurface,
+        fillColor: colors.mutedSurface,
         labelText: 'Amount',
         hintText: '0.00',
         prefixIcon: Padding(
@@ -863,7 +894,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: <Widget>[
-            const Expanded(
+            Expanded(
               child: Text(
                 'CATEGORY',
                 maxLines: 1,
@@ -871,7 +902,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.labels,
+                  color: context.appColors.labels,
                   letterSpacing: 0.8,
                 ),
               ),
@@ -913,16 +944,16 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                     size: 16,
                     color: validSelectedId == cat.id
                         ? Colors.white
-                        : AppColors.income,
+                        : context.appColors.income,
                   ),
                   label: Text(TextCapitalizer.label(cat.name)),
                   selected: validSelectedId == cat.id,
-                  selectedColor: AppColors.income,
+                  selectedColor: context.appColors.income,
                   labelStyle: TextStyle(
                     fontWeight: FontWeight.w600,
                     color: validSelectedId == cat.id
                         ? Colors.white
-                        : AppColors.textPrimary,
+                        : context.appColors.textPrimary,
                   ),
                   onSelected: _isSaving
                       ? null
@@ -950,25 +981,25 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           Container(
             padding: const EdgeInsets.all(AppSpacing.x3),
             decoration: BoxDecoration(
-              color: AppColors.orangePillSurface,
+              color: context.appColors.orangePillSurface,
               borderRadius: BorderRadius.circular(AppRadius.tile),
               border: Border.all(
-                color: AppColors.brandStart.withValues(alpha: 0.3),
+                color: context.appColors.brandStart.withValues(alpha: 0.3),
               ),
             ),
             child: Row(
               children: <Widget>[
-                const Icon(
+                Icon(
                   Icons.cloud_off_rounded,
-                  color: AppColors.brandStart,
+                  color: context.appColors.brandStart,
                   size: 20,
                 ),
                 const SizedBox(width: AppSpacing.x2),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Could not load categories from Google Sheets.',
                     style: TextStyle(
-                      color: AppColors.brandStart,
+                      color: context.appColors.brandStart,
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
@@ -985,6 +1016,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           FormField<String>(
             validator: (_) => FormValidators.validateCategory(_categoryId),
             builder: (FormFieldState<String> state) {
+              final AppThemeColors colors = context.appColors;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
@@ -992,27 +1024,27 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(AppSpacing.x3),
                     decoration: BoxDecoration(
-                      color: AppColors.mutedSurface,
+                      color: colors.mutedSurface,
                       borderRadius: BorderRadius.circular(AppRadius.tile),
                       border: Border.all(
                         color: state.hasError
-                            ? AppColors.brandStart
-                            : AppColors.border,
+                            ? colors.brandStart
+                            : colors.border,
                       ),
                     ),
                     child: Row(
                       children: <Widget>[
-                        const Icon(
+                        Icon(
                           Icons.category_outlined,
-                          color: AppColors.labels,
+                          color: colors.labels,
                           size: 20,
                         ),
                         const SizedBox(width: AppSpacing.x2),
                         Expanded(
                           child: Text(
                             'No ${_type.name} categories available yet. Tap "New category" above.',
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
+                            style: TextStyle(
+                              color: colors.textSecondary,
                               fontSize: 13,
                             ),
                           ),
@@ -1028,8 +1060,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                       ),
                       child: Text(
                         state.errorText!,
-                        style: const TextStyle(
-                          color: AppColors.brandStart,
+                        style: TextStyle(
+                          color: colors.brandStart,
                           fontSize: 12,
                         ),
                       ),
@@ -1420,9 +1452,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                           ))
                         Text(
                           'Share: ${formatMoney(preview.sharesMinorByPersonId[beneficiaries[i].id]!, currency: currency)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.textSecondary,
+                            color: context.appColors.textSecondary,
                           ),
                         ),
                     ],
@@ -1439,9 +1471,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                             currency: currency,
                           )
                         : '$symbol 0',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: context.appColors.textPrimary,
                     ),
                   )
                 else if (_splitMethod == SplitMethod.custom)
@@ -1456,7 +1488,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                       textAlign: TextAlign.end,
                       decoration: InputDecoration(
                         isDense: true,
-                        fillColor: AppColors.card,
+                        fillColor: context.appColors.card,
                         prefixText: '$symbol ',
                         hintText: '0',
                       ),
@@ -1476,9 +1508,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         decimal: true,
                       ),
                       textAlign: TextAlign.end,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         isDense: true,
-                        fillColor: AppColors.card,
+                        fillColor: context.appColors.card,
                         suffixText: '%',
                         hintText: '0',
                       ),
@@ -1496,8 +1528,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             const SizedBox(height: AppSpacing.x2),
             Text(
               _splitErrorText ?? preview.errorMessage!,
-              style: const TextStyle(
-                color: AppColors.brandStart,
+              style: TextStyle(
+                color: context.appColors.brandStart,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
@@ -1509,6 +1541,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   }
 
   Widget _buildDateTimeSection() {
+    final AppThemeColors colors = context.appColors;
     return FormField<DateTime>(
       initialValue: _occurredAt,
       validator: (_) => FormValidators.validateDate(_occurredAt),
@@ -1520,13 +1553,13 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
               children: <Widget>[
                 Expanded(
                   child: Material(
-                    color: AppColors.mutedSurface,
+                    color: colors.mutedSurface,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.tile),
                       side: BorderSide(
                         color: fieldState.hasError
-                            ? AppColors.brandStart
-                            : AppColors.border,
+                            ? colors.brandStart
+                            : colors.border,
                       ),
                     ),
                     clipBehavior: Clip.antiAlias,
@@ -1540,10 +1573,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         ),
                         child: Row(
                           children: <Widget>[
-                            const Icon(
+                            Icon(
                               Icons.calendar_today_rounded,
                               size: 18,
-                              color: AppColors.brandStart,
+                              color: colors.brandStart,
                             ),
                             const SizedBox(width: AppSpacing.x2),
                             Expanded(
@@ -1565,10 +1598,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 const SizedBox(width: AppSpacing.x2),
                 Expanded(
                   child: Material(
-                    color: AppColors.mutedSurface,
+                    color: colors.mutedSurface,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.tile),
-                      side: const BorderSide(color: AppColors.border),
+                      side: BorderSide(color: colors.border),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
@@ -1581,10 +1614,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         ),
                         child: Row(
                           children: <Widget>[
-                            const Icon(
+                            Icon(
                               Icons.schedule_rounded,
                               size: 18,
-                              color: AppColors.brandStart,
+                              color: colors.brandStart,
                             ),
                             const SizedBox(width: AppSpacing.x2),
                             Expanded(
@@ -1632,27 +1665,111 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       maxLines: 3,
       minLines: 2,
       textCapitalization: TextCapitalization.sentences,
-      decoration: const InputDecoration(
-        fillColor: AppColors.mutedSurface,
+      decoration: InputDecoration(
+        fillColor: context.appColors.mutedSurface,
         labelText: 'Notes (optional)',
         hintText: 'Add any extra details or tags',
-        prefixIcon: Icon(Icons.notes_rounded),
+        prefixIcon: const Icon(Icons.notes_rounded),
         alignLabelWithHint: true,
       ),
       validator: FormValidators.validateNotes,
     );
   }
 
-  Widget _buildPaymentMethodSection() {
+  Widget _buildIncomeFromSection() {
+    final AppThemeColors colors = context.appColors;
+    final List<exp.ExpenseTransaction> existingTx = ref.read(
+      expenseDataProvider.select((ExpenseDataState s) => s.transactions),
+    );
+    final Map<String, String> sourceMap = <String, String>{};
+    for (final String preset in _defaultIncomeSources) {
+      sourceMap[preset.toLowerCase()] = preset;
+    }
+    for (final exp.ExpenseTransaction tx in existingTx) {
+      if (tx.type == exp.TransactionType.income) {
+        final String src = tx.incomeFrom.trim();
+        if (src.isNotEmpty) {
+          sourceMap.putIfAbsent(src.toLowerCase(), () => src);
+        }
+      }
+    }
+    final List<String> suggestions = sourceMap.values.toList(growable: false);
+    final String currentLower = _incomeFromController.text.trim().toLowerCase();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const Text(
+        TextFormField(
+          key: const Key('income-from-field'),
+          controller: _incomeFromController,
+          focusNode: _incomeFromFocus,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next,
+          maxLength: 80,
+          decoration: InputDecoration(
+            fillColor: colors.mutedSurface,
+            labelText: 'From (optional)',
+            hintText: 'e.g. Salary, Company, Client, Friend',
+            counterText: '',
+            prefixIcon: const Icon(Icons.account_balance_outlined),
+            suffixIcon: _incomeFromController.text.isNotEmpty
+                ? IconButton(
+                    tooltip: 'Clear source',
+                    icon: const Icon(Icons.clear_rounded, size: 18),
+                    onPressed: _isSaving
+                        ? null
+                        : () {
+                            setState(() {
+                              _incomeFromController.clear();
+                              _isDirty = true;
+                            });
+                          },
+                  )
+                : null,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.x2),
+        Wrap(
+          spacing: AppSpacing.x2,
+          runSpacing: AppSpacing.x2,
+          children: <Widget>[
+            for (final String source in suggestions)
+              ChoiceChip(
+                label: Text(TextCapitalizer.label(source)),
+                selected: currentLower == source.toLowerCase(),
+                selectedColor: colors.income,
+                labelStyle: TextStyle(
+                  color: currentLower == source.toLowerCase()
+                      ? Colors.white
+                      : colors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+                onSelected: _isSaving
+                    ? null
+                    : (bool selected) {
+                        setState(() {
+                          _incomeFromController.text = selected ? source : '';
+                          _isDirty = true;
+                        });
+                      },
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPaymentMethodSection() {
+    final AppThemeColors colors = context.appColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
           'PAYMENT METHOD',
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: AppColors.labels,
+            color: colors.labels,
             letterSpacing: 0.8,
           ),
         ),
@@ -1665,11 +1782,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
               ChoiceChip(
                 label: Text(TextCapitalizer.label(method)),
                 selected: _paymentMethod == method,
-                selectedColor: AppColors.brandStart,
+                selectedColor: colors.brandStart,
                 labelStyle: TextStyle(
                   color: _paymentMethod == method
                       ? Colors.white
-                      : AppColors.textPrimary,
+                      : colors.textPrimary,
                   fontWeight: FontWeight.w600,
                 ),
                 onSelected: _isSaving
@@ -1690,6 +1807,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   }
 
   Widget _buildStickyBottomBar(bool isEditing) {
+    final AppThemeColors colors = context.appColors;
     final bool disableForInvalid = _hasSubmitted && !_isFormCurrentlyValid;
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -1698,9 +1816,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         AppSpacing.x4,
         MediaQuery.paddingOf(context).bottom + AppSpacing.x3,
       ),
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        border: Border(top: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: colors.card,
+        border: Border(top: BorderSide(color: colors.border)),
       ),
       child: SizedBox(
         width: double.infinity,
@@ -1906,6 +2024,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           ? _splitMethod
           : SplitMethod.equally,
       allocationRef: _hasSharedSplit ? _transactionId : '',
+      incomeFrom: _type == TransactionType.income
+          ? _incomeFromController.text.trim()
+          : '',
     );
 
     final TransactionsController controller = ref.read(
@@ -1971,6 +2092,27 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           isEditing: isEditing,
           skipNavigation: skipNavigationOnSuccess,
         );
+        return true;
+      case MutationQueuedOffline():
+        if (mounted) {
+          setState(() => _isDirty = false);
+          AppFeedback.showQueuedOffline(
+            context,
+            'Saved locally. Will sync to Google Sheets automatically when connected.',
+          );
+          if (skipNavigationOnSuccess) {
+            if (!isEditing) {
+              _resetForm();
+            } else {
+              setState(() => _isSaving = false);
+            }
+          } else {
+            _closeAndGoHome();
+            if (isEditing && mounted) {
+              setState(() => _isSaving = false);
+            }
+          }
+        }
         return true;
       case MutationConflict(:final TransactionModel current):
         setState(() => _isSaving = false);
@@ -2132,12 +2274,13 @@ class _FormCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.x4),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: colors.card,
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: colors.border),
         boxShadow: AppShadows.card,
       ),
       child: Column(
@@ -2146,10 +2289,10 @@ class _FormCard extends StatelessWidget {
           if (title != null) ...<Widget>[
             Text(
               title!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: AppColors.labels,
+                color: colors.labels,
                 letterSpacing: 0.8,
               ),
             ),
@@ -2179,6 +2322,7 @@ class _TypeOptionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
     return Material(
       color: selected ? activeColor : Colors.transparent,
       borderRadius: BorderRadius.circular(AppRadius.tile - 4),
@@ -2199,14 +2343,14 @@ class _TypeOptionButton extends StatelessWidget {
                 Icon(
                   icon,
                   size: 18,
-                  color: selected ? Colors.white : AppColors.textSecondary,
+                  color: selected ? Colors.white : colors.textSecondary,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   label,
                   maxLines: 1,
                   style: TextStyle(
-                    color: selected ? Colors.white : AppColors.textPrimary,
+                    color: selected ? Colors.white : colors.textPrimary,
                     fontWeight: FontWeight.w600,
                     fontSize: 15,
                   ),

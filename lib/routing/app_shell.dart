@@ -8,12 +8,16 @@ import '../core/storage/cache_config.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/ad_slot.dart';
 import '../core/widgets/design_system_widgets.dart';
+import '../core/widgets/new_year_dialog.dart';
 import '../core/widgets/responsive_builder.dart';
 import '../core/utils/window_size_class.dart';
+import '../features/authentication/auth_controller.dart'
+    show authControllerProvider;
 import '../features/data/expense_data_provider.dart';
 import '../features/settings/notification_settings_controller.dart';
 import '../features/settings/presentation/notification_settings_section.dart';
 import '../services/ads_service.dart';
+import '../services/year_workspace_service.dart';
 import 'back_navigation_coordinator.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -30,17 +34,57 @@ class AppShell extends ConsumerStatefulWidget {
 
 class AppShellState extends ConsumerState<AppShell> {
   bool _promptShownThisLaunch = false;
+  bool _yearCheckStarted = false;
   DateTime? _lastHomeBackPressAt;
   bool _handlingBack = false;
 
   @override
   void initState() {
     super.initState();
-    Future<void>.microtask(() {
+    Future<void>.microtask(() async {
       ref.read(expenseDataProvider.notifier).initialize();
       ref.read(adsServiceProvider.notifier).initialize();
-      _maybePromptNotificationPermission();
+      await _maybePromptNotificationPermission();
+      await _checkYearTransition();
     });
+  }
+
+  Future<void> _checkYearTransition() async {
+    if (_yearCheckStarted || !mounted) return;
+    final auth = ref.read(authControllerProvider);
+    if (auth.account == null) return;
+    _yearCheckStarted = true;
+    try {
+      final String accountKey = ref.read(activeAccountKeyProvider);
+      final YearWorkspaceService service = ref.read(
+        yearWorkspaceServiceProvider,
+      );
+      final YearTransitionCheckResult result = await service
+          .checkAndPrepareYearTransition(accountKey: accountKey);
+      if (result.shouldShowPopup && mounted) {
+        await service.markPopupShown(
+          accountKey: accountKey,
+          year: result.currentYear,
+        );
+        if (!mounted) return;
+        await NewYearTransitionDialog.show(
+          context,
+          year: result.currentYear,
+          queuedOffline: result.cloudQueuedOffline,
+        );
+      }
+    } catch (_) {}
+  }
+
+  void _retryPendingYearInit() {
+    final auth = ref.read(authControllerProvider);
+    if (auth.account == null) return;
+    final String accountKey = ref.read(activeAccountKeyProvider);
+    unawaited(
+      ref
+          .read(yearWorkspaceServiceProvider)
+          .retryPendingYearInit(accountKey: accountKey),
+    );
   }
 
   Future<void> _maybePromptNotificationPermission() async {
@@ -72,6 +116,7 @@ class AppShellState extends ConsumerState<AppShell> {
       expenseDataProvider.select((ExpenseDataState s) => s.syncStatus),
       (SyncStatus? prev, SyncStatus next) {
         if (prev == SyncStatus.offline && next != SyncStatus.offline) {
+          _retryPendingYearInit();
           final AdsServiceState adsState = ref.read(adsServiceProvider);
           if (adsState.status == AdsInitializationStatus.error) {
             ref.read(adsServiceProvider.notifier).initialize();

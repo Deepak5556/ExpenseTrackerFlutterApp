@@ -110,12 +110,12 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const SectionHeader(
+                  SectionHeader(
                     title: 'Set a category budget',
                     subtitle: 'Choose a monthly spending limit.',
                     leading: Icon(
                       Icons.tune_rounded,
-                      color: AppColors.brandStart,
+                      color: context.appColors.brandStart,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.x3),
@@ -173,7 +173,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     const SizedBox(height: AppSpacing.x2),
                     Text(
                       data.error!,
-                      style: const TextStyle(color: AppColors.brandStart),
+                      style: TextStyle(color: context.appColors.brandStart),
                     ),
                   ],
                 ],
@@ -184,12 +184,12 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const SectionHeader(
+                  SectionHeader(
                     title: 'Budget progress',
                     subtitle: 'Actual spending compared with your limits',
                     leading: Icon(
                       Icons.stacked_bar_chart_rounded,
-                      color: AppColors.accentOrange,
+                      color: context.appColors.accentOrange,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.x3),
@@ -203,9 +203,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                       currency: data.currency,
                     ),
                   if (categories.isEmpty)
-                    const Text(
+                    Text(
                       'Add an expense category before setting budgets.',
-                      style: TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: context.appColors.textSecondary),
                     ),
                 ],
               ),
@@ -257,6 +257,7 @@ class _BudgetProgressRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
     final bool over = amount > 0 && spent > amount;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.x4),
@@ -276,7 +277,7 @@ class _BudgetProgressRow extends StatelessWidget {
                     ? 'No limit'
                     : '${formatMoney(spent, currency: currency)} / ${formatMoney(amount, currency: currency)}',
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: over ? AppColors.brandStart : AppColors.textSecondary,
+                  color: over ? colors.brandStart : colors.textSecondary,
                 ),
               ),
             ],
@@ -284,8 +285,8 @@ class _BudgetProgressRow extends StatelessWidget {
           const SizedBox(height: AppSpacing.x1),
           LinearProgressIndicator(
             value: amount == 0 ? 0 : (spent / amount).clamp(0, 1).toDouble(),
-            color: over ? AppColors.brandStart : AppColors.accentOrange,
-            backgroundColor: AppColors.border,
+            color: over ? colors.brandStart : colors.accentOrange,
+            backgroundColor: colors.border,
             minHeight: 8,
             borderRadius: BorderRadius.circular(8),
           ),
@@ -295,7 +296,7 @@ class _BudgetProgressRow extends StatelessWidget {
               child: Text(
                 '${formatMoney(spent - amount, currency: currency)} over budget',
                 style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: AppColors.brandStart),
+                    ?.copyWith(color: colors.brandStart),
               ),
             ),
         ],

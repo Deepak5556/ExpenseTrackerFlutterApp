@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_failure.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/theme/app_icons.dart';
@@ -21,6 +22,7 @@ import '../../../models/expense_allocation_model.dart';
 import '../../../models/expense_transaction.dart';
 import '../../../models/person_model.dart';
 import '../../../models/settlement_model.dart';
+import '../application/transactions_controller.dart';
 
 class TransactionDetailScreen extends ConsumerStatefulWidget {
   const TransactionDetailScreen({required this.transactionId, super.key});
@@ -33,6 +35,8 @@ class TransactionDetailScreen extends ConsumerStatefulWidget {
 
 class _TransactionDetailScreenState
     extends ConsumerState<TransactionDetailScreen> {
+  bool _isDeleting = false;
+
   @override
   void initState() {
     super.initState();
@@ -66,14 +70,22 @@ class _TransactionDetailScreenState
           if (item != null)
             IconButton(
               tooltip: 'Edit transaction',
-              onPressed: () => context.push('/transaction/${item.id}/edit'),
+              onPressed: _isDeleting
+                  ? null
+                  : () => context.push('/transaction/${item.id}/edit'),
               icon: const Icon(Icons.edit_outlined),
             ),
           if (item != null)
             IconButton(
               tooltip: 'Delete transaction',
-              onPressed: () => _delete(context, item),
-              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: _isDeleting ? null : () => _delete(context, item),
+              icon: _isDeleting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.delete_outline_rounded),
             ),
         ],
       ),
@@ -159,8 +171,8 @@ class _TransactionDetailScreenState
                           style: Theme.of(context).textTheme.displayMedium
                               ?.copyWith(
                                 color: income
-                                    ? AppColors.income
-                                    : AppColors.textPrimary,
+                                    ? context.appColors.income
+                                    : context.appColors.textPrimary,
                                 fontWeight: FontWeight.w700,
                                 fontFeatures: const <FontFeature>[
                                   FontFeature.tabularFigures(),
@@ -169,34 +181,50 @@ class _TransactionDetailScreenState
                         ),
                       ),
                       const SizedBox(height: AppSpacing.x3),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.incomeSurface,
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            const Icon(
-                              Icons.check_circle_rounded,
-                              size: 16,
-                              color: AppColors.income,
+                      Builder(
+                        builder: (BuildContext context) {
+                          final bool isPending = data.pendingSyncTransactionIds
+                              .contains(item.id.trim());
+                          final Color pillBg = isPending
+                              ? context.appColors.amberPillSurface
+                              : context.appColors.incomeSurface;
+                          final Color pillFg = isPending
+                              ? context.appColors.amberPillText
+                              : context.appColors.income;
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 7,
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Completed · ${formatDate(item.occurredAt)}, ${formatTime24h(item.occurredAt)}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.income,
+                            decoration: BoxDecoration(
+                              color: pillBg,
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.pill,
                               ),
                             ),
-                          ],
-                        ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(
+                                  isPending
+                                      ? Icons.cloud_queue_rounded
+                                      : Icons.check_circle_rounded,
+                                  size: 16,
+                                  color: pillFg,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '${isPending ? 'Saved locally (pending sync)' : 'Completed'} · ${formatDate(item.occurredAt)}, ${formatTime24h(item.occurredAt)}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: pillFg,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -205,9 +233,9 @@ class _TransactionDetailScreenState
                 // GPay-style unified receipt card
                 Container(
                   decoration: BoxDecoration(
-                    color: AppColors.card,
+                    color: context.appColors.card,
                     borderRadius: BorderRadius.circular(AppRadius.card),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: context.appColors.border),
                     boxShadow: AppShadows.card,
                   ),
                   child: Column(
@@ -224,18 +252,20 @@ class _TransactionDetailScreenState
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: AppColors.mutedSurface,
+                                color: context.appColors.mutedSurface,
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.tile,
                                 ),
-                                border: Border.all(color: AppColors.border),
+                                border: Border.all(
+                                  color: context.appColors.border,
+                                ),
                               ),
                               child: Icon(
                                 item.paymentMethod.isNotEmpty
                                     ? Icons.account_balance_wallet_outlined
                                     : Icons.category_outlined,
                                 size: 20,
-                                color: AppColors.brandStart,
+                                color: context.appColors.brandStart,
                               ),
                             ),
                             const SizedBox(width: AppSpacing.x3),
@@ -259,7 +289,8 @@ class _TransactionDetailScreenState
                                     '${income ? 'Income' : 'Expense'} · ${TextCapitalizer.label(item.categoryName)}',
                                     style: Theme.of(context).textTheme.bodySmall
                                         ?.copyWith(
-                                          color: AppColors.textSecondary,
+                                          color:
+                                              context.appColors.textSecondary,
                                         ),
                                   ),
                                 ],
@@ -268,7 +299,7 @@ class _TransactionDetailScreenState
                           ],
                         ),
                       ),
-                      const Divider(height: 1, color: AppColors.divider),
+                      Divider(height: 1, color: context.appColors.divider),
                       Padding(
                         padding: const EdgeInsets.all(AppSpacing.x4),
                         child: Column(
@@ -278,13 +309,19 @@ class _TransactionDetailScreenState
                               value: item.title,
                               icon: Icons.label_outline_rounded,
                             ),
-                            const Divider(height: 1, color: AppColors.divider),
+                            Divider(
+                              height: 1,
+                              color: context.appColors.divider,
+                            ),
                             _DetailRow(
                               label: 'Category',
                               value: TextCapitalizer.label(item.categoryName),
                               icon: Icons.category_outlined,
                             ),
-                            const Divider(height: 1, color: AppColors.divider),
+                            Divider(
+                              height: 1,
+                              color: context.appColors.divider,
+                            ),
                             _DetailRow(
                               label: 'Date & time',
                               value:
@@ -293,9 +330,9 @@ class _TransactionDetailScreenState
                             ),
                             if (item.type ==
                                 TransactionType.expense) ...<Widget>[
-                              const Divider(
+                              Divider(
                                 height: 1,
-                                color: AppColors.divider,
+                                color: context.appColors.divider,
                               ),
                               Builder(
                                 builder: (BuildContext context) {
@@ -333,9 +370,9 @@ class _TransactionDetailScreenState
                                         value: resolvedPaidBy,
                                         icon: AppIcons.payer,
                                       ),
-                                      const Divider(
+                                      Divider(
                                         height: 1,
-                                        color: AppColors.divider,
+                                        color: context.appColors.divider,
                                       ),
                                       _DetailRow(
                                         label: 'Paid for',
@@ -347,10 +384,22 @@ class _TransactionDetailScreenState
                                 },
                               ),
                             ],
-                            if (item.notes.isNotEmpty) ...<Widget>[
-                              const Divider(
+                            if (item.type == TransactionType.income &&
+                                item.incomeFrom.trim().isNotEmpty) ...<Widget>[
+                              Divider(
                                 height: 1,
-                                color: AppColors.divider,
+                                color: context.appColors.divider,
+                              ),
+                              _DetailRow(
+                                label: 'From',
+                                value: item.incomeFrom.trim(),
+                                icon: Icons.account_balance_outlined,
+                              ),
+                            ],
+                            if (item.notes.isNotEmpty) ...<Widget>[
+                              Divider(
+                                height: 1,
+                                color: context.appColors.divider,
                               ),
                               _DetailRow(
                                 label: 'Notes',
@@ -358,7 +407,10 @@ class _TransactionDetailScreenState
                                 icon: Icons.notes_rounded,
                               ),
                             ],
-                            const Divider(height: 1, color: AppColors.divider),
+                            Divider(
+                              height: 1,
+                              color: context.appColors.divider,
+                            ),
                             _DetailRow(
                               label: 'Transaction ID',
                               value: item.id,
@@ -377,10 +429,10 @@ class _TransactionDetailScreenState
                                     );
                                   }
                                 },
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.copy_rounded,
                                   size: 16,
-                                  color: AppColors.textSecondary,
+                                  color: context.appColors.textSecondary,
                                 ),
                               ),
                             ),
@@ -417,9 +469,9 @@ class _TransactionDetailScreenState
                                 i++
                               ) ...<Widget>[
                                 if (i > 0)
-                                  const Divider(
+                                  Divider(
                                     height: 1,
-                                    color: AppColors.divider,
+                                    color: context.appColors.divider,
                                   ),
                                 _ShareDetailTile(
                                   share: shares[i],
@@ -468,8 +520,10 @@ class _TransactionDetailScreenState
                   children: <Widget>[
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: () =>
-                            context.push('/transaction/${item.id}/edit'),
+                        onPressed: _isDeleting
+                            ? null
+                            : () =>
+                                  context.push('/transaction/${item.id}/edit'),
                         icon: const Icon(Icons.edit_outlined),
                         label: const Text('Edit transaction'),
                       ),
@@ -477,14 +531,24 @@ class _TransactionDetailScreenState
                     const SizedBox(width: AppSpacing.x3),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.brandStart,
+                        foregroundColor: context.appColors.danger,
                         side: BorderSide(
-                          color: AppColors.brandStart.withValues(alpha: 0.4),
+                          color: context.appColors.danger.withValues(
+                            alpha: 0.45,
+                          ),
                         ),
                       ),
-                      onPressed: () => _delete(context, item),
-                      icon: const Icon(Icons.delete_outline_rounded),
-                      label: const Text('Delete'),
+                      onPressed: _isDeleting
+                          ? null
+                          : () => _delete(context, item),
+                      icon: _isDeleting
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.delete_outline_rounded),
+                      label: Text(_isDeleting ? 'Deleting...' : 'Delete'),
                     ),
                   ],
                 ),
@@ -501,6 +565,7 @@ class _TransactionDetailScreenState
   }
 
   Future<void> _delete(BuildContext context, ExpenseTransaction item) async {
+    if (_isDeleting) return;
     final String currency = ref.read(expenseDataProvider).currency;
     final bool confirmed = await AppFeedback.showConfirmationDialog(
       context,
@@ -510,20 +575,20 @@ class _TransactionDetailScreenState
       confirmLabel: 'Delete',
       isDestructive: true,
     );
-    if (!confirmed) return;
+    if (!confirmed || !mounted) return;
+    setState(() => _isDeleting = true);
     try {
       await ref.read(expenseDataProvider.notifier).deleteTransaction(item.id);
+      ref.invalidate(transactionsControllerProvider);
       if (context.mounted) {
         AppFeedback.showSuccess(context, 'Transaction deleted');
         context.go('/journal');
       }
-    } catch (_) {
+    } catch (error) {
       if (context.mounted) {
-        AppFeedback.showError(
-          context,
-          ref.read(expenseDataProvider).error ??
-              'Could not delete transaction.',
-        );
+        setState(() => _isDeleting = false);
+        final String reason = mapGoogleFailure(error).message;
+        AppFeedback.showError(context, reason);
       }
     }
   }

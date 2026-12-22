@@ -85,8 +85,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 ),
                 child: Text(
                   '${centerState.unreadCount} new',
-                  style: const TextStyle(
-                    color: AppColors.orangePillText,
+                  style: TextStyle(
+                    color: context.appColors.orangePillText,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -112,13 +112,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    const Expanded(
+                    Expanded(
                       child: SectionHeader(
                         title: 'Notification center',
                         subtitle: 'Reminders, sync status, and important Kanakupillai updates.',
                         leading: Icon(
                           Icons.notifications_active_outlined,
-                          color: AppColors.brandStart,
+                          color: context.appColors.brandStart,
                         ),
                       ),
                     ),
@@ -244,7 +244,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           padding: const EdgeInsets.only(bottom: AppSpacing.x2),
           child: Row(
             children: <Widget>[
-              Icon(category.icon, size: 16, color: AppColors.brandStart),
+              Icon(
+                category.icon,
+                size: 16,
+                color: context.appColors.brandStart,
+              ),
               const SizedBox(width: AppSpacing.x2),
               Expanded(
                 child: Text(
@@ -252,7 +256,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appColors.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -281,8 +285,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     height: 36,
                     decoration: BoxDecoration(
                       color: item.isRead
-                          ? AppColors.mutedSurface
-                          : AppColors.orangePillSurface,
+                          ? context.appColors.mutedSurface
+                          : context.appColors.orangePillSurface,
                       borderRadius: BorderRadius.circular(AppRadius.tile - 4),
                     ),
                     alignment: Alignment.center,
@@ -290,8 +294,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                       category.icon,
                       size: 18,
                       color: item.isRead
-                          ? AppColors.textSecondary
-                          : AppColors.brandStart,
+                          ? context.appColors.textSecondary
+                          : context.appColors.brandStart,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.x3),
@@ -319,8 +323,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                               Container(
                                 width: 8,
                                 height: 8,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.brandStart,
+                                decoration: BoxDecoration(
+                                  color: context.appColors.brandStart,
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -331,13 +335,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         Text(
                           item.body,
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: AppColors.textSecondary),
+                              ?.copyWith(
+                                color: context.appColors.textSecondary,
+                              ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           '${formatDate(item.createdAt)} · ${formatTime24h(item.createdAt)}',
                           style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: AppColors.labels),
+                              ?.copyWith(color: context.appColors.labels),
                         ),
                       ],
                     ),

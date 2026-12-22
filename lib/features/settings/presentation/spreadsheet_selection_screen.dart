@@ -10,6 +10,7 @@ import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../services/google_drive_service.dart';
+import '../../../services/year_workspace_service.dart';
 import '../../data/expense_data_provider.dart';
 import '../../data/spreadsheet_connection_provider.dart';
 import '../../authentication/auth_controller.dart';
@@ -25,7 +26,7 @@ class SpreadsheetSelectionScreen extends ConsumerStatefulWidget {
 
 class _SpreadsheetSelectionScreenState
     extends ConsumerState<SpreadsheetSelectionScreen> {
-  final int _year = DateTime.now().year;
+  int _year = DateTime.now().year;
   String? _yearFolderId;
   String? _pendingSetupId;
   List<drive.File> _spreadsheets = const <drive.File>[];
@@ -52,6 +53,22 @@ class _SpreadsheetSelectionScreenState
         year: _year,
       );
       _yearFolderId = yearFolder.id;
+
+      // Ensure year subfolders (Expense, Income, Reports, Backup) idempotently.
+      final String acctKey = ref.read(activeAccountKeyProvider);
+      await ref
+          .read(yearWorkspaceServiceProvider)
+          .ensureCloudYearWorkspace(year: _year, accountKey: acctKey)
+          .catchError(
+            (_) => YearWorkspaceFolders(
+              year: _year,
+              yearFolderId: _yearFolderId ?? '',
+              expenseFolderId: '',
+              incomeFolderId: '',
+              reportsFolderId: '',
+              backupFolderId: '',
+            ),
+          );
 
       final List<drive.File> files = await controller
           .listCurrentYearSpreadsheets(year: _year, folderId: _yearFolderId);
@@ -309,9 +326,14 @@ class _SpreadsheetSelectionScreenState
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final String userEmail = authState.account?.email ?? '';
+    final AppThemeColors colors = context.appColors;
+    final int currentCalendarYear = DateTime.now().year;
+    final List<int> selectableYears = <int>[
+      for (int y = currentCalendarYear; y >= currentCalendarYear - 3; y--) y,
+    ];
 
     return Scaffold(
-      backgroundColor: context.appColors.pageBackground,
+      backgroundColor: colors.pageBackground,
       appBar: AppBar(
         title: const Text('Spreadsheet Selection'),
         actions: <Widget>[
@@ -333,14 +355,16 @@ class _SpreadsheetSelectionScreenState
                 const SizedBox(height: AppSpacing.x2),
                 Text(
                   'Select Your Expense Spreadsheet',
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.bold),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: colors.textPrimary,
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Choose an existing spreadsheet to continue or create a new one.',
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: colors.textSecondary),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppSpacing.x3),
@@ -360,11 +384,33 @@ class _SpreadsheetSelectionScreenState
                     ),
                   ],
                 ),
+                const SizedBox(height: AppSpacing.x3),
+                Center(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
+                    children: <Widget>[
+                      for (final int yr in selectableYears)
+                        ChoiceChip(
+                          label: Text('$yr'),
+                          selected: _year == yr,
+                          onSelected: (_loading || _isCreating)
+                              ? null
+                              : (bool selected) {
+                                  if (!selected || _year == yr) return;
+                                  setState(() => _year = yr);
+                                  _loadSpreadsheets();
+                                },
+                        ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.x4),
 
                 if (_error != null) ...<Widget>[
                   Card(
-                    color: AppColors.brandStart.withAlpha(25),
+                    color: colors.dangerSurface,
                     child: Padding(
                       padding: const EdgeInsets.all(AppSpacing.x3),
                       child: Column(
@@ -372,16 +418,16 @@ class _SpreadsheetSelectionScreenState
                         children: <Widget>[
                           Row(
                             children: <Widget>[
-                              const Icon(
+                              Icon(
                                 Icons.error_outline_rounded,
-                                color: AppColors.brandStart,
+                                color: colors.danger,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   _error!,
-                                  style: const TextStyle(
-                                    color: AppColors.brandStart,
+                                  style: TextStyle(
+                                    color: colors.danger,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -410,16 +456,13 @@ class _SpreadsheetSelectionScreenState
                     (drive.File f) => f.id == _pendingSetupId,
                   ))
                     Card(
-                      color: AppColors.amber.withAlpha(24),
+                      color: colors.warningSurface,
                       margin: const EdgeInsets.only(bottom: AppSpacing.x3),
                       child: Padding(
                         padding: const EdgeInsets.all(AppSpacing.x3),
                         child: Row(
                           children: <Widget>[
-                            const Icon(
-                              Icons.restore_rounded,
-                              color: AppColors.amber,
-                            ),
+                            Icon(Icons.restore_rounded, color: colors.warning),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -427,16 +470,17 @@ class _SpreadsheetSelectionScreenState
                                 children: <Widget>[
                                   Text(
                                     'Resume interrupted setup: ${pending.name ?? 'ExpenseTracker'}',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w600,
+                                      color: colors.textPrimary,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
-                                  const Text(
+                                  Text(
                                     'This spreadsheet was created earlier. Tap Resume to finish setup without creating a duplicate.',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: AppColors.textSecondary,
+                                      color: colors.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -457,28 +501,28 @@ class _SpreadsheetSelectionScreenState
 
                 if (_loading) ...<Widget>[
                   const SizedBox(height: 48),
-                  const Center(
+                  Center(
                     child: Column(
                       children: <Widget>[
-                        CircularProgressIndicator(),
-                        SizedBox(height: 16),
+                        const CircularProgressIndicator(),
+                        const SizedBox(height: 16),
                         Text(
                           'Searching Google Drive for spreadsheets…',
-                          style: TextStyle(color: AppColors.textSecondary),
+                          style: TextStyle(color: colors.textSecondary),
                         ),
                       ],
                     ),
                   ),
                 ] else if (_isCreating) ...<Widget>[
                   const SizedBox(height: 48),
-                  const Center(
+                  Center(
                     child: Column(
                       children: <Widget>[
-                        CircularProgressIndicator(),
-                        SizedBox(height: 16),
+                        const CircularProgressIndicator(),
+                        const SizedBox(height: 16),
                         Text(
                           'Creating and initializing spreadsheet…',
-                          style: TextStyle(color: AppColors.textSecondary),
+                          style: TextStyle(color: colors.textSecondary),
                         ),
                       ],
                     ),
@@ -493,24 +537,25 @@ class _SpreadsheetSelectionScreenState
                       ),
                       child: Column(
                         children: <Widget>[
-                          const Icon(
+                          Icon(
                             Icons.table_chart_outlined,
                             size: 56,
-                            color: AppColors.brandStart,
+                            color: colors.brandStart,
                           ),
                           const SizedBox(height: 16),
                           Text(
                             'No spreadsheets available',
                             style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.bold),
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: colors.textPrimary,
+                                ),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 8),
                           Text(
                             "You haven't created an Expense Tracker spreadsheet for $_year yet.",
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                            ),
+                            style: TextStyle(color: colors.textSecondary),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 24),
@@ -542,13 +587,14 @@ class _SpreadsheetSelectionScreenState
                   const SizedBox(height: 8),
                   for (final drive.File file in _spreadsheets) ...<Widget>[
                     Card(
+                      color: colors.card,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                         side: BorderSide(
                           color: _connectingId == file.id
-                              ? AppColors.brandStart
-                              : AppColors.border,
+                              ? colors.brandStart
+                              : colors.border,
                         ),
                       ),
                       child: ListTile(
@@ -559,25 +605,28 @@ class _SpreadsheetSelectionScreenState
                         leading: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: AppColors.brandStart.withAlpha(20),
+                            color: colors.brandStart.withAlpha(20),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.table_chart_rounded,
-                            color: AppColors.brandStart,
+                            color: colors.brandStart,
                             size: 24,
                           ),
                         ),
                         title: Text(
                           file.name ?? 'Untitled Spreadsheet',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: colors.textPrimary,
+                          ),
                         ),
                         subtitle: Padding(
                           padding: const EdgeInsets.only(top: 4),
                           child: Text(
                             'Modified: ${_formatDate(file.modifiedTime)}',
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
+                            style: TextStyle(
+                              color: colors.textSecondary,
                               fontSize: 12,
                             ),
                           ),
@@ -590,9 +639,9 @@ class _SpreadsheetSelectionScreenState
                                   strokeWidth: 2.5,
                                 ),
                               )
-                            : const Icon(
+                            : Icon(
                                 Icons.chevron_right_rounded,
-                                color: AppColors.textSecondary,
+                                color: colors.textSecondary,
                               ),
                         onTap: () => _selectSpreadsheet(file),
                       ),
@@ -634,6 +683,7 @@ class _SalarySetupSheetState extends State<_SalarySetupSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         24,
@@ -650,9 +700,9 @@ class _SalarySetupSheetState extends State<_SalarySetupSheet> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'This is used as the default base income for your monthly calculations.',
-            style: TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: colors.textSecondary),
           ),
           const SizedBox(height: 16),
           TextField(

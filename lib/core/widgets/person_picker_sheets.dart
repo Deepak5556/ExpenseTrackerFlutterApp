@@ -392,9 +392,9 @@ class _SinglePersonPickerSheetState extends State<_SinglePersonPickerSheet> {
                                     )
                                   : null),
                         trailing: selected
-                            ? const Icon(
+                            ? Icon(
                                 AppIcons.checkedBox,
-                                color: AppColors.brandStart,
+                                color: context.appColors.brandStart,
                               )
                             : null,
                       );
@@ -616,7 +616,9 @@ class _MultiPersonPickerSheetState extends State<_MultiPersonPickerSheet> {
                         child: Text(
                           '${selectedPeople.length} selected',
                           style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(color: AppColors.textSecondary),
+                              ?.copyWith(
+                                color: context.appColors.textSecondary,
+                              ),
                         ),
                       ),
                       if (rows.length <= 25 && rows.isNotEmpty)
@@ -721,8 +723,8 @@ class _MultiPersonPickerSheetState extends State<_MultiPersonPickerSheet> {
                               ? Icons.check_box_rounded
                               : Icons.check_box_outline_blank_rounded,
                           color: checked
-                              ? AppColors.brandStart
-                              : AppColors.labels,
+                              ? context.appColors.brandStart
+                              : context.appColors.labels,
                         ),
                       );
                     },
@@ -767,13 +769,13 @@ class _PersonAvatar extends StatelessWidget {
     return CircleAvatar(
       radius: 18,
       backgroundColor: selected
-          ? AppColors.brandStart
-          : AppColors.orangePillSurface,
+          ? context.appColors.brandStart
+          : context.appColors.orangePillSurface,
       child: Text(
         initial,
         style: TextStyle(
           fontWeight: FontWeight.w700,
-          color: selected ? Colors.white : AppColors.orangePillText,
+          color: selected ? Colors.white : context.appColors.orangePillText,
         ),
       ),
     );

@@ -39,6 +39,7 @@ const List<String> transactionHeaders = <String>[
   'paid_for_ids',
   'split_method',
   'allocation_ref',
+  'income_from',
 ];
 const List<String> phase4TransactionHeaders = <String>[
   'id',
@@ -694,20 +695,23 @@ class GoogleSheetsService {
       await updateRow(
         client,
         spreadsheetId,
-        'Transactions!A1:K1',
+        'Transactions!A1:R1',
         transactionHeaders,
       );
     } else {
       final List<String> header = transactionRows.first
           .map((Object? cell) => '${cell ?? ''}')
           .toList(growable: false);
-      if (header.length < transactionHeaders.length ||
+      // Validate against core 11 columns (`phase4TransactionHeaders`) so
+      // older 11-column or 17-column sheets stay compatible when optional
+      // columns (`L:R`) are appended cleanly over time.
+      if (header.length < phase4TransactionHeaders.length ||
           !List<String>.generate(
-            transactionHeaders.length,
+            phase4TransactionHeaders.length,
             (int index) => header[index],
           ).asMap().entries.every(
             (MapEntry<int, String> entry) =>
-                entry.value == transactionHeaders[entry.key],
+                entry.value == phase4TransactionHeaders[entry.key],
           )) {
         throw const FormatException(
           'This workbook uses a different Transactions column layout. Use a workbook with the Expense Journal & Budget headers.',
@@ -1226,7 +1230,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
         .batchGet(
           id,
           ranges: <String>[
-            'Transactions!A:Q',
+            'Transactions!A:R',
             'Settings!A:B',
             'Categories!A:E',
           ],
@@ -1379,12 +1383,15 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
       throw StateError('Duplicate transaction ID.');
     await appendWithIdempotencyCheck(
       append: () =>
-          appendRow(client, id, 'Transactions!A:Q', item.toSheetRow()),
+          appendRow(client, id, 'Transactions!A:R', item.toSheetRow()),
       alreadyExists: () async {
-        final check = await readRows(client, id, 'Transactions', 'A:Q');
+        final check = await readRows(client, id, 'Transactions', 'A:R');
         return check
             .skip(1)
-            .any((row) => row.isNotEmpty && '${row[0]}' == item.transactionId);
+            .any(
+              (row) =>
+                  row.isNotEmpty && '${row[0]}'.trim() == item.transactionId,
+            );
       },
     );
   }
@@ -1394,12 +1401,15 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     String txId,
     google_auth.AuthClient client,
   ) async {
-    final rows = await readRows(client, id, 'Transactions', 'A:Q');
+    final String cleanId = txId.trim();
+    final rows = await readRows(client, id, 'Transactions', 'A:R');
     final found = <int>[];
-    for (var i = 1; i < rows.length; i++)
-      if (rows[i].isNotEmpty && '${rows[i][0]}' == txId) found.add(i);
-    if (found.length > 1)
-      throw StateError('Duplicate transaction ID in worksheet: $txId');
+    for (var i = 1; i < rows.length; i++) {
+      if (rows[i].isNotEmpty && '${rows[i][0]}'.trim() == cleanId) found.add(i);
+    }
+    if (found.length > 1) {
+      throw StateError('Duplicate transaction ID in worksheet: $cleanId');
+    }
     if (found.isEmpty) throw StateError('Transaction no longer exists.');
     return found.single;
   }
@@ -1410,7 +1420,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     required google_auth.AuthClient client,
   }) async {
     final index = await _transactionRow(id, item.transactionId, client);
-    final rows = await readRows(client, id, 'Transactions', 'A:Q');
+    final rows = await readRows(client, id, 'Transactions', 'A:R');
     final current = model.TransactionModel.fromSheetRow(rows[index]);
     if (current.updatedAt != item.updatedAt) throw ConflictFailure(current);
     final updated = item.copyWith(
@@ -1419,7 +1429,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     await updateRow(
       client,
       id,
-      'Transactions!A${index + 1}:Q${index + 1}',
+      'Transactions!A${index + 1}:R${index + 1}',
       updated.toSheetRow(),
     );
   }
@@ -1429,45 +1439,64 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     model.TransactionModel item, {
     required google_auth.AuthClient client,
   }) async {
-    final index = await _transactionRow(id, item.transactionId, client);
-    final rows = await readRows(client, id, 'Transactions', 'A:Q');
-    final current = model.TransactionModel.fromSheetRow(rows[index]);
-    if (current.updatedAt != item.updatedAt) throw ConflictFailure(current);
-    final book = await sheets.SheetsApi(client).spreadsheets
-        .get(id, $fields: 'sheets(properties(sheetId,title))');
+    final String cleanId = item.transactionId.trim();
+    if (cleanId.isEmpty) return;
+    final rows = await readRows(client, id, 'Transactions', 'A:R');
+    final List<int> matchingIndices = <int>[];
+    for (int i = 1; i < rows.length; i++) {
+      if (rows[i].isNotEmpty && '${rows[i][0]}'.trim() == cleanId) {
+        matchingIndices.add(i);
+      }
+    }
+    if (matchingIndices.isEmpty) {
+      // Idempotent delete: already removed remotely.
+      return;
+    }
+    if (matchingIndices.length == 1 && item.updatedAt.trim().isNotEmpty) {
+      final current = model.TransactionModel.fromSheetRow(
+        rows[matchingIndices.single],
+      );
+      if (current.updatedAt != item.updatedAt) throw ConflictFailure(current);
+    }
+    final book = await retryGoogleRequest(
+      () =>
+          sheets.SheetsApi(client).spreadsheets
+              .get(id, $fields: 'sheets(properties(sheetId,title))'),
+    );
     final sheet = (book.sheets ?? [])
         .where((s) => s.properties?.title == 'Transactions')
         .firstOrNull
         ?.properties
         ?.sheetId;
     if (sheet == null) throw StateError('Transactions worksheet is missing.');
+    final List<sheets.Request> requests = matchingIndices.reversed
+        .map(
+          (int idx) => sheets.Request(
+            deleteDimension: sheets.DeleteDimensionRequest(
+              range: sheets.DimensionRange(
+                sheetId: sheet,
+                dimension: 'ROWS',
+                startIndex: idx,
+                endIndex: idx + 1,
+              ),
+            ),
+          ),
+        )
+        .toList(growable: false);
     // Sheets has no atomic compare-and-set. Another editor can change the row
     // after the version check and before this deleteDimension request.
-    await sheets.SheetsApi(client).spreadsheets
-        .batchUpdate(
-          sheets.BatchUpdateSpreadsheetRequest(
-            requests: [
-              sheets.Request(
-                deleteDimension: sheets.DeleteDimensionRequest(
-                  range: sheets.DimensionRange(
-                    sheetId: sheet,
-                    dimension: 'ROWS',
-                    startIndex: index,
-                    endIndex: index + 1,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          id,
-        )
-        .timeout(const Duration(seconds: 20));
+    await retryGoogleRequest(
+      () => sheets.SheetsApi(client).spreadsheets.batchUpdate(
+        sheets.BatchUpdateSpreadsheetRequest(requests: requests),
+        id,
+      ),
+    );
   }
 
   Future<List<List<Object?>>> readTransactions(
     String id, {
     required google_auth.AuthClient client,
-  }) => readRows(client, id, 'Transactions', 'A:Q');
+  }) => readRows(client, id, 'Transactions', 'A:R');
   Future<List<List<Object?>>> readSettings(
     String id, {
     required google_auth.AuthClient client,

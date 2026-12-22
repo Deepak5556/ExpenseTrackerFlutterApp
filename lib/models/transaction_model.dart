@@ -27,6 +27,7 @@ class TransactionModel {
     this.paidForIds = const <String>[],
     this.splitMethod = SplitMethod.equally,
     this.allocationRef = '',
+    this.incomeFrom = '',
   });
 
   final String transactionId;
@@ -48,6 +49,7 @@ class TransactionModel {
   final List<String> paidForIds;
   final SplitMethod splitMethod;
   final String allocationRef;
+  final String incomeFrom;
 
   TransactionModel copyWith({
     String? title,
@@ -65,6 +67,7 @@ class TransactionModel {
     List<String>? paidForIds,
     SplitMethod? splitMethod,
     String? allocationRef,
+    String? incomeFrom,
   }) => TransactionModel(
     transactionId: transactionId,
     type: type,
@@ -83,6 +86,7 @@ class TransactionModel {
     paidForIds: paidForIds ?? this.paidForIds,
     splitMethod: splitMethod ?? this.splitMethod,
     allocationRef: allocationRef ?? this.allocationRef,
+    incomeFrom: incomeFrom ?? this.incomeFrom,
   );
 
   List<Object?> toSheetRow() => <Object?>[
@@ -103,6 +107,7 @@ class TransactionModel {
     paidForIds.isEmpty ? '' : jsonEncode(paidForIds),
     splitMethod.name,
     _safe(allocationRef),
+    _safe(incomeFrom),
   ];
 
   factory TransactionModel.fromSheetRow(List<Object?> row) {
@@ -126,6 +131,7 @@ class TransactionModel {
     final List<String> parsedForIds = _decodeIds(_unescape(cell(14)));
     final SplitMethod method = SplitMethodX.fromStorage(cell(15));
     final String rawAllocRef = _unescape(cell(16)).trim();
+    final String rawIncomeFrom = _unescape(cell(17)).trim();
     return TransactionModel(
       transactionId: cell(0),
       type: TransactionType.values.byName(cell(1)),
@@ -144,6 +150,7 @@ class TransactionModel {
       paidForIds: parsedForIds,
       splitMethod: method,
       allocationRef: rawAllocRef,
+      incomeFrom: rawIncomeFrom,
     );
   }
 
@@ -166,7 +173,8 @@ class TransactionModel {
       paidById == other.paidById &&
       listEquals(paidForIds, other.paidForIds) &&
       splitMethod == other.splitMethod &&
-      allocationRef == other.allocationRef;
+      allocationRef == other.allocationRef &&
+      incomeFrom == other.incomeFrom;
   @override
   int get hashCode => Object.hash(
     transactionId,
@@ -186,6 +194,7 @@ class TransactionModel {
     Object.hashAll(paidForIds),
     splitMethod,
     allocationRef,
+    incomeFrom,
   );
 }
 

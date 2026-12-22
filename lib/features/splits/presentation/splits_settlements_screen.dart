@@ -158,10 +158,10 @@ class _SplitsSettlementsScreenState
                             ?.copyWith(
                               fontWeight: FontWeight.w700,
                               color: net > 0
-                                  ? AppColors.income
+                                  ? context.appColors.income
                                   : net < 0
-                                  ? AppColors.brandStart
-                                  : AppColors.textPrimary,
+                                  ? context.appColors.brandStart
+                                  : context.appColors.textPrimary,
                             ),
                       ),
                       const SizedBox(height: AppSpacing.x3),
@@ -174,7 +174,7 @@ class _SplitsSettlementsScreenState
                                 summary.totalYouOweMinor,
                                 currency: data.currency,
                               ),
-                              color: AppColors.brandStart,
+                              color: context.appColors.brandStart,
                             ),
                           ),
                           const SizedBox(width: AppSpacing.x2),
@@ -185,7 +185,7 @@ class _SplitsSettlementsScreenState
                                 summary.totalOthersOweYouMinor,
                                 currency: data.currency,
                               ),
-                              color: AppColors.income,
+                              color: context.appColors.income,
                             ),
                           ),
                           const SizedBox(width: AppSpacing.x2),
@@ -196,7 +196,7 @@ class _SplitsSettlementsScreenState
                                 summary.totalSettledMinor,
                                 currency: data.currency,
                               ),
-                              color: AppColors.textPrimary,
+                              color: context.appColors.textPrimary,
                             ),
                           ),
                         ],
@@ -301,11 +301,12 @@ class _SplitsSettlementsScreenState
             : net < 0
             ? 'You owe ${formatMoney(-net, currency: currency)}'
             : 'Settled';
+        final AppThemeColors colors = context.appColors;
         final Color netColor = net > 0
-            ? AppColors.income
+            ? colors.income
             : net < 0
-            ? AppColors.brandStart
-            : AppColors.textSecondary;
+            ? colors.brandStart
+            : colors.textSecondary;
         final IconData statusIcon = net > 0
             ? Icons.south_west_rounded
             : net < 0
@@ -320,14 +321,14 @@ class _SplitsSettlementsScreenState
             children: <Widget>[
               CircleAvatar(
                 radius: 20,
-                backgroundColor: AppColors.orangePillSurface,
+                backgroundColor: colors.orangePillSurface,
                 child: Text(
                   item.personName.isEmpty
                       ? '?'
                       : item.personName.characters.first.toUpperCase(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.orangePillText,
+                    color: colors.orangePillText,
                   ),
                 ),
               ),
@@ -349,7 +350,7 @@ class _SplitsSettlementsScreenState
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: AppColors.textSecondary),
+                          ?.copyWith(color: colors.textSecondary),
                     ),
                     const SizedBox(height: 4),
                     Row(
@@ -374,7 +375,7 @@ class _SplitsSettlementsScreenState
                   ],
                 ),
               ),
-              const Icon(AppIcons.chevronRight, color: AppColors.labels),
+              Icon(AppIcons.chevronRight, color: colors.labels),
             ],
           ),
         );
@@ -417,6 +418,7 @@ class _SplitsSettlementsScreenState
           people: data.people,
         );
         final bool inbound = s.direction == SettlementDirection.personPaidYou;
+        final AppThemeColors colors = context.appColors;
         return SurfaceCard(
           key: Key('settlement-history-card-${s.settlementId}'),
           padding: const EdgeInsets.all(AppSpacing.x3),
@@ -425,12 +427,12 @@ class _SplitsSettlementsScreenState
               CircleAvatar(
                 radius: 18,
                 backgroundColor: inbound
-                    ? AppColors.incomeSurface
-                    : AppColors.orangePillSurface,
+                    ? colors.incomeSurface
+                    : colors.orangePillSurface,
                 child: Icon(
                   inbound ? AppIcons.income : AppIcons.expense,
                   size: 18,
-                  color: inbound ? AppColors.income : AppColors.brandStart,
+                  color: inbound ? colors.income : colors.brandStart,
                 ),
               ),
               const SizedBox(width: AppSpacing.x3),
@@ -450,7 +452,7 @@ class _SplitsSettlementsScreenState
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: AppColors.textSecondary),
+                          ?.copyWith(color: colors.textSecondary),
                     ),
                   ],
                 ),
@@ -463,7 +465,7 @@ class _SplitsSettlementsScreenState
                     formatMoney(s.amountMinor, currency: data.currency),
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: inbound ? AppColors.income : AppColors.brandStart,
+                      color: inbound ? colors.income : colors.brandStart,
                     ),
                   ),
                   Row(
@@ -485,10 +487,10 @@ class _SplitsSettlementsScreenState
                         tooltip: 'Delete settlement',
                         visualDensity: VisualDensity.compact,
                         onPressed: () => _deleteSettlement(s, personName),
-                        icon: const Icon(
+                        icon: Icon(
                           AppIcons.delete,
                           size: 18,
-                          color: AppColors.brandStart,
+                          color: colors.brandStart,
                         ),
                       ),
                     ],

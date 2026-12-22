@@ -24,6 +24,7 @@ class ExpenseTransaction {
     this.paidForIds = const <String>[],
     this.splitMethod = SplitMethod.equally,
     this.allocationRef = '',
+    this.incomeFrom = '',
   });
 
   final String id;
@@ -42,6 +43,7 @@ class ExpenseTransaction {
   final List<String> paidForIds;
   final SplitMethod splitMethod;
   final String allocationRef;
+  final String incomeFrom;
 
   List<Object?> toSheetRow() => <Object?>[
     id,
@@ -68,6 +70,7 @@ class ExpenseTransaction {
     paidForIds.isEmpty ? '' : jsonEncode(paidForIds),
     splitMethod.name,
     sanitizeSheetText(allocationRef),
+    sanitizeSheetText(incomeFrom),
   ];
 
   factory ExpenseTransaction.fromSheetRow(List<Object?> row) {
@@ -78,6 +81,7 @@ class ExpenseTransaction {
     final List<String> parsedForIds = _decodeIdList(restoreSheetText(text(14)));
     final SplitMethod method = SplitMethodX.fromStorage(text(15));
     final String rawAllocRef = restoreSheetText(text(16)).trim();
+    final String rawIncomeFrom = restoreSheetText(text(17)).trim();
     return ExpenseTransaction(
       id: text(0).trim(),
       type: text(1) == 'income'
@@ -98,6 +102,7 @@ class ExpenseTransaction {
       paidForIds: parsedForIds,
       splitMethod: method,
       allocationRef: rawAllocRef,
+      incomeFrom: rawIncomeFrom,
     );
   }
 
@@ -117,6 +122,7 @@ class ExpenseTransaction {
     List<String>? paidForIds,
     SplitMethod? splitMethod,
     String? allocationRef,
+    String? incomeFrom,
   }) => ExpenseTransaction(
     id: id,
     type: type ?? this.type,
@@ -134,6 +140,7 @@ class ExpenseTransaction {
     paidForIds: paidForIds ?? this.paidForIds,
     splitMethod: splitMethod ?? this.splitMethod,
     allocationRef: allocationRef ?? this.allocationRef,
+    incomeFrom: incomeFrom ?? this.incomeFrom,
   );
 
   String get monthKey => DateFormat('yyyy-MM').format(occurredAt);

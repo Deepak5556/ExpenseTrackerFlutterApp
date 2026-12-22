@@ -60,7 +60,7 @@ class _FirstTimeNotificationPermissionDialogState
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              gradient: AppColors.brandGradient,
+              gradient: context.appColors.brandGradient,
               borderRadius: BorderRadius.circular(AppRadius.tile),
             ),
             child: const Icon(
@@ -85,8 +85,10 @@ class _FirstTimeNotificationPermissionDialogState
             permanentlyDenied
                 ? 'Notification permission is currently turned off in Android Settings. Open Settings and allow notifications for Kanakupillai to receive breakfast, lunch, and dinner reminders.'
                 : 'Enable notifications so Kanakupillai can remind you to record your breakfast, lunch, and dinner expenses every day with a fresh message.',
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: AppColors.textSecondary, height: 1.45),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: context.appColors.textSecondary,
+              height: 1.45,
+            ),
           ),
           const SizedBox(height: AppSpacing.x3),
           const Wrap(
@@ -166,17 +168,18 @@ class _MealChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.pageBackground,
+        color: colors.pageBackground,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: colors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(icon, size: 15, color: AppColors.brandStart),
+          Icon(icon, size: 15, color: colors.brandStart),
           const SizedBox(width: 5),
           Text(
             label,
@@ -320,7 +323,7 @@ class _NotificationSettingsSectionState
           const SizedBox(height: AppSpacing.x2),
           Text(
             state.error!,
-            style: const TextStyle(color: AppColors.brandStart, fontSize: 12),
+            style: TextStyle(color: context.appColors.brandStart, fontSize: 12),
           ),
         ],
       ],
@@ -334,9 +337,9 @@ class _NotificationSettingsSectionState
             SectionHeader(
               title: widget.title,
               subtitle: summary,
-              leading: const Icon(
+              leading: Icon(
                 Icons.notifications_active_outlined,
-                color: AppColors.brandStart,
+                color: context.appColors.brandStart,
               ),
             ),
             controlsBody,
@@ -361,9 +364,9 @@ class _NotificationSettingsSectionState
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Row(
                   children: <Widget>[
-                    const Icon(
+                    Icon(
                       Icons.notifications_outlined,
-                      color: AppColors.brandStart,
+                      color: context.appColors.brandStart,
                     ),
                     const SizedBox(width: AppSpacing.x3),
                     Expanded(
@@ -381,7 +384,9 @@ class _NotificationSettingsSectionState
                           Text(
                             summary,
                             style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: AppColors.textSecondary),
+                                ?.copyWith(
+                                  color: context.appColors.textSecondary,
+                                ),
                           ),
                         ],
                       ),
@@ -389,9 +394,9 @@ class _NotificationSettingsSectionState
                     AnimatedRotation(
                       turns: _expanded ? 0.5 : 0.0,
                       duration: animDuration,
-                      child: const Icon(
+                      child: Icon(
                         Icons.keyboard_arrow_down_rounded,
-                        color: AppColors.textSecondary,
+                        color: context.appColors.textSecondary,
                       ),
                     ),
                   ],
@@ -426,6 +431,7 @@ class _PermissionStatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppThemeColors colors = context.appColors;
     final (
       Color bg,
       Color fg,
@@ -434,29 +440,29 @@ class _PermissionStatusCard extends StatelessWidget {
       String desc,
     ) = switch (permissionState) {
       NotificationPermissionState.granted => (
-        AppColors.incomeSurface,
-        AppColors.income,
+        colors.incomeSurface,
+        colors.income,
         Icons.verified_outlined,
         'Permission granted',
         'Android notifications are allowed for Kanakupillai.',
       ),
       NotificationPermissionState.permanentlyDenied => (
-        AppColors.orangePillSurface,
-        AppColors.brandStart,
+        colors.orangePillSurface,
+        colors.brandStart,
         Icons.notifications_off_outlined,
         'Permission permanently denied',
         'Enable notifications in Android Settings > Apps > Kanakupillai > Notifications.',
       ),
       NotificationPermissionState.denied => (
-        AppColors.amberPillSurface,
-        AppColors.amberPillText,
+        colors.amberPillSurface,
+        colors.amberPillText,
         Icons.notifications_paused_outlined,
         'Permission denied',
         'Allow notifications to receive your scheduled meal reminders.',
       ),
       NotificationPermissionState.unknown => (
-        AppColors.pageBackground,
-        AppColors.textSecondary,
+        colors.pageBackground,
+        colors.textSecondary,
         Icons.notifications_none_outlined,
         'Permission not yet enabled',
         'Tap Enable to allow daily meal reminders.',
@@ -490,10 +496,7 @@ class _PermissionStatusCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   desc,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
+                  style: TextStyle(fontSize: 12, color: colors.textSecondary),
                 ),
               ],
             ),

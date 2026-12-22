@@ -186,6 +186,7 @@ class CachedFinancialSnapshot {
           'paidForIds': tx.paidForIds,
           'splitMethod': tx.splitMethod.name,
           'allocationRef': tx.allocationRef,
+          'incomeFrom': tx.incomeFrom,
         },
     ],
     'categories': <Map<String, Object?>>[
@@ -208,6 +209,8 @@ class CachedFinancialSnapshot {
       for (final SettlementModel s in settlements) s.toJson(),
     ],
   };
+
+  String toJsonString() => jsonEncode(toJson());
 
   static CachedFinancialSnapshot? tryFromJsonString(String? raw) {
     if (raw == null || raw.isEmpty) return null;
@@ -299,6 +302,7 @@ class CachedFinancialSnapshot {
                   '${item['splitMethod'] ?? ''}',
                 ),
                 allocationRef: '${item['allocationRef'] ?? ''}'.trim(),
+                incomeFrom: '${item['incomeFrom'] ?? ''}'.trim(),
               ),
         ]),
         categories: <ExpenseCategory>[
@@ -382,6 +386,13 @@ abstract interface class CacheManager {
   Future<void> saveFinancialCache(CachedFinancialSnapshot snapshot);
   Future<void> clearFinancialCache(String accountKey, String spreadsheetId);
   Future<void> clearAccountData(String accountKey);
+
+  String? getCustomString(String key);
+  Future<void> setCustomString(String key, String? value);
+  int? getCustomInt(String key);
+  Future<void> setCustomInt(String key, int? value);
+  bool? getCustomBool(String key);
+  Future<void> setCustomBool(String key, bool? value);
 }
 
 String _normalizeKeyPart(String raw) =>
@@ -827,6 +838,42 @@ class SharedPreferencesCacheManager implements CacheManager {
     }
     await removeAccountConnection(accountKey);
   }
+
+  @override
+  String? getCustomString(String key) => _prefs.getString(key);
+
+  @override
+  Future<void> setCustomString(String key, String? value) async {
+    if (value == null) {
+      await _prefs.remove(key);
+    } else {
+      await _prefs.setString(key, value);
+    }
+  }
+
+  @override
+  int? getCustomInt(String key) => _prefs.getInt(key);
+
+  @override
+  Future<void> setCustomInt(String key, int? value) async {
+    if (value == null) {
+      await _prefs.remove(key);
+    } else {
+      await _prefs.setInt(key, value);
+    }
+  }
+
+  @override
+  bool? getCustomBool(String key) => _prefs.getBool(key);
+
+  @override
+  Future<void> setCustomBool(String key, bool? value) async {
+    if (value == null) {
+      await _prefs.remove(key);
+    } else {
+      await _prefs.setBool(key, value);
+    }
+  }
 }
 
 class InMemoryCacheManager implements CacheManager {
@@ -852,6 +899,7 @@ class InMemoryCacheManager implements CacheManager {
       <String, AccountSpreadsheetConnection>{};
   final Map<String, CachedFinancialSnapshot> _financialCaches =
       <String, CachedFinancialSnapshot>{};
+  final Map<String, Object> _customValues = <String, Object>{};
 
   @override
   String? get spreadsheetId => _spreadsheetId;
@@ -1138,6 +1186,51 @@ class InMemoryCacheManager implements CacheManager {
     final String prefix = '${_normalizeKeyPart(accountKey)}_';
     _financialCaches.removeWhere((String key, _) => key.startsWith(prefix));
     _accountConnections.remove(_normalizeKeyPart(accountKey));
+  }
+
+  @override
+  String? getCustomString(String key) {
+    final Object? raw = _customValues[key];
+    return raw is String ? raw : null;
+  }
+
+  @override
+  Future<void> setCustomString(String key, String? value) async {
+    if (value == null) {
+      _customValues.remove(key);
+    } else {
+      _customValues[key] = value;
+    }
+  }
+
+  @override
+  int? getCustomInt(String key) {
+    final Object? raw = _customValues[key];
+    return raw is int ? raw : null;
+  }
+
+  @override
+  Future<void> setCustomInt(String key, int? value) async {
+    if (value == null) {
+      _customValues.remove(key);
+    } else {
+      _customValues[key] = value;
+    }
+  }
+
+  @override
+  bool? getCustomBool(String key) {
+    final Object? raw = _customValues[key];
+    return raw is bool ? raw : null;
+  }
+
+  @override
+  Future<void> setCustomBool(String key, bool? value) async {
+    if (value == null) {
+      _customValues.remove(key);
+    } else {
+      _customValues[key] = value;
+    }
   }
 }
 

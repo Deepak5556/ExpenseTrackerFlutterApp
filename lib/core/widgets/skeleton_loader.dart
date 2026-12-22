@@ -63,7 +63,7 @@ class _SkeletonBoxState extends State<SkeletonBox>
 
   @override
   Widget build(BuildContext context) {
-    final Color fill = widget.baseColor ?? AppColors.divider;
+    final Color fill = widget.baseColor ?? context.appColors.divider;
     return AnimatedBuilder(
       animation: _animation,
       builder: (BuildContext context, Widget? child) {
@@ -196,9 +196,9 @@ class TransactionListSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: context.appColors.card,
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: context.appColors.border),
       ),
       child: ListView.separated(
         physics: const NeverScrollableScrollPhysics(),

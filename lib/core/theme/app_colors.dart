@@ -145,6 +145,10 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
   final List<Color> chartPalette;
 
   Color get brandStart => gradientStart;
+  Color get danger => error;
+  Color get dangerSurface => errorSurface;
+  Color get warning => amberPillText;
+  Color get warningSurface => amberPillSurface;
 
   LinearGradient get brandGradient => LinearGradient(
     colors: <Color>[gradientStart, gradientMiddle, gradientEnd],
@@ -289,6 +293,8 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
     );
   }
 }
+
+typedef AppThemeColors = AppThemeExtension;
 
 extension BuildContextAppColors on BuildContext {
   AppThemeExtension get appColors =>

@@ -28,6 +28,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _paymentController = TextEditingController();
+  final TextEditingController _incomeFromController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
   String? _loadedId;
   String? _categoryId;
@@ -42,6 +43,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
     _titleController.addListener(_markDirtyIfReady);
     _amountController.addListener(_markDirtyIfReady);
     _paymentController.addListener(_markDirtyIfReady);
+    _incomeFromController.addListener(_markDirtyIfReady);
     _notesController.addListener(_markDirtyIfReady);
     Future<void>.microtask(_load);
   }
@@ -60,6 +62,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
       item.amountMinor % 100 == 0 ? 0 : 2,
     );
     _paymentController.text = item.paymentMethod;
+    _incomeFromController.text = item.incomeFrom;
     _notesController.text = item.notes;
     _categoryId = item.categoryId;
     _occurredAt = item.occurredAt;
@@ -72,6 +75,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
     _titleController.dispose();
     _amountController.dispose();
     _paymentController.dispose();
+    _incomeFromController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -105,6 +109,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
         item.amountMinor % 100 == 0 ? 0 : 2,
       );
       _paymentController.text = item.paymentMethod;
+      _incomeFromController.text = item.incomeFrom;
       _notesController.text = item.notes;
       _categoryId = item.categoryId;
       _occurredAt = item.occurredAt;
@@ -224,6 +229,20 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.x3),
+                      if (transaction.type ==
+                          TransactionType.income) ...<Widget>[
+                        TextFormField(
+                          controller: _incomeFromController,
+                          textCapitalization: TextCapitalization.words,
+                          maxLength: 80,
+                          decoration: const InputDecoration(
+                            labelText: 'From (optional)',
+                            hintText: 'e.g. Salary, Company, Client, Friend',
+                            counterText: '',
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.x3),
+                      ],
                       TextFormField(
                         controller: _paymentController,
                         decoration: const InputDecoration(
@@ -330,6 +349,9 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
               occurredAt: _occurredAt,
               paymentMethod: _paymentController.text.trim(),
               notes: _notesController.text.trim(),
+              incomeFrom: old.type == TransactionType.income
+                  ? _incomeFromController.text.trim()
+                  : '',
             ),
           );
       if (mounted) {

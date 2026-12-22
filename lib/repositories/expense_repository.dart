@@ -14,6 +14,7 @@ import '../services/google_auth_service.dart';
 import '../services/google_drive_service.dart';
 import '../services/google_sheets_service.dart';
 import '../core/errors/conflict_failure.dart';
+import '../core/utils/google_retry.dart';
 import '../models/transaction_model.dart' as phase4;
 
 const String _spreadsheetPreferenceKey = 'connected_spreadsheet_id';
@@ -113,7 +114,7 @@ class ExpenseRepository {
       final List<List<List<Object?>>> ranges = await _sheets.readMultipleRanges(
         client,
         id,
-        const <String>['Transactions!A:Q', 'Categories!A:E', 'Settings!A:B'],
+        const <String>['Transactions!A:R', 'Categories!A:E', 'Settings!A:B'],
       );
       final List<List<Object?>> transactionRows = ranges[0];
       final List<List<Object?>> categoryRows = ranges[1];
@@ -174,6 +175,7 @@ class ExpenseRepository {
     List<String> paidForIds = const <String>[],
     SplitMethod splitMethod = SplitMethod.equally,
     String allocationRef = '',
+    String incomeFrom = '',
   }) async {
     final String id = _requireSpreadsheet();
     final ExpenseTransaction item = ExpenseTransaction(
@@ -193,18 +195,19 @@ class ExpenseRepository {
       paidForIds: paidForIds,
       splitMethod: splitMethod,
       allocationRef: allocationRef.trim(),
+      incomeFrom: incomeFrom.trim(),
     );
     final google_auth.AuthClient client = await _auth.authorizedClient();
     try {
       final List<Object?> row = item.toFullSheetRow();
       await appendWithIdempotencyCheck(
-        append: () => _sheets.appendRow(client, id, 'Transactions!A:Q', row),
+        append: () => _sheets.appendRow(client, id, 'Transactions!A:R', row),
         alreadyExists: () async {
           final List<List<Object?>> existing = await _sheets.readRows(
             client,
             id,
             'Transactions',
-            'A:Q',
+            'A:R',
           );
           return existing
               .skip(1)
@@ -228,10 +231,11 @@ class ExpenseRepository {
         client,
         id,
         'Transactions',
-        'A:Q',
+        'A:R',
       );
       final int index = rows.indexWhere(
-        (List<Object?> row) => row.isNotEmpty && '${row[0]}' == item.id,
+        (List<Object?> row) =>
+            row.isNotEmpty && '${row[0]}'.trim() == item.id.trim(),
       );
       if (index < 1) {
         throw StateError(
@@ -254,7 +258,7 @@ class ExpenseRepository {
       await _sheets.updateRow(
         client,
         id,
-        'Transactions!A${index + 1}:Q${index + 1}',
+        'Transactions!A${index + 1}:R${index + 1}',
         row,
       );
       return ExpenseTransaction.fromSheetRow(row);
@@ -267,6 +271,8 @@ class ExpenseRepository {
     String transactionId, {
     String? expectedUpdatedAt,
   }) async {
+    final String cleanId = transactionId.trim();
+    if (cleanId.isEmpty) return;
     final String id = _requireSpreadsheet();
     final google_auth.AuthClient client = await _auth.authorizedClient();
     try {
@@ -274,23 +280,37 @@ class ExpenseRepository {
         client,
         id,
         'Transactions',
-        'A:K',
+        'A:R',
       );
-      final int index = rows.indexWhere(
-        (List<Object?> row) => row.isNotEmpty && '${row[0]}' == transactionId,
+      final List<int> matchingIndices = <int>[];
+      for (int i = 1; i < rows.length; i++) {
+        final List<Object?> row = rows[i];
+        if (row.isNotEmpty && '${row[0]}'.trim() == cleanId) {
+          matchingIndices.add(i);
+        }
+      }
+      // If the row is already absent remotely (deleted on another device or a
+      // previous interrupted request actually succeeded on Google's backend),
+      // treat remote deletion as idempotently complete so retries succeed.
+      if (matchingIndices.isEmpty) {
+        return;
+      }
+      if (matchingIndices.length == 1 &&
+          expectedUpdatedAt != null &&
+          expectedUpdatedAt.trim().isNotEmpty) {
+        final List<Object?> row = rows[matchingIndices.single];
+        final String actualVersion = sheetRowVersion(row);
+        if (actualVersion != expectedUpdatedAt) {
+          throw ConflictFailure(
+            _toPhase4(ExpenseTransaction.fromSheetRow(row)),
+          );
+        }
+      }
+      final google_sheets.Spreadsheet book = await retryGoogleRequest(
+        () =>
+            google_sheets.SheetsApi(client).spreadsheets
+                .get(id, $fields: 'sheets(properties(sheetId,title))'),
       );
-      if (index < 1) {
-        throw StateError(
-          'This transaction no longer exists in the connected sheet.',
-        );
-      }
-      final List<Object?> row = rows[index];
-      final String actualVersion = sheetRowVersion(row);
-      if (expectedUpdatedAt != null && actualVersion != expectedUpdatedAt) {
-        throw ConflictFailure(_toPhase4(ExpenseTransaction.fromSheetRow(row)));
-      }
-      final book = await google_sheets.SheetsApi(client).spreadsheets
-          .get(id, $fields: 'sheets(properties(sheetId,title))');
       final int? sheetId = (book.sheets ?? <google_sheets.Sheet>[])
           .where((s) => s.properties?.title == 'Transactions')
           .firstOrNull
@@ -299,27 +319,29 @@ class ExpenseRepository {
       if (sheetId == null) {
         throw StateError('Transactions worksheet is missing.');
       }
+      // Delete from highest row index to lowest so earlier indices stay valid.
+      final List<google_sheets.Request> requests = matchingIndices.reversed
+          .map(
+            (int index) => google_sheets.Request(
+              deleteDimension: google_sheets.DeleteDimensionRequest(
+                range: google_sheets.DimensionRange(
+                  sheetId: sheetId,
+                  dimension: 'ROWS',
+                  startIndex: index,
+                  endIndex: index + 1,
+                ),
+              ),
+            ),
+          )
+          .toList(growable: false);
       // Sheets lacks atomic compare-and-set; another editor can modify a row
       // between reading this version and issuing the row deletion.
-      await google_sheets.SheetsApi(client).spreadsheets
-          .batchUpdate(
-            google_sheets.BatchUpdateSpreadsheetRequest(
-              requests: <google_sheets.Request>[
-                google_sheets.Request(
-                  deleteDimension: google_sheets.DeleteDimensionRequest(
-                    range: google_sheets.DimensionRange(
-                      sheetId: sheetId,
-                      dimension: 'ROWS',
-                      startIndex: index,
-                      endIndex: index + 1,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            id,
-          )
-          .timeout(const Duration(seconds: 20));
+      await retryGoogleRequest(
+        () => google_sheets.SheetsApi(client).spreadsheets.batchUpdate(
+          google_sheets.BatchUpdateSpreadsheetRequest(requests: requests),
+          id,
+        ),
+      );
     } finally {
       client.close();
     }
@@ -616,5 +638,6 @@ phase4.TransactionModel _toPhase4(ExpenseTransaction transaction) {
     paidForIds: transaction.paidForIds,
     splitMethod: transaction.splitMethod,
     allocationRef: transaction.allocationRef,
+    incomeFrom: transaction.incomeFrom,
   );
 }
