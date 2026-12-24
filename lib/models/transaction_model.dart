@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'expense_allocation_model.dart';
-import 'expense_transaction.dart' show sheetRowVersion;
+import 'expense_transaction.dart' show parseSheetDateTime, sheetRowVersion;
 
 enum TransactionType { expense, income }
 
@@ -113,18 +113,18 @@ class TransactionModel {
   factory TransactionModel.fromSheetRow(List<Object?> row) {
     String cell(int i) => i < row.length ? '${row[i] ?? ''}'.trim() : '';
     final rawAmount = row.length > 3 ? row[3] : null;
-    final amount = rawAmount is num ? rawAmount.round() : int.tryParse(cell(3));
+    final amount = rawAmount is num
+        ? rawAmount.round()
+        : (int.tryParse(cell(3)) ?? double.tryParse(cell(3))?.round());
+    final String normalizedType = cell(1).toLowerCase();
     if (cell(0).isEmpty ||
         amount == null ||
-        !<String>{'expense', 'income'}.contains(cell(1))) {
+        !<String>{'expense', 'income'}.contains(normalizedType)) {
       throw FormatException('Invalid transaction row');
     }
-    final dateTime = _unescape(cell(6));
-    final split = dateTime.contains('|')
-        ? dateTime.split('|')
-        : dateTime.contains('T')
-        ? <String>[dateTime.substring(0, 10), dateTime.substring(11, 16)]
-        : <String>[dateTime, ''];
+    final (String parsedDate, String parsedTime) = _parseDateAndTime(
+      row.length > 6 ? row[6] : null,
+    );
     final String rawPaidBy = _unescape(cell(11)).trim();
     final String rawPaidFor = _unescape(cell(12)).trim();
     final String rawPaidById = _unescape(cell(13)).trim();
@@ -134,13 +134,13 @@ class TransactionModel {
     final String rawIncomeFrom = _unescape(cell(17)).trim();
     return TransactionModel(
       transactionId: cell(0),
-      type: TransactionType.values.byName(cell(1)),
+      type: TransactionType.values.byName(normalizedType),
       title: _unescape(cell(2)),
       amountMinor: amount,
       categoryId: _unescape(cell(4)),
       categoryName: _unescape(cell(5)),
-      date: split.first,
-      time: split.length > 1 ? split[1] : '',
+      date: parsedDate,
+      time: parsedTime,
       paymentMethod: _unescape(cell(7)),
       notes: _unescape(cell(8)),
       updatedAt: sheetRowVersion(row),
@@ -196,6 +196,36 @@ class TransactionModel {
     allocationRef,
     incomeFrom,
   );
+}
+
+(String, String) _parseDateAndTime(Object? raw) {
+  if (raw is num) {
+    final DateTime dt = parseSheetDateTime(raw);
+    return (
+      '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}',
+      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}',
+    );
+  }
+  final String text = _unescape('${raw ?? ''}').trim();
+  if (text.isEmpty) return ('', '');
+  if (text.contains('|')) {
+    final List<String> parts = text.split('|');
+    return (parts.first.trim(), parts.length > 1 ? parts[1].trim() : '');
+  }
+  final RegExpMatch? m = RegExp(
+    r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2}))?',
+  ).firstMatch(text);
+  if (m != null) {
+    final String date =
+        '${m.group(1)!}-${m.group(2)!.padLeft(2, '0')}-${m.group(3)!.padLeft(2, '0')}';
+    final String? hh = m.group(4);
+    final String? mm = m.group(5);
+    final String time = (hh != null && mm != null)
+        ? '${hh.padLeft(2, '0')}:${mm.padLeft(2, '0')}'
+        : '';
+    return (date, time);
+  }
+  return (text, '');
 }
 
 String _safe(String value) {

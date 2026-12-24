@@ -84,15 +84,14 @@ class ExpenseTransaction {
     final String rawIncomeFrom = restoreSheetText(text(17)).trim();
     return ExpenseTransaction(
       id: text(0).trim(),
-      type: text(1) == 'income'
+      type: text(1).trim().toLowerCase() == 'income'
           ? TransactionType.income
           : TransactionType.expense,
       title: restoreSheetText(text(2)),
-      amountMinor: int.tryParse(text(3)) ?? 0,
+      amountMinor: parseSheetAmountMinor(row.length > 3 ? row[3] : null),
       categoryId: restoreSheetText(text(4)),
       categoryName: restoreSheetText(text(5)),
-      occurredAt:
-          DateTime.tryParse(text(6)) ?? DateTime.fromMillisecondsSinceEpoch(0),
+      occurredAt: parseSheetDateTime(row.length > 6 ? row[6] : null),
       paymentMethod: restoreSheetText(text(7)),
       notes: restoreSheetText(text(8)),
       updatedAt: sheetRowVersion(row),
@@ -168,12 +167,82 @@ String sheetRowVersion(List<Object?> row) {
   var hash = 0x811c9dc5;
   final bytes = <Object?>[
     ...row.take(10),
-    if (row.length > 11) ...row.skip(11).take(6),
+    if (row.length > 11) ...row.skip(11).take(7),
   ].map((cell) => '${cell ?? ''}').join('\u0000').codeUnits;
   for (final byte in bytes) {
     hash = ((hash ^ byte) * 0x01000193) & 0xffffffff;
   }
   return '$stored#${hash.toRadixString(16).padLeft(8, '0')}';
+}
+
+/// Checks whether a client-supplied version matches the current remote row.
+/// Rejects stale `#hash` mismatches while tolerating legacy unversioned rows
+/// or unhashed timestamps generated immediately after local add/edit.
+bool isMatchingRowVersion({
+  required String expectedUpdatedAt,
+  required String actualVersion,
+  String storedUpdatedCell = '',
+}) {
+  final String expected = expectedUpdatedAt.trim();
+  if (expected.isEmpty || expected == actualVersion) {
+    return true;
+  }
+  if (!expected.contains('#') &&
+      storedUpdatedCell.trim().isNotEmpty &&
+      storedUpdatedCell.trim() == expected) {
+    return true;
+  }
+  return false;
+}
+
+/// Parses sheet amount cells cleanly from `num` or formatted strings.
+int parseSheetAmountMinor(Object? raw) {
+  if (raw is int) return raw;
+  if (raw is num) return raw.round();
+  final String s = '${raw ?? ''}'.trim();
+  if (s.isEmpty) return 0;
+  return int.tryParse(s) ?? double.tryParse(s)?.round() ?? 0;
+}
+
+/// Parses Google Sheets date cells safely across ISO-8601 strings, short dates,
+/// pipe-separated strings, and numeric Google Sheets serial day numbers.
+DateTime parseSheetDateTime(Object? raw) {
+  if (raw is num) {
+    final DateTime epoch = DateTime(1899, 12, 30);
+    final int wholeDays = raw.floor();
+    final int millisOfDay = ((raw - wholeDays) * 86400000).round();
+    return epoch.add(Duration(days: wholeDays, milliseconds: millisOfDay));
+  }
+  final String text = '${raw ?? ''}'.trim();
+  if (text.isEmpty) return DateTime.fromMillisecondsSinceEpoch(0);
+  if (text.contains('|')) {
+    final List<String> parts = text.split('|');
+    final DateTime? parsedDate = DateTime.tryParse(parts.first.trim());
+    if (parsedDate != null) {
+      final List<String> hm = parts.length > 1
+          ? parts[1].trim().split(':')
+          : const <String>[];
+      final int h = hm.isNotEmpty ? (int.tryParse(hm[0]) ?? 0) : 0;
+      final int m = hm.length > 1 ? (int.tryParse(hm[1]) ?? 0) : 0;
+      return DateTime(parsedDate.year, parsedDate.month, parsedDate.day, h, m);
+    }
+  }
+  final DateTime? direct = DateTime.tryParse(text);
+  if (direct != null) return direct;
+  final RegExpMatch? m = RegExp(
+    r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?',
+  ).firstMatch(text);
+  if (m != null) {
+    return DateTime(
+      int.parse(m.group(1)!),
+      int.parse(m.group(2)!),
+      int.parse(m.group(3)!),
+      int.tryParse(m.group(4) ?? '') ?? 0,
+      int.tryParse(m.group(5) ?? '') ?? 0,
+      int.tryParse(m.group(6) ?? '') ?? 0,
+    );
+  }
+  return DateTime.fromMillisecondsSinceEpoch(0);
 }
 
 List<String> _decodeIdList(String raw) {

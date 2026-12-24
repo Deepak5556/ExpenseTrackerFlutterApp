@@ -94,6 +94,8 @@ class NotificationSettingsController
   late final NotificationSettingsRepository _repository;
   late final NotificationBackend _backend;
   late final ReminderScheduler _scheduler;
+  bool _initialized = false;
+  Future<void>? _initFuture;
 
   @override
   NotificationSettingsState build() {
@@ -106,7 +108,14 @@ class NotificationSettingsController
 
   DateTime _now() => ref.read(clockProvider)();
 
-  Future<void> initialize() async {
+  Future<void> initialize() {
+    if (_initialized) return Future<void>.value();
+    return _initFuture ??= _performInitialize().whenComplete(() {
+      _initFuture = null;
+    });
+  }
+
+  Future<void> _performInitialize() async {
     try {
       await _backend.initialize();
       final DateTime now = _now();
@@ -138,6 +147,7 @@ class NotificationSettingsController
         await _repository.save(prefs, now: now);
       }
 
+      _initialized = true;
       state = state.copyWith(
         loaded: true,
         preferences: prefs,
@@ -146,6 +156,7 @@ class NotificationSettingsController
         clearError: true,
       );
     } catch (_) {
+      _initialized = true;
       state = state.copyWith(
         loaded: true,
         error: 'Could not initialize notification settings.',

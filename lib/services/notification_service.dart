@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -5,6 +7,7 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../repositories/reminder_message_repository.dart';
+import 'notification_navigation_service.dart';
 
 /// Abstraction over platform local notifications so [ReminderScheduler] and
 /// [NotificationSettingsController] can be tested deterministically.
@@ -40,13 +43,26 @@ class NotificationService implements NotificationBackend {
 
   bool _initialized = false;
   bool _tzInitialized = false;
+  bool _launchDetailsChecked = false;
+  Future<void>? _initFuture;
   String _currentTimezoneName = 'UTC';
+  final StreamController<NotificationTapSignal> _tapController =
+      StreamController<NotificationTapSignal>.broadcast();
+
+  Stream<NotificationTapSignal> get tapEvents => _tapController.stream;
 
   @override
   String get currentTimezoneName => _currentTimezoneName;
 
   @override
-  Future<void> initialize() async {
+  Future<void> initialize() {
+    if (_initialized) return Future<void>.value();
+    return _initFuture ??= _performInitialize().whenComplete(() {
+      _initFuture = null;
+    });
+  }
+
+  Future<void> _performInitialize() async {
     _ensureTimezonesInitialized();
     await refreshLocalTimezone();
     if (_initialized) return;
@@ -77,12 +93,53 @@ class NotificationService implements NotificationBackend {
     );
 
     try {
-      await _plugin.initialize(settings: initSettings);
+      await _plugin.initialize(
+        settings: initSettings,
+        onDidReceiveNotificationResponse: _handleNotificationResponse,
+      );
     } catch (_) {
       // Safe fallback in environments without a registered platform plugin
       // (e.g., headless unit tests).
     }
     _initialized = true;
+  }
+
+  void _handleNotificationResponse(NotificationResponse response) {
+    if (_tapController.isClosed) return;
+    _tapController.add(
+      NotificationTapSignal(
+        notificationId: response.id,
+        payload: response.payload,
+        actionId: response.actionId,
+        fromLaunchDetails: false,
+      ),
+    );
+  }
+
+  /// Checks once whether Kanakupillai was cold-started from an OS notification
+  /// tap and returns the tap signal if applicable.
+  Future<NotificationTapSignal?> getInitialLaunchNotification() async {
+    if (_launchDetailsChecked) return null;
+    _launchDetailsChecked = true;
+    await initialize();
+    try {
+      final NotificationAppLaunchDetails? details = await _plugin
+          .getNotificationAppLaunchDetails();
+      if (details != null &&
+          details.didNotificationLaunchApp &&
+          details.notificationResponse != null) {
+        final NotificationResponse response = details.notificationResponse!;
+        return NotificationTapSignal(
+          notificationId: response.id,
+          payload: response.payload,
+          actionId: response.actionId,
+          fromLaunchDetails: true,
+        );
+      }
+    } catch (_) {
+      // Safe no-op in tests or unsupported desktop hosts.
+    }
+    return null;
   }
 
   void _ensureTimezonesInitialized() {

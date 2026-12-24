@@ -484,16 +484,17 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                                         : const Color(0xFF1C1917),
                                   ),
                                 ),
-                                if (prefs.hasCustomPdfImage)
-                                  Text(
-                                    'Custom banner image attached',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: activePdfTheme.id == 'dark_premium'
-                                          ? Colors.white70
-                                          : const Color(0xFF57534E),
-                                    ),
+                                Text(
+                                  prefs.hasCustomPdfImage
+                                      ? 'Custom header logo attached'
+                                      : 'Official Kanakupillai App Logo active',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: activePdfTheme.id == 'dark_premium'
+                                        ? Colors.white70
+                                        : const Color(0xFF57534E),
                                   ),
+                                ),
                               ],
                             ),
                           ),
@@ -958,18 +959,80 @@ class _PdfThemeCustomizationDialogState
                 ),
               const SizedBox(height: AppSpacing.x2),
               Text(
-                'Optional Header Image (URL or Device)',
+                'Header Logo (Official App Logo by Default)',
                 style: Theme.of(context).textTheme.titleSmall
                     ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: AppSpacing.x1),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.x2),
+                decoration: BoxDecoration(
+                  color: colors.mutedSurface,
+                  borderRadius: BorderRadius.circular(AppRadius.tile),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: _previewImageBytes != null
+                          ? Image.memory(
+                              _previewImageBytes!,
+                              width: 44,
+                              height: 44,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => Image.asset(
+                                'assets/logo/AppLogo.png',
+                                width: 44,
+                                height: 44,
+                                fit: BoxFit.contain,
+                              ),
+                            )
+                          : Image.asset(
+                              'assets/logo/AppLogo.png',
+                              width: 44,
+                              height: 44,
+                              fit: BoxFit.contain,
+                            ),
+                    ),
+                    const SizedBox(width: AppSpacing.x3),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            _previewImageBytes != null
+                                ? 'Custom header logo'
+                                : 'Official Kanakupillai App Logo',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            _previewImageBytes != null
+                                ? 'Tap "Restore Default App Logo" to switch back.'
+                                : 'Included automatically in every PDF header.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: AppSpacing.x2),
               TextField(
                 key: const Key('pdf-custom-image-url-field'),
                 controller: _urlController,
                 keyboardType: TextInputType.url,
+                onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
-                  labelText: 'Custom image URL (https://...)',
-                  hintText: 'https://example.com/banner.png',
+                  labelText: 'Optional custom logo URL (https://...)',
+                  hintText: 'https://example.com/logo.png',
                 ),
               ),
               const SizedBox(height: AppSpacing.x2),
@@ -993,15 +1056,15 @@ class _PdfThemeCustomizationDialogState
                       _urlController.text.isNotEmpty ||
                       _localImagePath != null)
                     TextButton.icon(
-                      key: const Key('pdf-remove-image-btn'),
+                      key: const Key('pdf-restore-default-logo-btn'),
                       onPressed: () => setState(() {
                         _urlController.clear();
                         _localImagePath = null;
                         _previewImageBytes = null;
                         _imageError = null;
                       }),
-                      icon: const Icon(Icons.close_rounded, size: 16),
-                      label: const Text('Remove Image'),
+                      icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                      label: const Text('Restore Default App Logo'),
                     ),
                 ],
               ),
@@ -1011,20 +1074,6 @@ class _PdfThemeCustomizationDialogState
                   _imageError!,
                   key: const Key('pdf-image-error-text'),
                   style: TextStyle(color: colors.error, fontSize: 12),
-                ),
-              ],
-              if (_previewImageBytes != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.x2),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.memory(
-                    _previewImageBytes!,
-                    height: 72,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) =>
-                        const Text('Preview image could not be decoded.'),
-                  ),
                 ),
               ],
               const SizedBox(height: AppSpacing.x2),

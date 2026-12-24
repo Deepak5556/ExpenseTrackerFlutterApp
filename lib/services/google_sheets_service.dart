@@ -1376,10 +1376,15 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     model.TransactionModel item, {
     required google_auth.AuthClient client,
   }) async {
-    final rows = await readRows(client, id, 'Transactions', 'A:Q');
+    final rows = await readRows(client, id, 'Transactions', 'A:R');
     if (rows
         .skip(1)
-        .any((r) => r.isNotEmpty && '${r[0]}' == item.transactionId))
+        .any(
+          (r) =>
+              r.isNotEmpty &&
+              '${r[0]}'.trim() == item.transactionId.trim() &&
+              (r.length <= 9 || '${r[9] ?? ''}'.trim().isEmpty),
+        ))
       throw StateError('Duplicate transaction ID.');
     await appendWithIdempotencyCheck(
       append: () =>
@@ -1390,48 +1395,110 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
             .skip(1)
             .any(
               (row) =>
-                  row.isNotEmpty && '${row[0]}'.trim() == item.transactionId,
+                  row.isNotEmpty &&
+                  '${row[0]}'.trim() == item.transactionId.trim(),
             );
       },
     );
   }
 
-  Future<int> _transactionRow(
-    String id,
-    String txId,
-    google_auth.AuthClient client,
-  ) async {
-    final String cleanId = txId.trim();
-    final rows = await readRows(client, id, 'Transactions', 'A:R');
-    final found = <int>[];
-    for (var i = 1; i < rows.length; i++) {
-      if (rows[i].isNotEmpty && '${rows[i][0]}'.trim() == cleanId) found.add(i);
-    }
-    if (found.length > 1) {
-      throw StateError('Duplicate transaction ID in worksheet: $cleanId');
-    }
-    if (found.isEmpty) throw StateError('Transaction no longer exists.');
-    return found.single;
-  }
-
-  Future<void> updateTransaction(
+  Future<model.TransactionModel> updateTransaction(
     String id,
     model.TransactionModel item, {
     required google_auth.AuthClient client,
   }) async {
-    final index = await _transactionRow(id, item.transactionId, client);
-    final rows = await readRows(client, id, 'Transactions', 'A:R');
-    final current = model.TransactionModel.fromSheetRow(rows[index]);
-    if (current.updatedAt != item.updatedAt) throw ConflictFailure(current);
-    final updated = item.copyWith(
+    final String cleanId = item.transactionId.trim();
+    if (cleanId.isEmpty) {
+      throw const FormatException('Missing transaction ID.');
+    }
+    final List<List<Object?>> rows = await readRows(
+      client,
+      id,
+      'Transactions',
+      'A:R',
+    );
+    final List<int> found = <int>[];
+    for (int i = 1; i < rows.length; i++) {
+      final List<Object?> r = rows[i];
+      if (r.isNotEmpty &&
+          '${r[0]}'.trim() == cleanId &&
+          (r.length <= 9 || '${r[9] ?? ''}'.trim().isEmpty)) {
+        found.add(i);
+      }
+    }
+    if (found.isEmpty) {
+      throw StateError('Transaction no longer exists.');
+    }
+
+    final int targetIndex = found.first;
+    final List<Object?> targetRow = rows[targetIndex];
+    final model.TransactionModel current = model.TransactionModel.fromSheetRow(
+      targetRow,
+    );
+    final String storedUpdatedCell = targetRow.length > 10
+        ? '${targetRow[10] ?? ''}'
+        : '';
+    if (!isMatchingRowVersion(
+      expectedUpdatedAt: item.updatedAt,
+      actualVersion: current.updatedAt,
+      storedUpdatedCell: storedUpdatedCell,
+    )) {
+      throw ConflictFailure(current);
+    }
+
+    final model.TransactionModel updated = item.copyWith(
       updatedAt: DateTime.now().toUtc().toIso8601String(),
     );
+    final List<Object?> updatedRow = updated.toSheetRow();
     await updateRow(
       client,
       id,
-      'Transactions!A${index + 1}:R${index + 1}',
-      updated.toSheetRow(),
+      'Transactions!A${targetIndex + 1}:R${targetIndex + 1}',
+      updatedRow,
     );
+
+    // Best-effort cleanup if duplicate rows share the exact same transaction ID.
+    if (found.length > 1) {
+      try {
+        final book = await retryGoogleRequest(
+          () =>
+              sheets.SheetsApi(client).spreadsheets
+                  .get(id, $fields: 'sheets(properties(sheetId,title))'),
+        );
+        final int? sheetId = (book.sheets ?? const <sheets.Sheet>[])
+            .where((s) => s.properties?.title == 'Transactions')
+            .firstOrNull
+            ?.properties
+            ?.sheetId;
+        if (sheetId != null) {
+          final List<sheets.Request> dedupRequests = found
+              .skip(1)
+              .toList()
+              .reversed
+              .map(
+                (int dupIdx) => sheets.Request(
+                  deleteDimension: sheets.DeleteDimensionRequest(
+                    range: sheets.DimensionRange(
+                      sheetId: sheetId,
+                      dimension: 'ROWS',
+                      startIndex: dupIdx,
+                      endIndex: dupIdx + 1,
+                    ),
+                  ),
+                ),
+              )
+              .toList(growable: false);
+          await retryGoogleRequest(
+            () => sheets.SheetsApi(client).spreadsheets.batchUpdate(
+              sheets.BatchUpdateSpreadsheetRequest(requests: dedupRequests),
+              id,
+            ),
+          );
+        }
+      } catch (_) {}
+    }
+
+    return model.TransactionModel.fromSheetRow(updatedRow);
   }
 
   Future<void> deleteTransaction(
@@ -1725,7 +1792,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     final List<sheets.ValueRange> batchData = <sheets.ValueRange>[
       for (final item in changes)
         sheets.ValueRange(
-          range: 'Transactions!A${item.rowIndex + 1}:Q${item.rowIndex + 1}',
+          range: 'Transactions!A${item.rowIndex + 1}:R${item.rowIndex + 1}',
           values: <List<Object?>>[item.updated.toSheetRow()],
         ),
     ];
@@ -1817,6 +1884,9 @@ ParsedTransactions parsePhase4Transactions(List<List<Object?>> rows) {
   for (final row in rows.skip(1)) {
     if (row.every((Object? cell) => cell == null || '$cell'.trim().isEmpty))
       continue;
+    if (row.length > 9 && '${row[9] ?? ''}'.trim().isNotEmpty) {
+      continue;
+    }
     try {
       final item = model.TransactionModel.fromSheetRow(row);
       if (!ids.add(item.transactionId)) {

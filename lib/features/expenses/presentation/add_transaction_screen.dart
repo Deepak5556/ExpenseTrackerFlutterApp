@@ -77,7 +77,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       <String, TextEditingController>{};
   String? _splitErrorText;
   String? _existingUpdatedAt;
-
+  String? _initialPaidById;
+  bool _isLoadingExisting = false;
   bool _isSaving = false;
   bool _hasSubmitted = false;
   String? _errorMessage;
@@ -118,6 +119,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     _notesController.addListener(_onFieldChanged);
 
     if (widget.transactionId != null) {
+      _isLoadingExisting = true;
       Future<void>.microtask(_loadExistingTransaction);
     }
   }
@@ -209,59 +211,79 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   }
 
   Future<void> _loadExistingTransaction() async {
-    List<TransactionModel> transactions =
-        ref.read(transactionsControllerProvider).value ??
-        const <TransactionModel>[];
-    TransactionModel? item = transactions
-        .where((TransactionModel t) => t.transactionId == widget.transactionId)
-        .firstOrNull;
+    TransactionModel? fromExpenseData() {
+      final exp.ExpenseTransaction? fallback = ref
+          .read(expenseDataProvider)
+          .transactions
+          .where(
+            (exp.ExpenseTransaction t) =>
+                t.id.trim() == (widget.transactionId ?? '').trim(),
+          )
+          .firstOrNull;
+      if (fallback == null) return null;
+      return TransactionModel(
+        transactionId: fallback.id,
+        type: fallback.type == exp.TransactionType.income
+            ? TransactionType.income
+            : TransactionType.expense,
+        title: fallback.title,
+        amountMinor: fallback.amountMinor,
+        categoryId: fallback.categoryId,
+        categoryName: fallback.categoryName,
+        date:
+            '${fallback.occurredAt.year.toString().padLeft(4, '0')}-${fallback.occurredAt.month.toString().padLeft(2, '0')}-${fallback.occurredAt.day.toString().padLeft(2, '0')}',
+        time:
+            '${fallback.occurredAt.hour.toString().padLeft(2, '0')}:${fallback.occurredAt.minute.toString().padLeft(2, '0')}',
+        paymentMethod: fallback.paymentMethod,
+        notes: fallback.notes,
+        updatedAt: fallback.updatedAt,
+        paidBy: fallback.paidBy,
+        paidFor: fallback.paidFor,
+        paidById: fallback.paidById,
+        paidForIds: fallback.paidForIds,
+        splitMethod: fallback.splitMethod,
+        allocationRef: fallback.allocationRef,
+        incomeFrom: fallback.incomeFrom,
+      );
+    }
+
+    final String targetId = (widget.transactionId ?? '').trim();
+    // Check already-loaded providers first so offline/cached edits populate
+    // immediately without waiting on a redundant full-sheet network fetch.
+    TransactionModel? item = fromExpenseData();
+    if (item == null) {
+      final List<TransactionModel> cachedV4 =
+          ref.read(transactionsControllerProvider).value ??
+          const <TransactionModel>[];
+      item = cachedV4
+          .where((TransactionModel t) => t.transactionId.trim() == targetId)
+          .firstOrNull;
+    }
 
     if (item == null) {
       try {
-        transactions = await ref.read(transactionsControllerProvider.future);
-        item = transactions
-            .where(
-              (TransactionModel t) => t.transactionId == widget.transactionId,
-            )
+        final List<TransactionModel> remote = await ref.read(
+          transactionsControllerProvider.future,
+        );
+        item = remote
+            .where((TransactionModel t) => t.transactionId.trim() == targetId)
             .firstOrNull;
       } catch (_) {}
     }
 
     if (item == null) {
-      final exp.ExpenseTransaction? fallback = ref
-          .read(expenseDataProvider)
-          .transactions
-          .where((exp.ExpenseTransaction t) => t.id == widget.transactionId)
-          .firstOrNull;
-      if (fallback != null) {
-        item = TransactionModel(
-          transactionId: fallback.id,
-          type: fallback.type == exp.TransactionType.income
-              ? TransactionType.income
-              : TransactionType.expense,
-          title: fallback.title,
-          amountMinor: fallback.amountMinor,
-          categoryId: fallback.categoryId,
-          categoryName: fallback.categoryName,
-          date:
-              '${fallback.occurredAt.year.toString().padLeft(4, '0')}-${fallback.occurredAt.month.toString().padLeft(2, '0')}-${fallback.occurredAt.day.toString().padLeft(2, '0')}',
-          time:
-              '${fallback.occurredAt.hour.toString().padLeft(2, '0')}:${fallback.occurredAt.minute.toString().padLeft(2, '0')}',
-          paymentMethod: fallback.paymentMethod,
-          notes: fallback.notes,
-          updatedAt: fallback.updatedAt,
-          paidBy: fallback.paidBy,
-          paidFor: fallback.paidFor,
-          paidById: fallback.paidById,
-          paidForIds: fallback.paidForIds,
-          splitMethod: fallback.splitMethod,
-          allocationRef: fallback.allocationRef,
-        );
-      }
+      try {
+        await ref.read(expenseDataProvider.notifier).initialize();
+        item = fromExpenseData();
+      } catch (_) {}
     }
 
-    if (item != null && mounted) {
+    if (!mounted) return;
+    if (item != null) {
       _populateFromModel(item);
+    }
+    if (mounted) {
+      setState(() => _isLoadingExisting = false);
     }
   }
 
@@ -355,6 +377,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       _lastIncomeFromText = _incomeFromController.text;
       _lastNotesText = _notesController.text;
       _existingUpdatedAt = item.updatedAt;
+      _initialPaidById = resolvedPaidById;
 
       final List<String> dateParts = item.date.split('-');
       final List<String> timeParts = item.time.split(':');
@@ -413,7 +436,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       if (widget.transactionId == null) {
         _resetForm();
       }
-      Navigator.of(context).maybePop();
+      final NavigatorState nav = Navigator.of(context);
+      if (nav.canPop()) {
+        nav.pop();
+      }
       return;
     }
     if (widget.transactionId == null) {
@@ -508,72 +534,76 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         children: <Widget>[
           _buildHeader(isEditing),
           Expanded(
-            child: GestureDetector(
-              onTap: () => FocusScope.of(context).unfocus(),
-              behavior: HitTestBehavior.opaque,
-              child: Form(
-                key: _formKey,
-                autovalidateMode: _hasSubmitted
-                    ? AutovalidateMode.onUserInteraction
-                    : AutovalidateMode.disabled,
-                child: ListView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.x4,
-                    AppSpacing.x4,
-                    AppSpacing.x4,
-                    AppSpacing.x8,
-                  ),
-                  children: <Widget>[
-                    AnimatedSize(
-                      duration: AppMotion.stateChange,
-                      curve: AppMotion.curve,
-                      child: _errorMessage != null
-                          ? _buildErrorBanner()
-                          : const SizedBox.shrink(),
-                    ),
-                    _buildTypeSegmentedControl(),
-                    const SizedBox(height: AppSpacing.x4),
-                    _FormCard(
-                      children: <Widget>[
-                        _buildTitleField(),
-                        const SizedBox(height: AppSpacing.x3),
-                        _buildAmountField(),
-                        const SizedBox(height: AppSpacing.x3),
-                        _buildCategorySection(),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.x3),
-                    _FormCard(
-                      title: 'DATE & TIME',
-                      children: <Widget>[_buildDateTimeSection()],
-                    ),
-                    if (_type == TransactionType.expense) ...<Widget>[
-                      const SizedBox(height: AppSpacing.x3),
-                      _FormCard(children: <Widget>[_buildPaidByForSection()]),
-                    ],
-                    if (_type == TransactionType.income) ...<Widget>[
-                      const SizedBox(height: AppSpacing.x3),
-                      _FormCard(
-                        title: 'FROM',
-                        children: <Widget>[_buildIncomeFromSection()],
+            child: _isLoadingExisting
+                ? const Center(child: CircularProgressIndicator())
+                : GestureDetector(
+                    onTap: () => FocusScope.of(context).unfocus(),
+                    behavior: HitTestBehavior.opaque,
+                    child: Form(
+                      key: _formKey,
+                      autovalidateMode: _hasSubmitted
+                          ? AutovalidateMode.onUserInteraction
+                          : AutovalidateMode.disabled,
+                      child: ListView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.x4,
+                          AppSpacing.x4,
+                          AppSpacing.x4,
+                          AppSpacing.x8,
+                        ),
+                        children: <Widget>[
+                          AnimatedSize(
+                            duration: AppMotion.stateChange,
+                            curve: AppMotion.curve,
+                            child: _errorMessage != null
+                                ? _buildErrorBanner()
+                                : const SizedBox.shrink(),
+                          ),
+                          _buildTypeSegmentedControl(),
+                          const SizedBox(height: AppSpacing.x4),
+                          _FormCard(
+                            children: <Widget>[
+                              _buildTitleField(),
+                              const SizedBox(height: AppSpacing.x3),
+                              _buildAmountField(),
+                              const SizedBox(height: AppSpacing.x3),
+                              _buildCategorySection(),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.x3),
+                          _FormCard(
+                            title: 'DATE & TIME',
+                            children: <Widget>[_buildDateTimeSection()],
+                          ),
+                          if (_type == TransactionType.expense) ...<Widget>[
+                            const SizedBox(height: AppSpacing.x3),
+                            _FormCard(
+                              children: <Widget>[_buildPaidByForSection()],
+                            ),
+                          ],
+                          if (_type == TransactionType.income) ...<Widget>[
+                            const SizedBox(height: AppSpacing.x3),
+                            _FormCard(
+                              title: 'FROM',
+                              children: <Widget>[_buildIncomeFromSection()],
+                            ),
+                          ],
+                          const SizedBox(height: AppSpacing.x3),
+                          _FormCard(
+                            title: 'ADDITIONAL DETAILS',
+                            children: <Widget>[
+                              _buildNotesField(),
+                              const SizedBox(height: AppSpacing.x4),
+                              _buildPaymentMethodSection(),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.x6),
+                        ],
                       ),
-                    ],
-                    const SizedBox(height: AppSpacing.x3),
-                    _FormCard(
-                      title: 'ADDITIONAL DETAILS',
-                      children: <Widget>[
-                        _buildNotesField(),
-                        const SizedBox(height: AppSpacing.x4),
-                        _buildPaymentMethodSection(),
-                      ],
                     ),
-                    const SizedBox(height: AppSpacing.x6),
-                  ],
-                ),
-              ),
-            ),
+                  ),
           ),
           _buildStickyBottomBar(isEditing),
         ],
@@ -583,11 +613,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final Widget content = insideShellAddTab
         ? scaffoldContent
         : PopScope(
-            canPop: false,
+            canPop: !_isDirty && !_isSaving,
             onPopInvokedWithResult: (bool didPop, dynamic _) async {
               if (didPop) return;
               final bool shouldDiscard = await _onWillPop();
               if (shouldDiscard && mounted) {
+                setState(() => _isDirty = false);
                 _closeAndGoHome();
               }
             },
@@ -882,6 +913,38 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             seenCategoryIds.add(c.id))
           c,
     ];
+
+    // Preserve archived or legacy category on an existing transaction so editing
+    // amount/date/notes never drops its category or fails validation.
+    if (widget.transactionId != null &&
+        _categoryId != null &&
+        _categoryId!.isNotEmpty &&
+        seenCategoryIds.add(_categoryId!)) {
+      final CategoryModel? archivedMatch = allCategories
+          .where((CategoryModel c) => c.id == _categoryId)
+          .firstOrNull;
+      if (archivedMatch != null &&
+          archivedMatch.type.toLowerCase() == _type.name) {
+        activeCategories.add(archivedMatch);
+      } else {
+        final ExpenseCategory? dataCat = ref
+            .read(expenseDataProvider)
+            .categories
+            .where((ExpenseCategory c) => c.id == _categoryId)
+            .firstOrNull;
+        if (dataCat == null || dataCat.type.toLowerCase() == _type.name) {
+          activeCategories.add(
+            CategoryModel(
+              id: _categoryId!,
+              name: (dataCat?.name ?? _categoryName ?? _categoryId!).trim(),
+              type: _type.name,
+              isActive: dataCat?.isActive ?? true,
+              monthlyBudgetMinor: dataCat?.monthlyBudgetMinor ?? 0,
+            ),
+          );
+        }
+      }
+    }
 
     final String? validSelectedId =
         activeCategories.any((CategoryModel c) => c.id == _categoryId)
@@ -1973,6 +2036,54 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       }
     }
 
+    final bool isEditing = widget.transactionId != null;
+    if (isEditing && _type == TransactionType.expense) {
+      final List<ExpenseAllocationModel> paidAllocs = ref
+          .read(expenseDataProvider)
+          .allocations
+          .where(
+            (ExpenseAllocationModel a) =>
+                a.transactionId == _transactionId && a.paidMinor > 0,
+          )
+          .toList(growable: false);
+      if (paidAllocs.isNotEmpty) {
+        final bool payerChanged =
+            _initialPaidById != null && _paidById != _initialPaidById;
+        final Map<String, int> nextShares =
+            _hasSharedSplit && splitResult != null
+            ? splitResult.sharesMinorByPersonId
+            : const <String, int>{};
+        final bool breaksPaidShare = paidAllocs.any((ExpenseAllocationModel a) {
+          final int? newShare = nextShares[a.personId];
+          return newShare == null || newShare < a.paidMinor;
+        });
+        if (payerChanged || breaksPaidShare) {
+          final bool? proceed = await showDialog<bool>(
+            context: context,
+            builder: (BuildContext dialogContext) => AlertDialog(
+              title: const Text('Recorded Settlements Affected'),
+              content: const Text(
+                'This expense already has recorded payments/settlements. Saving these changes will update the split balances without deleting your settlement history. Continue?',
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: const Text('Save Changes'),
+                ),
+              ],
+            ),
+          );
+          if (proceed != true || !mounted) {
+            return false;
+          }
+        }
+      }
+    }
+
     setState(() => _isSaving = true);
 
     final String dateString =
@@ -2032,7 +2143,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final TransactionsController controller = ref.read(
       transactionsControllerProvider.notifier,
     );
-    final bool isEditing = widget.transactionId != null;
     final TransactionMutationResult result = isEditing
         ? await controller.edit(model)
         : await controller.add(model);

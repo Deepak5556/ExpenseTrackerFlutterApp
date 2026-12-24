@@ -24,6 +24,13 @@ class MainActivity : FlutterActivity() {
         private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
     }
 
+    override fun onNewIntent(intent: Intent) {
+        // Ensure plugins and the single Activity instance always read the
+        // newest notification/launcher Intent instead of spawning another task.
+        setIntent(intent)
+        super.onNewIntent(intent)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, soundChannelName)

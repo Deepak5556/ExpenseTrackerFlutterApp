@@ -41,6 +41,10 @@ class SheetsExpenseRepository extends _SheetsRepositoryBase
   @override
   Future<void> update(TransactionModel item) =>
       withClient((c, id) => sheets.updateTransaction(id, item, client: c));
+
+  Future<TransactionModel> updateAndReturn(TransactionModel item) =>
+      withClient((c, id) => sheets.updateTransaction(id, item, client: c));
+
   @override
   Future<void> delete(TransactionModel item) =>
       withClient((c, id) => sheets.deleteTransaction(id, item, client: c));

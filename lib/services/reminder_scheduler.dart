@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -144,13 +146,22 @@ class ReminderScheduler {
     );
 
     for (final ScheduledReminderItem item in plan) {
+      final String structuredPayload = jsonEncode(<String, Object?>{
+        'notification_id':
+            'reminder-${item.slot.name}-${item.scheduledDate.year}-${item.scheduledDate.month.toString().padLeft(2, '0')}-${item.scheduledDate.day.toString().padLeft(2, '0')}',
+        'notification_type': 'expense_reminder',
+        'destination': '/add?type=expense',
+        'created_at': nowLocal.toUtc().toIso8601String(),
+        'slot': item.slot.name,
+        'day_index': item.dayIndex,
+      });
       await _backend.scheduleNotification(
         id: item.id,
         slot: item.slot,
         scheduledDate: item.scheduledDate,
         title: item.title,
         body: item.body,
-        payload: 'reminder:${item.slot.name}:${item.dayIndex}',
+        payload: structuredPayload,
       );
     }
     return plan.length;

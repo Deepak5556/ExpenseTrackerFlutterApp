@@ -16,6 +16,7 @@ import '../models/expense_transaction.dart';
 
 class PdfReportService {
   pw.Font? _cachedRegularFont;
+  Uint8List? _cachedDefaultLogoBytes;
 
   Future<pw.ThemeData?> _loadTheme() async {
     try {
@@ -28,6 +29,20 @@ class PdfReportService {
         italic: _cachedRegularFont!,
         boldItalic: _cachedRegularFont!,
       );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Uint8List?> _loadDefaultLogoBytes() async {
+    if (_cachedDefaultLogoBytes != null) return _cachedDefaultLogoBytes;
+    try {
+      final ByteData data = await rootBundle.load('assets/logo/AppLogo.png');
+      _cachedDefaultLogoBytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      return _cachedDefaultLogoBytes;
     } catch (_) {
       return null;
     }
@@ -259,12 +274,24 @@ class PdfReportService {
       theme: customFontTheme,
     );
 
-    pw.MemoryImage? decodedImage;
+    pw.MemoryImage? decodedLogoImage;
+    bool isCustomLogo = false;
     if (customImageBytes != null && customImageBytes.isNotEmpty) {
       try {
-        decodedImage = pw.MemoryImage(customImageBytes);
+        decodedLogoImage = pw.MemoryImage(customImageBytes);
+        isCustomLogo = true;
       } catch (_) {
-        decodedImage = null;
+        decodedLogoImage = null;
+      }
+    }
+    if (decodedLogoImage == null) {
+      final Uint8List? defaultLogoBytes = await _loadDefaultLogoBytes();
+      if (defaultLogoBytes != null && defaultLogoBytes.isNotEmpty) {
+        try {
+          decodedLogoImage = pw.MemoryImage(defaultLogoBytes);
+        } catch (_) {
+          decodedLogoImage = null;
+        }
       }
     }
 
@@ -347,10 +374,11 @@ class PdfReportService {
             theme: pdfTheme,
             monthYear: monthYear,
             generatedLabel: generatedLabel,
-            bannerImage: decodedImage,
+            logoImage: decodedLogoImage,
+            isCustomLogo: isCustomLogo,
           ),
-          pw.SizedBox(height: 16),
-          _buildSectionTitle('Financial Overview', pdfTheme),
+          pw.SizedBox(height: 14),
+          _buildSectionTitle('Monthly Financial Summary', pdfTheme),
           pw.SizedBox(height: 8),
           _buildOverviewGrid(
             report: report,
@@ -364,43 +392,15 @@ class PdfReportService {
             fmtMoney: fmtMoney,
           ),
           if (report.budgetProgress.budgetMinor > 0) ...<pw.Widget>[
-            pw.SizedBox(height: 8),
-            pw.Container(
-              padding: const pw.EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
-              decoration: pw.BoxDecoration(
-                color: pdfTheme.surfaceTint,
-                borderRadius: pw.BorderRadius.circular(8),
-                border: pw.Border.all(color: pdfTheme.dividerColor),
-              ),
-              child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: <pw.Widget>[
-                  pw.Text(
-                    'Monthly Budget Goal: ${fmtMoney(report.budgetProgress.budgetMinor)}',
-                    style: pw.TextStyle(
-                      fontSize: 10,
-                      fontWeight: pw.FontWeight.bold,
-                      color: pdfTheme.textPrimary,
-                    ),
-                  ),
-                  pw.Text(
-                    'Used: ${report.budgetProgress.percent}% (${report.budgetProgress.remainingMinor >= 0 ? '${fmtMoney(report.budgetProgress.remainingMinor)} remaining' : '${fmtMoney(report.budgetProgress.remainingMinor.abs())} over budget'})',
-                    style: pw.TextStyle(
-                      fontSize: 10,
-                      color: report.budgetProgress.remainingMinor < 0
-                          ? pdfTheme.expenseColor
-                          : pdfTheme.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
+            pw.SizedBox(height: 10),
+            _buildSavingsAndBudgetGoalCard(
+              report: report,
+              theme: pdfTheme,
+              fmtMoney: fmtMoney,
             ),
           ],
-          pw.SizedBox(height: 18),
-          _buildSectionTitle('Analytics & Visual Charts', pdfTheme),
+          pw.SizedBox(height: 16),
+          _buildSectionTitle('Spending Breakdown & Monthly Trends', pdfTheme),
           pw.SizedBox(height: 8),
           if (report.includesExpenses) ...<pw.Widget>[
             pw.Row(
@@ -445,19 +445,36 @@ class PdfReportService {
               ),
             ],
           ),
-          if (report.includesExpenses) ...<pw.Widget>[
-            pw.SizedBox(height: 18),
-            _buildSectionTitle('Expense Breakdown', pdfTheme),
+          pw.SizedBox(height: 14),
+          _buildMonthlyCalendarCard(
+            report: report,
+            theme: pdfTheme,
+            monthYear: monthYear,
+            fmtMoney: fmtMoney,
+          ),
+          if (report.upcomingBills.isNotEmpty) ...<pw.Widget>[
+            pw.SizedBox(height: 14),
+            _buildSectionTitle('Pending & Upcoming Shared Bills', pdfTheme),
             pw.SizedBox(height: 8),
-            _buildCategoryTable(
-              items: report.expenseCategories,
+            _buildUpcomingBillsTable(
+              bills: report.upcomingBills,
               theme: pdfTheme,
-              emptyMessage: 'No expenses recorded for $monthYear.',
+              fmtMoney: fmtMoney,
+            ),
+          ],
+          if (report.includesExpenses &&
+              report.budgetRows.isNotEmpty) ...<pw.Widget>[
+            pw.SizedBox(height: 16),
+            _buildSectionTitle('Detailed Category Budget Tracker', pdfTheme),
+            pw.SizedBox(height: 8),
+            _buildDetailedBudgetTable(
+              rows: report.budgetRows,
+              theme: pdfTheme,
               fmtMoney: fmtMoney,
             ),
           ],
           if (report.includesIncome) ...<pw.Widget>[
-            pw.SizedBox(height: 18),
+            pw.SizedBox(height: 16),
             _buildSectionTitle('Income Breakdown', pdfTheme),
             pw.SizedBox(height: 8),
             _buildCategoryTable(
@@ -480,8 +497,8 @@ class PdfReportService {
               ),
             ],
           ],
-          pw.SizedBox(height: 18),
-          _buildSectionTitle('Transaction History', pdfTheme),
+          pw.SizedBox(height: 16),
+          _buildSectionTitle('Transaction Details', pdfTheme),
           pw.SizedBox(height: 8),
           _buildTransactionsTable(
             transactions: report.transactions,
@@ -489,7 +506,7 @@ class PdfReportService {
             emptyMessage: 'No matching transactions in $monthYear.',
             fmtMoney: fmtMoney,
           ),
-          pw.SizedBox(height: 18),
+          pw.SizedBox(height: 16),
           _buildSectionTitle('Financial Insights & Summary', pdfTheme),
           pw.SizedBox(height: 8),
           _buildMonthlySummaryBox(
@@ -509,138 +526,127 @@ class PdfReportService {
     required PdfThemeSpec theme,
     required String monthYear,
     required String generatedLabel,
-    pw.MemoryImage? bannerImage,
+    pw.MemoryImage? logoImage,
+    bool isCustomLogo = false,
   }) {
-    final pw.Widget headerBody = pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
+    final pw.Widget brandIdentity = pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.center,
       children: <pw.Widget>[
-        pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: <pw.Widget>[
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: <pw.Widget>[
-                pw.Text(
-                  'KANAKUPILLAI',
-                  style: pw.TextStyle(
-                    fontSize: 20,
-                    fontWeight: pw.FontWeight.bold,
-                    color: theme.headerTitleColor,
-                  ),
-                ),
-                pw.SizedBox(height: 2),
-                pw.Text(
-                  'Expense Tracker',
-                  style: pw.TextStyle(
-                    fontSize: 10.5,
-                    color: theme.headerSubtitleColor,
-                  ),
-                ),
-              ],
+        if (logoImage != null) ...<pw.Widget>[
+          pw.Container(
+            width: 48,
+            height: 48,
+            decoration: pw.BoxDecoration(
+              color: theme.cardBg,
+              borderRadius: pw.BorderRadius.circular(10),
+              border: pw.Border.all(color: theme.dividerColor, width: 0.8),
             ),
-            pw.Container(
-              padding: const pw.EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 4,
+            padding: const pw.EdgeInsets.all(3),
+            child: pw.ClipRRect(
+              horizontalRadius: 8,
+              verticalRadius: 8,
+              child: pw.Opacity(
+                opacity: isCustomLogo ? 0.94 : 1.0,
+                child: pw.Image(logoImage, fit: pw.BoxFit.contain),
               ),
-              decoration: pw.BoxDecoration(
-                color: theme.primary,
-                borderRadius: pw.BorderRadius.circular(999),
-              ),
-              child: pw.Text(
-                report.reportType.label,
+            ),
+          ),
+          pw.SizedBox(width: 12),
+        ],
+        pw.Expanded(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: <pw.Widget>[
+              pw.Text(
+                'KANAKUPILLAI',
                 style: pw.TextStyle(
-                  fontSize: 9,
+                  fontSize: 19,
                   fontWeight: pw.FontWeight.bold,
-                  color: theme.id == 'dark_premium'
-                      ? PdfColor.fromInt(0xFF0F172A)
-                      : PdfColors.white,
+                  color: theme.headerTitleColor,
                 ),
               ),
-            ),
-          ],
+              pw.SizedBox(height: 2),
+              pw.Text(
+                'Monthly Expense Report',
+                style: pw.TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: pw.FontWeight.bold,
+                  color: theme.headerSubtitleColor,
+                ),
+              ),
+            ],
+          ),
         ),
-        pw.SizedBox(height: 12),
-        pw.Divider(color: theme.dividerColor, height: 1),
-        pw.SizedBox(height: 10),
-        pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: <pw.Widget>[
-            pw.Expanded(
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: <pw.Widget>[
-                  pw.Text(
-                    'Profile Name: ${report.profileName}',
-                    style: pw.TextStyle(
-                      fontSize: 11,
-                      fontWeight: pw.FontWeight.bold,
-                      color: theme.id == 'dark_premium'
-                          ? PdfColors.white
-                          : theme.textPrimary,
-                    ),
-                  ),
-                  pw.SizedBox(height: 3),
-                  pw.Text(
-                    'Report Period: $monthYear',
-                    style: pw.TextStyle(
-                      fontSize: 10,
-                      color: theme.headerSubtitleColor,
-                    ),
-                  ),
-                ],
-              ),
+        pw.Container(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: pw.BoxDecoration(
+            color: theme.primary,
+            borderRadius: pw.BorderRadius.circular(999),
+          ),
+          child: pw.Text(
+            report.reportType.label,
+            style: pw.TextStyle(
+              fontSize: 8.5,
+              fontWeight: pw.FontWeight.bold,
+              color: theme.id == 'dark_premium'
+                  ? PdfColor.fromInt(0xFF0F172A)
+                  : PdfColors.white,
             ),
-            pw.Text(
-              'Generated: $generatedLabel',
-              style: pw.TextStyle(
-                fontSize: 9.5,
-                color: theme.headerSubtitleColor,
-              ),
-            ),
-          ],
+          ),
         ),
       ],
     );
 
-    if (bannerImage == null) {
-      return pw.Container(
-        padding: const pw.EdgeInsets.all(16),
-        decoration: pw.BoxDecoration(
-          color: theme.headerBg,
-          borderRadius: pw.BorderRadius.circular(10),
-          border: pw.Border.all(color: theme.headerBorder, width: 1.2),
-        ),
-        child: headerBody,
-      );
-    }
-
-    // Subtle right-anchored/background image with protective scrim so text stays readable.
     return pw.Container(
-      padding: const pw.EdgeInsets.all(16),
+      padding: const pw.EdgeInsets.all(14),
       decoration: pw.BoxDecoration(
         color: theme.headerBg,
         borderRadius: pw.BorderRadius.circular(10),
         border: pw.Border.all(color: theme.headerBorder, width: 1.2),
       ),
-      child: pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.center,
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: <pw.Widget>[
-          pw.Expanded(child: headerBody),
-          pw.SizedBox(width: 12),
-          pw.ClipRRect(
-            horizontalRadius: 8,
-            verticalRadius: 8,
-            child: pw.Opacity(
-              opacity: 0.9,
-              child: pw.Image(
-                bannerImage,
-                width: 68,
-                height: 68,
-                fit: pw.BoxFit.cover,
+          brandIdentity,
+          pw.SizedBox(height: 10),
+          pw.Divider(color: theme.dividerColor, height: 1),
+          pw.SizedBox(height: 8),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: <pw.Widget>[
+              pw.Expanded(
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: <pw.Widget>[
+                    pw.Text(
+                      'Prepared for: ${report.profileName}',
+                      style: pw.TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: pw.FontWeight.bold,
+                        color: theme.id == 'dark_premium'
+                            ? PdfColors.white
+                            : theme.textPrimary,
+                      ),
+                    ),
+                    pw.SizedBox(height: 2),
+                    pw.Text(
+                      'Reporting Period: $monthYear',
+                      style: pw.TextStyle(
+                        fontSize: 9.5,
+                        color: theme.headerSubtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              pw.Text(
+                'Generated: $generatedLabel',
+                style: pw.TextStyle(
+                  fontSize: 9,
+                  color: theme.headerSubtitleColor,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -655,7 +661,7 @@ class PdfReportService {
         pw.Text(
           title,
           style: pw.TextStyle(
-            fontSize: 13,
+            fontSize: 12.5,
             fontWeight: pw.FontWeight.bold,
             color: theme.sectionTitleColor,
           ),
@@ -670,54 +676,525 @@ class PdfReportService {
     required String Function(int minor) fmtMoney,
   }) {
     final s = report.financialSummary;
-    final List<(String, String, PdfColor)> cards = <(String, String, PdfColor)>[
-      ('Total Income', fmtMoney(s.totalIncomeMinor), theme.incomeColor),
-      ('Total Expenses', fmtMoney(s.expensesMinor), theme.expenseColor),
+    final int savingsMinor = s.remainingBalanceMinor > 0
+        ? s.remainingBalanceMinor
+        : 0;
+    final List<(String, String, String, PdfColor)>
+    cards = <(String, String, String, PdfColor)>[
       (
-        'Net Balance',
+        'TOTAL INCOME',
+        fmtMoney(s.totalIncomeMinor),
+        s.extraIncomeMinor > 0
+            ? 'Salary + extra income'
+            : 'Primary monthly inflows',
+        theme.incomeColor,
+      ),
+      (
+        'FIXED EXPENSES',
+        fmtMoney(report.fixedExpensesMinor),
+        'Rent, bills & recurring',
+        theme.primary,
+      ),
+      (
+        'VARIABLE EXPENSES',
+        fmtMoney(report.variableExpensesMinor),
+        'Daily & discretionary',
+        theme.expenseColor,
+      ),
+      (
+        'TOTAL SAVINGS',
+        fmtMoney(savingsMinor),
+        '${s.savingsRatePercent}% savings rate',
+        theme.incomeColor,
+      ),
+      (
+        report.totalPaymentsMinor > 0 ? 'SETTLED PAYMENTS' : 'TOTAL EXPENSES',
+        fmtMoney(
+          report.totalPaymentsMinor > 0
+              ? report.totalPaymentsMinor
+              : s.expensesMinor,
+        ),
+        report.totalPaymentsMinor > 0
+            ? 'Shared split settlements'
+            : '${s.expenseCount} expense${s.expenseCount == 1 ? '' : 's'} recorded',
+        theme.expenseColor,
+      ),
+      (
+        'REMAINING BALANCE',
         fmtMoney(s.remainingBalanceMinor),
+        s.remainingBalanceMinor >= 0
+            ? 'Net monthly surplus'
+            : 'Expenses exceeded income',
         s.remainingBalanceMinor >= 0 ? theme.textPrimary : theme.expenseColor,
       ),
-      ('Savings Rate', '${s.savingsRatePercent}%', theme.primary),
     ];
 
-    return pw.Row(
-      children: <pw.Widget>[
-        for (int i = 0; i < cards.length; i++) ...<pw.Widget>[
-          if (i > 0) pw.SizedBox(width: 8),
-          pw.Expanded(
-            child: pw.Container(
-              padding: const pw.EdgeInsets.all(10),
-              decoration: pw.BoxDecoration(
-                color: theme.cardBg,
-                borderRadius: pw.BorderRadius.circular(8),
-                border: pw.Border.all(color: theme.dividerColor),
+    pw.Widget buildRow(List<(String, String, String, PdfColor)> slice) =>
+        pw.Row(
+          children: <pw.Widget>[
+            for (int i = 0; i < slice.length; i++) ...<pw.Widget>[
+              if (i > 0) pw.SizedBox(width: 8),
+              pw.Expanded(
+                child: pw.Container(
+                  padding: const pw.EdgeInsets.all(9),
+                  decoration: pw.BoxDecoration(
+                    color: theme.cardBg,
+                    borderRadius: pw.BorderRadius.circular(8),
+                    border: pw.Border.all(
+                      color: theme.dividerColor,
+                      width: 0.8,
+                    ),
+                  ),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: <pw.Widget>[
+                      pw.Row(
+                        children: <pw.Widget>[
+                          pw.Container(
+                            width: 6,
+                            height: 6,
+                            decoration: pw.BoxDecoration(
+                              color: slice[i].$4,
+                              shape: pw.BoxShape.circle,
+                            ),
+                          ),
+                          pw.SizedBox(width: 5),
+                          pw.Expanded(
+                            child: pw.Text(
+                              slice[i].$1,
+                              maxLines: 1,
+                              style: pw.TextStyle(
+                                fontSize: 7.5,
+                                fontWeight: pw.FontWeight.bold,
+                                color: theme.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        slice[i].$2,
+                        style: pw.TextStyle(
+                          fontSize: 12,
+                          fontWeight: pw.FontWeight.bold,
+                          color: slice[i].$4,
+                        ),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        slice[i].$3,
+                        maxLines: 1,
+                        style: pw.TextStyle(
+                          fontSize: 7.5,
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
+            ],
+          ],
+        );
+
+    return pw.Column(
+      children: <pw.Widget>[
+        buildRow(cards.sublist(0, 3)),
+        pw.SizedBox(height: 8),
+        buildRow(cards.sublist(3, 6)),
+      ],
+    );
+  }
+
+  pw.Widget _buildSavingsAndBudgetGoalCard({
+    required MonthlyReportData report,
+    required PdfThemeSpec theme,
+    required String Function(int minor) fmtMoney,
+  }) {
+    final gp = report.budgetProgress;
+    final double ratio = gp.ratio.clamp(0.0, 1.0);
+    final int remaining = gp.remainingMinor;
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(10),
+      decoration: pw.BoxDecoration(
+        color: theme.surfaceTint,
+        borderRadius: pw.BorderRadius.circular(8),
+        border: pw.Border.all(color: theme.dividerColor),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: <pw.Widget>[
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: <pw.Widget>[
+              pw.Text(
+                'Monthly Budget & Savings Goal Progress',
+                style: pw.TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: pw.FontWeight.bold,
+                  color: theme.sectionTitleColor,
+                ),
+              ),
+              pw.Text(
+                '${gp.percent}% utilized',
+                style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                  color: remaining < 0 ? theme.expenseColor : theme.incomeColor,
+                ),
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 5),
+          pw.CustomPaint(
+            size: const PdfPoint(480, 8),
+            painter: (PdfGraphics canvas, PdfPoint size) {
+              canvas.setFillColor(theme.cardBg);
+              canvas.drawRect(0, 0, size.x, size.y);
+              canvas.fillPath();
+              if (ratio > 0) {
+                canvas.setFillColor(
+                  remaining < 0 ? theme.expenseColor : theme.primary,
+                );
+                canvas.drawRect(0, 0, size.x * ratio, size.y);
+                canvas.fillPath();
+              }
+            },
+          ),
+          pw.SizedBox(height: 5),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: <pw.Widget>[
+              pw.Text(
+                'Target Limit: ${fmtMoney(gp.budgetMinor)}',
+                style: pw.TextStyle(fontSize: 8.5, color: theme.textSecondary),
+              ),
+              pw.Text(
+                'Spent: ${fmtMoney(gp.spentMinor)}',
+                style: pw.TextStyle(fontSize: 8.5, color: theme.textPrimary),
+              ),
+              pw.Text(
+                remaining >= 0
+                    ? 'Remaining: ${fmtMoney(remaining)}'
+                    : 'Over budget: ${fmtMoney(remaining.abs())}',
+                style: pw.TextStyle(
+                  fontSize: 8.5,
+                  fontWeight: pw.FontWeight.bold,
+                  color: remaining < 0 ? theme.expenseColor : theme.incomeColor,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  pw.Widget _buildMonthlyCalendarCard({
+    required MonthlyReportData report,
+    required PdfThemeSpec theme,
+    required String monthYear,
+    required String Function(int minor) fmtMoney,
+  }) {
+    final int daysInMonth = DateTime(report.year, report.month + 1, 0).day;
+    final int firstWeekday = DateTime(
+      report.year,
+      report.month,
+      1,
+    ).weekday; // 1=Mon
+    final int leadingEmpty = firstWeekday - 1;
+    final int totalCells = ((leadingEmpty + daysInMonth + 6) ~/ 7) * 7;
+    final int weeks = totalCells ~/ 7;
+    const List<String> weekdayLabels = <String>[
+      'Mon',
+      'Tue',
+      'Wed',
+      'Thu',
+      'Fri',
+      'Sat',
+      'Sun',
+    ];
+
+    return _chartCardContainer(
+      title: 'Monthly Financial Calendar ($monthYear)',
+      theme: theme,
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: <pw.Widget>[
+          pw.Row(
+            children: <pw.Widget>[
+              for (final String w in weekdayLabels)
+                pw.Expanded(
+                  child: pw.Center(
+                    child: pw.Text(
+                      w,
+                      style: pw.TextStyle(
+                        fontSize: 7.5,
+                        fontWeight: pw.FontWeight.bold,
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          pw.SizedBox(height: 4),
+          for (int week = 0; week < weeks; week++)
+            pw.Row(
+              children: <pw.Widget>[
+                for (int col = 0; col < 7; col++)
+                  pw.Expanded(
+                    child: pw.Container(
+                      height: 22,
+                      margin: const pw.EdgeInsets.all(1),
+                      padding: const pw.EdgeInsets.symmetric(
+                        horizontal: 3,
+                        vertical: 2,
+                      ),
+                      decoration: pw.BoxDecoration(
+                        color: () {
+                          final int dayNum =
+                              (week * 7 + col) - leadingEmpty + 1;
+                          if (dayNum < 1 || dayNum > daysInMonth) {
+                            return theme.cardBg;
+                          }
+                          return report.dailyActivity.containsKey(dayNum)
+                              ? theme.surfaceTint
+                              : theme.cardBg;
+                        }(),
+                        borderRadius: pw.BorderRadius.circular(3),
+                        border: pw.Border.all(
+                          color: () {
+                            final int dayNum =
+                                (week * 7 + col) - leadingEmpty + 1;
+                            return (dayNum == report.highestSpendDay)
+                                ? theme.expenseColor
+                                : theme.dividerColor;
+                          }(),
+                          width: () {
+                            final int dayNum =
+                                (week * 7 + col) - leadingEmpty + 1;
+                            return dayNum == report.highestSpendDay ? 1.1 : 0.4;
+                          }(),
+                        ),
+                      ),
+                      child: () {
+                        final int dayNum = (week * 7 + col) - leadingEmpty + 1;
+                        if (dayNum < 1 || dayNum > daysInMonth) {
+                          return pw.SizedBox.shrink();
+                        }
+                        final MonthlyPdfDaySummary? activity =
+                            report.dailyActivity[dayNum];
+                        return pw.Row(
+                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: pw.CrossAxisAlignment.center,
+                          children: <pw.Widget>[
+                            pw.Text(
+                              '$dayNum',
+                              style: pw.TextStyle(
+                                fontSize: 7.5,
+                                fontWeight: activity != null
+                                    ? pw.FontWeight.bold
+                                    : pw.FontWeight.normal,
+                                color: theme.textPrimary,
+                              ),
+                            ),
+                            if (activity != null)
+                              pw.Row(
+                                mainAxisSize: pw.MainAxisSize.min,
+                                children: <pw.Widget>[
+                                  if (activity.expenseMinor > 0)
+                                    pw.Container(
+                                      width: 4.5,
+                                      height: 4.5,
+                                      decoration: pw.BoxDecoration(
+                                        color: theme.expenseColor,
+                                        shape: pw.BoxShape.circle,
+                                      ),
+                                    ),
+                                  if (activity.expenseMinor > 0 &&
+                                      activity.incomeMinor > 0)
+                                    pw.SizedBox(width: 2),
+                                  if (activity.incomeMinor > 0)
+                                    pw.Container(
+                                      width: 4.5,
+                                      height: 4.5,
+                                      decoration: pw.BoxDecoration(
+                                        color: theme.incomeColor,
+                                        shape: pw.BoxShape.circle,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                          ],
+                        );
+                      }(),
+                    ),
+                  ),
+              ],
+            ),
+          pw.SizedBox(height: 5),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: <pw.Widget>[
+              pw.Row(
                 children: <pw.Widget>[
+                  pw.Container(
+                    width: 6,
+                    height: 6,
+                    decoration: pw.BoxDecoration(
+                      color: theme.expenseColor,
+                      shape: pw.BoxShape.circle,
+                    ),
+                  ),
+                  pw.SizedBox(width: 4),
                   pw.Text(
-                    cards[i].$1,
+                    'Expense day',
                     style: pw.TextStyle(
-                      fontSize: 9,
+                      fontSize: 7.5,
                       color: theme.textSecondary,
                     ),
                   ),
-                  pw.SizedBox(height: 4),
+                  pw.SizedBox(width: 10),
+                  pw.Container(
+                    width: 6,
+                    height: 6,
+                    decoration: pw.BoxDecoration(
+                      color: theme.incomeColor,
+                      shape: pw.BoxShape.circle,
+                    ),
+                  ),
+                  pw.SizedBox(width: 4),
                   pw.Text(
-                    cards[i].$2,
+                    'Income day',
                     style: pw.TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: pw.FontWeight.bold,
-                      color: cards[i].$3,
+                      fontSize: 7.5,
+                      color: theme.textSecondary,
                     ),
                   ),
                 ],
               ),
-            ),
+              if (report.highestSpendDay != null &&
+                  report.dailyActivity[report.highestSpendDay] != null)
+                pw.Text(
+                  'Peak Spend: Day ${report.highestSpendDay} (${fmtMoney(report.dailyActivity[report.highestSpendDay]!.expenseMinor)})',
+                  style: pw.TextStyle(
+                    fontSize: 7.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: theme.expenseColor,
+                  ),
+                ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+
+  pw.Widget _buildUpcomingBillsTable({
+    required List<MonthlyPdfBillItem> bills,
+    required PdfThemeSpec theme,
+    required String Function(int minor) fmtMoney,
+  }) {
+    final List<List<String>> data = <List<String>>[
+      for (final MonthlyPdfBillItem b in bills)
+        <String>[
+          b.name,
+          formatDate(b.dueDate),
+          fmtMoney(b.amountMinor),
+          b.status,
+        ],
+    ];
+    return pw.TableHelper.fromTextArray(
+      headers: const <String>['Bill / Split Item', 'Date', 'Amount', 'Status'],
+      data: data,
+      headerStyle: pw.TextStyle(
+        fontSize: 9,
+        fontWeight: pw.FontWeight.bold,
+        color: theme.tableHeaderText,
+      ),
+      headerDecoration: pw.BoxDecoration(color: theme.tableHeaderBg),
+      cellStyle: pw.TextStyle(fontSize: 8.5, color: theme.textPrimary),
+      oddRowDecoration: pw.BoxDecoration(color: theme.oddRowBg),
+      border: pw.TableBorder.all(color: theme.dividerColor, width: 0.6),
+      cellPadding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+      columnWidths: <int, pw.TableColumnWidth>{
+        0: const pw.FlexColumnWidth(3.2),
+        1: const pw.FlexColumnWidth(1.5),
+        2: const pw.FlexColumnWidth(1.5),
+        3: const pw.FlexColumnWidth(1.3),
+      },
+      cellAlignments: <int, pw.Alignment>{
+        0: pw.Alignment.centerLeft,
+        1: pw.Alignment.centerLeft,
+        2: pw.Alignment.centerRight,
+        3: pw.Alignment.centerRight,
+      },
+    );
+  }
+
+  pw.Widget _buildDetailedBudgetTable({
+    required List<MonthlyPdfBudgetRow> rows,
+    required PdfThemeSpec theme,
+    required String Function(int minor) fmtMoney,
+  }) {
+    final List<List<String>> tableData = <List<String>>[
+      for (final MonthlyPdfBudgetRow r in rows)
+        <String>[
+          TextCapitalizer.label(r.categoryName),
+          r.isFixed ? 'Fixed' : 'Variable',
+          r.budgetMinor > 0 ? fmtMoney(r.budgetMinor) : '-',
+          fmtMoney(r.actualMinor),
+          r.budgetMinor > 0
+              ? '${r.differenceMinor >= 0 ? '+' : '-'}${fmtMoney(r.differenceMinor.abs())}'
+              : '-',
+          r.utilizationPercent != null
+              ? '${r.utilizationPercent!.toStringAsFixed(0)}%'
+              : '-',
+          r.status,
+        ],
+    ];
+
+    return pw.TableHelper.fromTextArray(
+      headers: const <String>[
+        'Category',
+        'Type',
+        'Budget',
+        'Actual',
+        'Difference',
+        'Used',
+        'Status',
       ],
+      data: tableData,
+      headerStyle: pw.TextStyle(
+        fontSize: 8.5,
+        fontWeight: pw.FontWeight.bold,
+        color: theme.tableHeaderText,
+      ),
+      headerDecoration: pw.BoxDecoration(color: theme.tableHeaderBg),
+      cellStyle: pw.TextStyle(fontSize: 8.5, color: theme.textPrimary),
+      oddRowDecoration: pw.BoxDecoration(color: theme.oddRowBg),
+      border: pw.TableBorder.all(color: theme.dividerColor, width: 0.6),
+      cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      columnWidths: <int, pw.TableColumnWidth>{
+        0: const pw.FlexColumnWidth(2.3),
+        1: const pw.FlexColumnWidth(1.1),
+        2: const pw.FlexColumnWidth(1.4),
+        3: const pw.FlexColumnWidth(1.4),
+        4: const pw.FlexColumnWidth(1.4),
+        5: const pw.FlexColumnWidth(0.9),
+        6: const pw.FlexColumnWidth(1.5),
+      },
+      cellAlignments: <int, pw.Alignment>{
+        0: pw.Alignment.centerLeft,
+        1: pw.Alignment.centerLeft,
+        2: pw.Alignment.centerRight,
+        3: pw.Alignment.centerRight,
+        4: pw.Alignment.centerRight,
+        5: pw.Alignment.centerRight,
+        6: pw.Alignment.centerRight,
+      },
     );
   }
 
@@ -813,12 +1290,13 @@ class PdfReportService {
       for (final ExpenseTransaction tx in transactions)
         <String>[
           formatDate(tx.occurredAt),
-          tx.title,
+          tx.notes.trim().isNotEmpty
+              ? '${tx.title}\n${tx.notes.trim()}'
+              : tx.title,
           TextCapitalizer.label(tx.categoryName),
+          tx.type == TransactionType.income ? 'Income' : 'Expense',
           tx.type == TransactionType.income
-              ? (tx.incomeFrom.trim().isNotEmpty
-                    ? 'From: ${tx.incomeFrom.trim()}'
-                    : 'Income')
+              ? (tx.incomeFrom.trim().isNotEmpty ? tx.incomeFrom.trim() : '-')
               : tx.paidBy,
           '${tx.type == TransactionType.income ? '+' : '-'}${fmtMoney(tx.amountMinor)}',
         ],
@@ -827,14 +1305,15 @@ class PdfReportService {
     return pw.TableHelper.fromTextArray(
       headers: <String>[
         'Date',
-        'Title',
+        'Description',
         'Category',
-        'From / Paid by',
+        'Type',
+        'Paid By',
         'Amount',
       ],
       data: rows,
       headerStyle: pw.TextStyle(
-        fontSize: 9.5,
+        fontSize: 9,
         fontWeight: pw.FontWeight.bold,
         color: theme.tableHeaderText,
       ),
@@ -843,23 +1322,25 @@ class PdfReportService {
             ? theme.tableHeaderBg
             : theme.secondary,
       ),
-      cellStyle: pw.TextStyle(fontSize: 9, color: theme.textPrimary),
+      cellStyle: pw.TextStyle(fontSize: 8.5, color: theme.textPrimary),
       oddRowDecoration: pw.BoxDecoration(color: theme.oddRowBg),
       border: pw.TableBorder.all(color: theme.dividerColor, width: 0.6),
-      cellPadding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+      cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
       columnWidths: <int, pw.TableColumnWidth>{
-        0: const pw.FlexColumnWidth(1.5),
-        1: const pw.FlexColumnWidth(2.6),
-        2: const pw.FlexColumnWidth(1.8),
-        3: const pw.FlexColumnWidth(1.4),
-        4: const pw.FlexColumnWidth(1.7),
+        0: const pw.FlexColumnWidth(1.4),
+        1: const pw.FlexColumnWidth(2.5),
+        2: const pw.FlexColumnWidth(1.7),
+        3: const pw.FlexColumnWidth(1.0),
+        4: const pw.FlexColumnWidth(1.2),
+        5: const pw.FlexColumnWidth(1.6),
       },
       cellAlignments: <int, pw.Alignment>{
         0: pw.Alignment.centerLeft,
         1: pw.Alignment.centerLeft,
         2: pw.Alignment.centerLeft,
         3: pw.Alignment.centerLeft,
-        4: pw.Alignment.centerRight,
+        4: pw.Alignment.centerLeft,
+        5: pw.Alignment.centerRight,
       },
     );
   }

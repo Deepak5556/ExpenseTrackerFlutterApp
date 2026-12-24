@@ -12,6 +12,8 @@ import 'features/settings/notification_settings_controller.dart';
 import 'core/storage/cache_manager.dart';
 import 'core/theme/app_theme.dart';
 import 'routing/app_router.dart';
+import 'services/notification_navigation_service.dart';
+import 'services/notification_service.dart';
 
 final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
   final ValueNotifier<AuthState> authRefresh = ValueNotifier<AuthState>(
@@ -60,14 +62,71 @@ class ExpenseJournalApp extends ConsumerStatefulWidget {
 
 class _ExpenseJournalAppState extends ConsumerState<ExpenseJournalApp>
     with WidgetsBindingObserver {
+  StreamSubscription<NotificationTapSignal>? _tapSubscription;
+  GoRouter? _observedRouter;
+  bool _notificationWiringStarted = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    Future<void>.microtask(_wireNotificationNavigation);
+  }
+
+  Future<void> _wireNotificationNavigation() async {
+    if (_notificationWiringStarted || !mounted) return;
+    _notificationWiringStarted = true;
+    final NotificationBackend backend = ref.read(notificationBackendProvider);
+    if (backend is NotificationService) {
+      await backend.initialize();
+      if (!mounted) return;
+      _tapSubscription ??= backend.tapEvents.listen((
+        NotificationTapSignal signal,
+      ) {
+        if (!mounted) return;
+        unawaited(
+          ref
+              .read(notificationNavigationServiceProvider)
+              .handleNotificationTap(
+                signal,
+                router: ref.read(appRouterProvider),
+              ),
+        );
+      });
+      final NotificationTapSignal? initialSignal = await backend
+          .getInitialLaunchNotification();
+      if (initialSignal != null && mounted) {
+        await ref
+            .read(notificationNavigationServiceProvider)
+            .handleNotificationTap(
+              initialSignal,
+              router: ref.read(appRouterProvider),
+            );
+      }
+    }
+  }
+
+  void _attachRouterListener(GoRouter router) {
+    if (identical(_observedRouter, router)) return;
+    _observedRouter?.routerDelegate.removeListener(_onRouterChanged);
+    _observedRouter = router;
+    router.routerDelegate.addListener(_onRouterChanged);
+  }
+
+  void _onRouterChanged() {
+    if (!mounted) return;
+    final GoRouter router = ref.read(appRouterProvider);
+    unawaited(
+      ref
+          .read(notificationNavigationServiceProvider)
+          .flushPendingNavigation(router: router),
+    );
   }
 
   @override
   void dispose() {
+    _tapSubscription?.cancel();
+    _observedRouter?.routerDelegate.removeListener(_onRouterChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -136,6 +195,23 @@ class _ExpenseJournalAppState extends ConsumerState<ExpenseJournalApp>
 
   @override
   Widget build(BuildContext context) {
+    final GoRouter router = ref.watch(appRouterProvider);
+    _attachRouterListener(router);
+    ref.listen<AuthState>(authControllerProvider, (
+      AuthState? prev,
+      AuthState next,
+    ) {
+      if (next is AuthSignedIn) {
+        Future<void>.microtask(() {
+          if (!mounted) return;
+          unawaited(
+            ref
+                .read(notificationNavigationServiceProvider)
+                .flushPendingNavigation(router: ref.read(appRouterProvider)),
+          );
+        });
+      }
+    });
     final MediaQueryData? maybeMedia = MediaQuery.maybeOf(context);
     final double logicalWidth = maybeMedia?.size.width ?? 390;
     final AppearancePreferencesState appearance = ref.watch(
@@ -151,7 +227,7 @@ class _ExpenseJournalAppState extends ConsumerState<ExpenseJournalApp>
       theme: lightTheme,
       darkTheme: darkTheme,
       themeMode: appearance.themeMode.materialThemeMode,
-      routerConfig: ref.watch(appRouterProvider),
+      routerConfig: router,
       builder: (BuildContext context, Widget? child) {
         final MediaQueryData mediaQuery = MediaQuery.of(context);
         return MediaQuery(

@@ -4,11 +4,13 @@ import '../../../core/errors/app_failure.dart';
 import '../../../core/errors/conflict_failure.dart';
 import '../../../core/utils/transaction_deduplicator.dart';
 import '../../../models/category_model.dart';
+import '../../../models/expense_transaction.dart' show sheetRowVersion;
 import '../../../models/transaction_model.dart';
 import '../../../models/user_settings_model.dart';
 import '../../../repositories/category_repository.dart';
 import '../../../repositories/expense_repository_v4.dart';
 import '../../../repositories/settings_repository.dart';
+import '../../../repositories/sheets_repositories.dart';
 import '../../data/expense_data_provider.dart';
 
 sealed class TransactionMutationResult {
@@ -78,13 +80,16 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
   Future<TransactionMutationResult> add(TransactionModel item) async {
     try {
       await _repository.append(item);
+      final TransactionModel versioned = item.copyWith(
+        updatedAt: sheetRowVersion(item.toSheetRow()),
+      );
       final List<TransactionModel> currentList =
           state.value ?? const <TransactionModel>[];
       state = AsyncData<List<TransactionModel>>(
-        upsertTransactionModel(currentList, item),
+        upsertTransactionModel(currentList, versioned),
       );
-      ref.read(expenseDataProvider.notifier).syncExternalTransaction(item);
-      return MutationSuccess(item);
+      ref.read(expenseDataProvider.notifier).syncExternalTransaction(versioned);
+      return MutationSuccess(versioned);
     } catch (error) {
       final AppFailure mapped = mapGoogleFailure(error);
       if (mapped.kind == AppFailureKind.network ||
@@ -108,13 +113,21 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
     bool force = false,
   }) async {
     try {
-      TransactionModel toUpdate = item;
-      if (force) {
-        toUpdate = item.copyWith(
-          updatedAt: DateTime.now().toUtc().toIso8601String(),
+      final TransactionModel payload = force
+          ? item.copyWith(updatedAt: '')
+          : item;
+      final TransactionModel toUpdate;
+      if (_repository case final SheetsExpenseRepository sheetsRepo) {
+        toUpdate = await sheetsRepo.updateAndReturn(payload);
+      } else {
+        final TransactionModel candidate = force
+            ? item.copyWith(updatedAt: DateTime.now().toUtc().toIso8601String())
+            : item;
+        await _repository.update(candidate);
+        toUpdate = candidate.copyWith(
+          updatedAt: sheetRowVersion(candidate.toSheetRow()),
         );
       }
-      await _repository.update(toUpdate);
       final List<TransactionModel> currentList =
           state.value ?? const <TransactionModel>[];
       state = AsyncData<List<TransactionModel>>(

@@ -233,9 +233,12 @@ class ExpenseRepository {
         'Transactions',
         'A:R',
       );
+      final String cleanId = item.id.trim();
       final int index = rows.indexWhere(
         (List<Object?> row) =>
-            row.isNotEmpty && '${row[0]}'.trim() == item.id.trim(),
+            row.isNotEmpty &&
+            '${row[0]}'.trim() == cleanId &&
+            (row.length <= 9 || '${row[9] ?? ''}'.trim().isEmpty),
       );
       if (index < 1) {
         throw StateError(
@@ -244,7 +247,14 @@ class ExpenseRepository {
       }
       final List<Object?> oldRow = rows[index];
       final String actualVersion = sheetRowVersion(oldRow);
-      if (actualVersion != item.updatedAt) {
+      final String storedUpdatedCell = oldRow.length > 10
+          ? '${oldRow[10] ?? ''}'
+          : '';
+      if (!isMatchingRowVersion(
+        expectedUpdatedAt: item.updatedAt,
+        actualVersion: actualVersion,
+        storedUpdatedCell: storedUpdatedCell,
+      )) {
         throw ConflictFailure(
           _toPhase4(ExpenseTransaction.fromSheetRow(oldRow)),
         );
