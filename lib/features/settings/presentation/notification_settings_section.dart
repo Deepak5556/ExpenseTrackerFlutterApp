@@ -192,34 +192,17 @@ class _MealChip extends StatelessWidget {
   }
 }
 
-class NotificationSettingsSection extends ConsumerStatefulWidget {
-  const NotificationSettingsSection({
-    this.collapsible = false,
-    this.initiallyExpanded = true,
-    this.title = 'Notification Settings',
-    super.key,
-  });
+/// Structured, non-dropdown notification preferences cards:
+/// 1. Notification Preferences (master toggle, permission status & optional extra tile)
+/// 2. Daily Reminders (Morning, Afternoon, Night slots)
+/// 3. Notification Sound (5 built-in tones, previews & per-type sound choices)
+class NotificationSettingsSection extends ConsumerWidget {
+  const NotificationSettingsSection({this.extraPreferencesTile, super.key});
 
-  final bool collapsible;
-  final bool initiallyExpanded;
-  final String title;
+  final Widget? extraPreferencesTile;
 
   @override
-  ConsumerState<NotificationSettingsSection> createState() =>
-      _NotificationSettingsSectionState();
-}
-
-class _NotificationSettingsSectionState
-    extends ConsumerState<NotificationSettingsSection> {
-  late bool _expanded = widget.collapsible ? widget.initiallyExpanded : true;
-
-  void _toggleExpanded() {
-    if (!widget.collapsible) return;
-    setState(() => _expanded = !_expanded);
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final NotificationSettingsState state = ref.watch(
       notificationSettingsControllerProvider,
     );
@@ -227,6 +210,7 @@ class _NotificationSettingsSectionState
       notificationSettingsControllerProvider.notifier,
     );
     final NotificationPreferences prefs = state.preferences;
+    final AppThemeColors colors = context.appColors;
 
     final int activeSlotsCount = prefs.activeSlots.length;
     final String summary = !prefs.masterEnabled
@@ -234,365 +218,289 @@ class _NotificationSettingsSectionState
         : (!state.permissionGranted
               ? 'Permission required to deliver reminders'
               : activeSlotsCount == 0
-              ? 'No meal slots selected'
+              ? 'No daily reminders enabled'
               : '$activeSlotsCount daily reminder${activeSlotsCount == 1 ? '' : 's'} active');
 
-    final bool reducedMotion = MediaQuery.disableAnimationsOf(context);
-    final Duration animDuration = reducedMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 220);
-
-    final Widget controlsBody = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        const SizedBox(height: AppSpacing.x3),
-        _PermissionStatusCard(
-          permissionState: state.permissionState,
-          onRequestPermission: () => controller.requestNotificationPermission(),
-          onOpenSettings: controller.openSystemNotificationSettings,
-        ),
-        const SizedBox(height: AppSpacing.x2),
-        SwitchListTile.adaptive(
-          key: const Key('notif-master-switch'),
-          contentPadding: EdgeInsets.zero,
-          value: prefs.masterEnabled,
-          onChanged: state.saving ? null : controller.setMasterEnabled,
-          title: const Text(
-            'Enable Notifications',
-            style: TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: const Text(
-            'Daily breakfast, lunch, and dinner reminders with 30 unique messages',
-          ),
-        ),
-        const Divider(),
-        _ReminderSlotTile(
-          slot: ReminderSlot.morning,
-          title: 'Morning Reminder',
-          subtitlePrefix: 'Breakfast expense',
-          icon: Icons.free_breakfast_outlined,
-          enabled: prefs.morningEnabled,
-          time: prefs.morningTime,
-          masterEnabled: prefs.masterEnabled,
-          busy: state.saving,
-          switchKey: const Key('notif-morning-switch'),
-          timeKey: const Key('notif-morning-time'),
-          onToggle: (bool val) =>
-              controller.setSlotEnabled(ReminderSlot.morning, val),
-          onPickTime: (TimeOfDay picked) =>
-              controller.setSlotTime(ReminderSlot.morning, picked),
-        ),
-        const Divider(height: 1),
-        _ReminderSlotTile(
-          slot: ReminderSlot.afternoon,
-          title: 'Afternoon Reminder',
-          subtitlePrefix: 'Lunch expense',
-          icon: Icons.lunch_dining_outlined,
-          enabled: prefs.afternoonEnabled,
-          time: prefs.afternoonTime,
-          masterEnabled: prefs.masterEnabled,
-          busy: state.saving,
-          switchKey: const Key('notif-afternoon-switch'),
-          timeKey: const Key('notif-afternoon-time'),
-          onToggle: (bool val) =>
-              controller.setSlotEnabled(ReminderSlot.afternoon, val),
-          onPickTime: (TimeOfDay picked) =>
-              controller.setSlotTime(ReminderSlot.afternoon, picked),
-        ),
-        const Divider(height: 1),
-        _ReminderSlotTile(
-          slot: ReminderSlot.night,
-          title: 'Night Reminder',
-          subtitlePrefix: 'Dinner expense',
-          icon: Icons.dinner_dining_outlined,
-          enabled: prefs.nightEnabled,
-          time: prefs.nightTime,
-          masterEnabled: prefs.masterEnabled,
-          busy: state.saving,
-          switchKey: const Key('notif-night-switch'),
-          timeKey: const Key('notif-night-time'),
-          onToggle: (bool val) =>
-              controller.setSlotEnabled(ReminderSlot.night, val),
-          onPickTime: (TimeOfDay picked) =>
-              controller.setSlotTime(ReminderSlot.night, picked),
-        ),
-        const Divider(),
-        const SizedBox(height: AppSpacing.x1),
-        Row(
-          children: <Widget>[
-            Icon(
-              Icons.music_note_rounded,
-              size: 18,
-              color: context.appColors.brandStart,
-            ),
-            const SizedBox(width: AppSpacing.x2),
-            Text(
-              'Notification Sound',
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.x1),
-        Text(
-          'Select your built-in notification tone or preview each sound.',
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: context.appColors.textSecondary),
-        ),
-        const SizedBox(height: AppSpacing.x2),
-        for (final AppNotificationSound sound
-            in AppNotificationSound.values) ...<Widget>[
-          InkWell(
-            key: Key('notif-sound-option-${sound.id}'),
-            borderRadius: BorderRadius.circular(AppRadius.tile),
-            onTap: state.saving
-                ? null
-                : () => controller.setNotificationSound(sound),
-            child: Container(
-              margin: const EdgeInsets.only(bottom: AppSpacing.x1),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.x3,
-                vertical: AppSpacing.x2,
-              ),
-              decoration: BoxDecoration(
-                color: prefs.selectedSound == sound
-                    ? context.appColors.orangePillSurface
-                    : context.appColors.mutedSurface,
-                borderRadius: BorderRadius.circular(AppRadius.tile),
-                border: Border.all(
-                  color: prefs.selectedSound == sound
-                      ? context.appColors.brandStart
-                      : context.appColors.border,
+        // Section 1: Notification Preferences
+        SurfaceCard(
+          key: const Key('notif-section-preferences'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SectionHeader(
+                title: 'Notification Preferences',
+                subtitle: summary,
+                leading: Icon(
+                  Icons.notifications_active_outlined,
+                  color: colors.brandStart,
                 ),
               ),
-              child: Row(
-                children: <Widget>[
-                  Icon(
-                    prefs.selectedSound == sound
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    size: 20,
-                    color: prefs.selectedSound == sound
-                        ? context.appColors.brandStart
-                        : context.appColors.textSecondary,
-                  ),
-                  const SizedBox(width: AppSpacing.x2),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: AppSpacing.x3),
+              _PermissionStatusCard(
+                permissionState: state.permissionState,
+                onRequestPermission: () =>
+                    controller.requestNotificationPermission(),
+                onOpenSettings: controller.openSystemNotificationSettings,
+              ),
+              const SizedBox(height: AppSpacing.x2),
+              SwitchListTile.adaptive(
+                key: const Key('notif-master-switch'),
+                contentPadding: EdgeInsets.zero,
+                value: prefs.masterEnabled,
+                onChanged: state.saving ? null : controller.setMasterEnabled,
+                title: const Text(
+                  'Enable Notifications',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Daily breakfast, lunch, and dinner reminders with 30 unique messages',
+                ),
+              ),
+              if (extraPreferencesTile != null) ...<Widget>[
+                const Divider(height: 1),
+                extraPreferencesTile!,
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.x3),
+
+        // Section 2: Daily Reminders
+        SurfaceCard(
+          key: const Key('notif-section-reminders'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SectionHeader(
+                title: 'Daily Reminders',
+                subtitle: 'Choose your daily check-in times and toggle each slot independently.',
+                leading: Icon(Icons.alarm_rounded, color: colors.brandStart),
+              ),
+              const SizedBox(height: AppSpacing.x2),
+              _ReminderSlotTile(
+                slot: ReminderSlot.morning,
+                title: 'Morning Reminder',
+                subtitlePrefix: 'Breakfast expense',
+                icon: Icons.free_breakfast_outlined,
+                enabled: prefs.morningEnabled,
+                time: prefs.morningTime,
+                masterEnabled: prefs.masterEnabled,
+                busy: state.saving,
+                switchKey: const Key('notif-morning-switch'),
+                timeKey: const Key('notif-morning-time'),
+                onToggle: (bool val) =>
+                    controller.setSlotEnabled(ReminderSlot.morning, val),
+                onPickTime: (TimeOfDay picked) =>
+                    controller.setSlotTime(ReminderSlot.morning, picked),
+              ),
+              const Divider(height: 1),
+              _ReminderSlotTile(
+                slot: ReminderSlot.afternoon,
+                title: 'Afternoon Reminder',
+                subtitlePrefix: 'Lunch expense',
+                icon: Icons.lunch_dining_outlined,
+                enabled: prefs.afternoonEnabled,
+                time: prefs.afternoonTime,
+                masterEnabled: prefs.masterEnabled,
+                busy: state.saving,
+                switchKey: const Key('notif-afternoon-switch'),
+                timeKey: const Key('notif-afternoon-time'),
+                onToggle: (bool val) =>
+                    controller.setSlotEnabled(ReminderSlot.afternoon, val),
+                onPickTime: (TimeOfDay picked) =>
+                    controller.setSlotTime(ReminderSlot.afternoon, picked),
+              ),
+              const Divider(height: 1),
+              _ReminderSlotTile(
+                slot: ReminderSlot.night,
+                title: 'Night Reminder',
+                subtitlePrefix: 'Dinner expense',
+                icon: Icons.dinner_dining_outlined,
+                enabled: prefs.nightEnabled,
+                time: prefs.nightTime,
+                masterEnabled: prefs.masterEnabled,
+                busy: state.saving,
+                switchKey: const Key('notif-night-switch'),
+                timeKey: const Key('notif-night-time'),
+                onToggle: (bool val) =>
+                    controller.setSlotEnabled(ReminderSlot.night, val),
+                onPickTime: (TimeOfDay picked) =>
+                    controller.setSlotTime(ReminderSlot.night, picked),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.x3),
+
+        // Section 3: Notification Sound
+        SurfaceCard(
+          key: const Key('notif-section-sound'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SectionHeader(
+                title: 'Notification Sound',
+                subtitle: 'Select one of the five built-in tones or tap Play to preview.',
+                leading: Icon(
+                  Icons.music_note_rounded,
+                  color: colors.brandStart,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.x3),
+              for (final AppNotificationSound sound
+                  in AppNotificationSound.values) ...<Widget>[
+                InkWell(
+                  key: Key('notif-sound-option-${sound.id}'),
+                  borderRadius: BorderRadius.circular(AppRadius.tile),
+                  onTap: state.saving
+                      ? null
+                      : () => controller.setNotificationSound(sound),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: AppSpacing.x2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.x3,
+                      vertical: AppSpacing.x2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: prefs.selectedSound == sound
+                          ? colors.orangePillSurface
+                          : colors.mutedSurface,
+                      borderRadius: BorderRadius.circular(AppRadius.tile),
+                      border: Border.all(
+                        color: prefs.selectedSound == sound
+                            ? colors.brandStart
+                            : colors.border,
+                      ),
+                    ),
+                    child: Row(
                       children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Flexible(
-                              child: Text(
-                                sound.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
+                        Icon(
+                          prefs.selectedSound == sound
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          size: 20,
+                          color: prefs.selectedSound == sound
+                              ? colors.brandStart
+                              : colors.textSecondary,
+                        ),
+                        const SizedBox(width: AppSpacing.x2),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Wrap(
+                                spacing: AppSpacing.x2,
+                                runSpacing: 2,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: <Widget>[
+                                  Text(
+                                    sound.displayName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (sound.isDefault)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colors.incomeSurface,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.pill,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        'Default',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: colors.income,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
-                            ),
-                            if (sound.isDefault) ...<Widget>[
-                              const SizedBox(width: AppSpacing.x2),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: context.appColors.incomeSurface,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.pill,
-                                  ),
-                                ),
-                                child: Text(
-                                  'Default',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    color: context.appColors.income,
-                                  ),
-                                ),
+                              Text(
+                                sound.description,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: colors.textSecondary),
                               ),
                             ],
-                          ],
+                          ),
                         ),
-                        Text(
-                          sound.description,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: context.appColors.textSecondary,
+                        IconButton(
+                          key: Key('notif-sound-preview-${sound.id}'),
+                          tooltip: 'Play ${sound.displayName} preview',
+                          onPressed: () =>
+                              SoundEffects.playNotificationSoundPreview(
+                                sound.assetPath,
+                              ),
+                          icon: Icon(
+                            Icons.play_circle_outline_rounded,
+                            color: colors.brandStart,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    key: Key('notif-sound-preview-${sound.id}'),
-                    tooltip: 'Play ${sound.displayName} preview',
-                    onPressed: () => SoundEffects.playNotificationSoundPreview(
-                      sound.assetPath,
-                    ),
-                    icon: Icon(
-                      Icons.play_circle_outline_rounded,
-                      color: context.appColors.brandStart,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.x2),
-        ExpansionTile(
-          key: const Key('notif-type-sounds-expansion'),
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(bottom: AppSpacing.x2),
-          title: const Text(
-            'Per-type notification sounds',
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            'Optional custom tone per alert category',
-            style: TextStyle(
-              fontSize: 12,
-              color: context.appColors.textSecondary,
-            ),
-          ),
-          children: <Widget>[
-            for (final NotificationAudioType audioType
-                in NotificationAudioType.values)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.x2),
-                child: DropdownButtonFormField<AppNotificationSound>(
-                  key: Key('notif-type-sound-${audioType.name}'),
-                  initialValue: prefs.soundForType(audioType),
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: audioType.label,
-                    isDense: true,
-                  ),
-                  items: <DropdownMenuItem<AppNotificationSound>>[
-                    for (final AppNotificationSound s
-                        in AppNotificationSound.values)
-                      DropdownMenuItem<AppNotificationSound>(
-                        value: s,
-                        child: Text(s.displayName),
-                      ),
-                  ],
-                  onChanged: state.saving
-                      ? null
-                      : (AppNotificationSound? chosen) {
-                          if (chosen != null) {
-                            controller.setSoundForType(audioType, chosen);
-                          }
-                        },
                 ),
+              ],
+              const SizedBox(height: AppSpacing.x2),
+              Text(
+                'Custom sound per alert type',
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
-          ],
-        ),
-        if (state.saving) ...<Widget>[
-          const SizedBox(height: AppSpacing.x2),
-          const LinearProgressIndicator(),
-        ],
-        if (state.error != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.x2),
-          Text(
-            state.error!,
-            style: TextStyle(color: context.appColors.brandStart, fontSize: 12),
+              const SizedBox(height: AppSpacing.x1),
+              for (final NotificationAudioType audioType
+                  in NotificationAudioType.values)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.x2),
+                  child: DropdownButtonFormField<AppNotificationSound>(
+                    key: Key('notif-type-sound-${audioType.name}'),
+                    initialValue: prefs.soundForType(audioType),
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: audioType.label,
+                      isDense: true,
+                    ),
+                    items: <DropdownMenuItem<AppNotificationSound>>[
+                      for (final AppNotificationSound s
+                          in AppNotificationSound.values)
+                        DropdownMenuItem<AppNotificationSound>(
+                          value: s,
+                          child: Text(s.displayName),
+                        ),
+                    ],
+                    onChanged: state.saving
+                        ? null
+                        : (AppNotificationSound? chosen) {
+                            if (chosen != null) {
+                              controller.setSoundForType(audioType, chosen);
+                            }
+                          },
+                  ),
+                ),
+              if (state.saving) ...<Widget>[
+                const SizedBox(height: AppSpacing.x2),
+                const LinearProgressIndicator(),
+              ],
+              if (state.error != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.x2),
+                Text(
+                  state.error!,
+                  style: TextStyle(color: colors.brandStart, fontSize: 12),
+                ),
+              ],
+            ],
           ),
-        ],
+        ),
       ],
-    );
-
-    if (!widget.collapsible) {
-      return SurfaceCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            SectionHeader(
-              title: widget.title,
-              subtitle: summary,
-              leading: Icon(
-                Icons.notifications_active_outlined,
-                color: context.appColors.brandStart,
-              ),
-            ),
-            controlsBody,
-          ],
-        ),
-      );
-    }
-
-    return SurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Semantics(
-            button: true,
-            expanded: _expanded,
-            label: widget.title,
-            child: InkWell(
-              key: const Key('settings-notifications-toggle'),
-              onTap: _toggleExpanded,
-              borderRadius: BorderRadius.circular(AppRadius.tile),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.notifications_outlined,
-                      color: context.appColors.brandStart,
-                    ),
-                    const SizedBox(width: AppSpacing.x3),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            widget.title,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            summary,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: context.appColors.textSecondary,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    AnimatedRotation(
-                      turns: _expanded ? 0.5 : 0.0,
-                      duration: animDuration,
-                      child: Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: context.appColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          AnimatedSize(
-            duration: animDuration,
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: _expanded
-                ? controlsBody
-                : const SizedBox(width: double.infinity),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -644,7 +552,7 @@ class _PermissionStatusCard extends StatelessWidget {
         colors.textSecondary,
         Icons.notifications_none_outlined,
         'Permission not yet enabled',
-        'Tap Enable to allow daily meal reminders.',
+        'Tap Allow to enable daily expense reminders.',
       ),
     };
 
@@ -732,69 +640,103 @@ class _ReminderSlotTile extends StatelessWidget {
     final String formattedTime = MaterialLocalizations.of(context)
         .formatTimeOfDay(time);
     final bool canInteract = !busy;
+    final double scale = MediaQuery.textScalerOf(context).scale(1.0);
+    final bool stackControls =
+        MediaQuery.sizeOf(context).width < 360 || scale >= 1.35;
+
+    final Widget timeBtn = OutlinedButton(
+      key: timeKey,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        minimumSize: const Size(0, 40),
+      ),
+      onPressed: canInteract
+          ? () async {
+              final TimeOfDay? picked = await showTimePicker(
+                context: context,
+                initialTime: time,
+              );
+              if (picked != null) {
+                onPickTime(picked);
+              }
+            }
+          : null,
+      child: Text(formattedTime),
+    );
+
+    final Widget toggle = Switch.adaptive(
+      key: switchKey,
+      value: enabled,
+      onChanged: canInteract ? onToggle : null,
+    );
+
+    final Widget titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          title,
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: masterEnabled
+                ? context.appColors.textPrimary
+                : context.appColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '$subtitlePrefix • $formattedTime',
+          style: TextStyle(
+            fontSize: 12,
+            color: context.appColors.textSecondary,
+          ),
+        ),
+      ],
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
-      child: Row(
-        children: <Widget>[
-          Icon(
-            icon,
-            color: (masterEnabled && enabled)
-                ? context.appColors.brandStart
-                : context.appColors.textSecondary,
-          ),
-          const SizedBox(width: AppSpacing.x3),
-          Expanded(
-            child: Column(
+      child: stackControls
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: masterEnabled
-                        ? context.appColors.textPrimary
-                        : context.appColors.textSecondary,
-                  ),
+                Row(
+                  children: <Widget>[
+                    Icon(
+                      icon,
+                      color: (masterEnabled && enabled)
+                          ? context.appColors.brandStart
+                          : context.appColors.textSecondary,
+                    ),
+                    const SizedBox(width: AppSpacing.x3),
+                    Expanded(child: titleBlock),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '$subtitlePrefix • $formattedTime',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: context.appColors.textSecondary,
-                  ),
+                const SizedBox(height: AppSpacing.x2),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[
+                    timeBtn,
+                    const SizedBox(width: AppSpacing.x2),
+                    toggle,
+                  ],
                 ),
               ],
+            )
+          : Row(
+              children: <Widget>[
+                Icon(
+                  icon,
+                  color: (masterEnabled && enabled)
+                      ? context.appColors.brandStart
+                      : context.appColors.textSecondary,
+                ),
+                const SizedBox(width: AppSpacing.x3),
+                Expanded(child: titleBlock),
+                timeBtn,
+                const SizedBox(width: AppSpacing.x2),
+                toggle,
+              ],
             ),
-          ),
-          OutlinedButton(
-            key: timeKey,
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: const Size(0, 34),
-            ),
-            onPressed: canInteract
-                ? () async {
-                    final TimeOfDay? picked = await showTimePicker(
-                      context: context,
-                      initialTime: time,
-                    );
-                    if (picked != null) {
-                      onPickTime(picked);
-                    }
-                  }
-                : null,
-            child: Text(formattedTime, style: const TextStyle(fontSize: 12)),
-          ),
-          const SizedBox(width: AppSpacing.x2),
-          Switch.adaptive(
-            key: switchKey,
-            value: enabled,
-            onChanged: canInteract ? onToggle : null,
-          ),
-        ],
-      ),
     );
   }
 }

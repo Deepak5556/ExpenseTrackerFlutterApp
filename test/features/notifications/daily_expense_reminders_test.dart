@@ -411,7 +411,7 @@ void main() {
 
   group('Notification Settings UI & First-Time Dialog', () {
     testWidgets(
-      'SettingsScreen displays Notification Preferences collapsed initially and expands controls cleanly',
+      'SettingsScreen routes to dedicated NotificationsScreen where preferences, reminders & sound controls appear without rescheduling on open',
       (WidgetTester tester) async {
         SharedPreferences.setMockInitialValues(<String, Object>{
           NotificationSettingsRepository.keyPermissionPrompted: true,
@@ -432,19 +432,22 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
 
-        // Collapsed by default on main SettingsScreen.
-        expect(find.text('Notification Preferences'), findsOneWidget);
+        // Main Settings shows a clean Notifications navigation tile instead of an inline dropdown.
+        expect(
+          find.byKey(const Key('settings-notifications-tile')),
+          findsOneWidget,
+        );
         expect(find.byKey(const Key('notif-master-switch')), findsNothing);
 
-        // Expanding reveals all controls without rescheduling notifications.
+        // Open dedicated Notifications page.
         await tester.ensureVisible(
-          find.byKey(const Key('settings-notifications-toggle')),
+          find.byKey(const Key('settings-notifications-tile')),
         );
-        await tester.tap(
-          find.byKey(const Key('settings-notifications-toggle')),
-        );
+        await tester.tap(find.byKey(const Key('settings-notifications-tile')));
         await tester.pumpAndSettle();
 
+        expect(find.text('Notification Preferences'), findsOneWidget);
+        expect(find.text('Daily Reminders'), findsOneWidget);
         expect(find.byKey(const Key('notif-master-switch')), findsOneWidget);
         expect(find.byKey(const Key('notif-morning-switch')), findsOneWidget);
         expect(find.byKey(const Key('notif-afternoon-switch')), findsOneWidget);
@@ -457,16 +460,6 @@ void main() {
         await tester.tap(find.byKey(const Key('notif-open-settings-btn')));
         await tester.pump();
         expect(backend.openSettingsCalls, 1);
-
-        // Collapsing again hides controls without triggering schedules.
-        await tester.ensureVisible(
-          find.byKey(const Key('settings-notifications-toggle')),
-        );
-        await tester.tap(
-          find.byKey(const Key('settings-notifications-toggle')),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('notif-master-switch')), findsNothing);
         expect(backend.scheduledById, isEmpty);
       },
     );

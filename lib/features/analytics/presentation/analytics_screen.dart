@@ -667,14 +667,17 @@ class _AnalyticsHeaderBar extends StatelessWidget {
         ),
         SizedBox(width: compact ? 8 : 12),
         Expanded(
-          child: Text(
-            'Analytics',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: compact ? 18 : 21,
-              fontWeight: FontWeight.w800,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Analytics',
+              maxLines: 1,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: compact ? 18 : 21,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ),

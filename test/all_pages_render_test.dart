@@ -125,7 +125,10 @@ void main() {
         expect(find.text('Account Settings'), findsOneWidget);
         expect(find.text('Monthly salary'), findsOneWidget);
         expect(find.text('Monthly budget goal'), findsOneWidget);
-        expect(find.text('Notification Preferences'), findsOneWidget);
+        expect(
+          find.byKey(const Key('settings-notifications-tile')),
+          findsOneWidget,
+        );
 
         await tester.pumpWidget(
           createTestApp(const NavigationSettingsScreen()),

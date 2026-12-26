@@ -427,13 +427,19 @@ void main() {
         expect(complete.profileName, 'Deepak K');
         expect(complete.totalIncomeMinor, 1000000);
         expect(complete.totalTransactions, 46);
-        expect(complete.isPartialTransactionList, isTrue);
+        expect(complete.expenseCount, 45);
+        expect(complete.displayedTransactions.length, 45);
+        expect(complete.isPartialTransactionList, isFalse);
 
         final Uint8List pdfBytes = await pdfService.buildSinglePageSummaryPdf(
           complete,
         );
         expect(pdfBytes.length, greaterThan(1000));
         expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
+        final RegExpMatch? pageMatch = RegExp(
+          r'/Type\s*/Pages\b[^>]*?/Count\s+(\d+)',
+        ).firstMatch(String.fromCharCodes(pdfBytes));
+        expect(int.tryParse(pageMatch?.group(1) ?? '') ?? 0, greaterThan(1));
 
         // Empty month renders safely without divide-by-zero errors.
         final SinglePagePdfData emptyMonth = SinglePagePdfService.prepare(
@@ -568,6 +574,11 @@ void main() {
 
         // Weekly summary is completely removed.
         expect(find.textContaining('Weekly summary'), findsNothing);
+        await tester.dragUntilVisible(
+          find.text("You're all caught up!"),
+          find.byType(ListView).first,
+          const Offset(0, -300),
+        );
         expect(find.text("You're all caught up!"), findsOneWidget);
 
         // Add notifications across categories.
@@ -596,11 +607,19 @@ void main() {
         expect(find.byKey(const Key('notif-unread-badge')), findsNothing);
 
         // Clear history requires confirmation dialog -> Confirm -> shows empty state.
+        await tester.ensureVisible(
+          find.byKey(const Key('notif-clear-history-btn')),
+        );
         await tester.tap(find.byKey(const Key('notif-clear-history-btn')));
         await tester.pumpAndSettle();
         expect(find.text('Clear notification history?'), findsOneWidget);
         await tester.tap(find.text('Confirm'));
         await tester.pumpAndSettle();
+        await tester.dragUntilVisible(
+          find.text("You're all caught up!"),
+          find.byType(ListView).first,
+          const Offset(0, -300),
+        );
         expect(find.text("You're all caught up!"), findsOneWidget);
       },
     );

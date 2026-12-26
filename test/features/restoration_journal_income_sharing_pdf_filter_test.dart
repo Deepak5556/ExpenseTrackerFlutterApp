@@ -656,9 +656,9 @@ void main() {
         expect(decSummary.averageDailyExpenseMinor, (1700000 / 31).round());
         expect(decSummary.highestExpense?.id, 'tx-yest');
         expect(decSummary.lowestExpense?.id, 'tx-today');
-        expect(decSummary.categories.length, 6);
-        expect(decSummary.categories.last.categoryName, 'Other Categories');
-        expect(decSummary.categories.last.isOtherGroup, isTrue);
+        expect(decSummary.categories.length, 7);
+        expect(decSummary.highestCategory?.categoryName, 'Rent');
+        expect(decSummary.lowestCategory?.categoryName, 'Food');
         expect(decSummary.isPartialTransactionList, isFalse);
         expect(
           SinglePagePdfService.canonicalFileName(decSummary),
@@ -693,8 +693,8 @@ void main() {
           'Kanakupillai_Summary_Custom_Date.pdf',
         );
 
-        // Large dataset: 50 transactions still generates strictly 1 A4 page,
-        // discloses omitted rows honestly, and exports all 50 rows in CSV.
+        // Large dataset: 50 transactions spans multiple A4 pages cleanly,
+        // includes all 50 expense rows with zero omitted transactions.
         final ExpenseDataState largeData = seeded.copyWith(
           transactions: <ExpenseTransaction>[
             for (int i = 0; i < 50; i++)
@@ -715,16 +715,12 @@ void main() {
           now: now,
         );
         expect(largeSummary.totalTransactions, 50);
-        expect(largeSummary.isPartialTransactionList, isTrue);
-        expect(
-          largeSummary.displayedTransactionCount +
-              largeSummary.omittedTransactionCount,
-          50,
-        );
+        expect(largeSummary.isPartialTransactionList, isFalse);
+        expect(largeSummary.displayedTransactionCount, 50);
         final Uint8List largeBytes = await service.buildSinglePageSummaryPdf(
           largeSummary,
         );
-        expect(readPdfPageCount(largeBytes), 1);
+        expect(readPdfPageCount(largeBytes), greaterThan(1));
 
         final String csv = service.buildTransactionsCsv(largeSummary);
         expect(csv, contains('Large Tx 0'));

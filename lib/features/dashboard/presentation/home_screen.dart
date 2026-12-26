@@ -119,6 +119,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
         final bool isInitialLoading = data.isInitialLoading;
         final double safeTop = MediaQuery.paddingOf(context).top;
+        final double textScale = MediaQuery.textScalerOf(context)
+            .scale(1.0)
+            .clamp(1.0, 2.0);
+        final double headerOverlapBottom = 66 + (textScale - 1.0) * 16;
+        final double headerInnerBottom = 70 + (textScale - 1.0) * 16;
 
         return RefreshIndicator(
           color: context.appColors.brandStart,
@@ -145,14 +150,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         clipBehavior: Clip.none,
                         children: <Widget>[
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 66),
+                            padding: EdgeInsets.only(
+                              bottom: headerOverlapBottom,
+                            ),
                             child: RepaintBoundary(
                               child: GradientHeader(
                                 padding: EdgeInsets.fromLTRB(
                                   padding,
                                   safeTop + AppSpacing.x4,
                                   padding,
-                                  70,
+                                  headerInnerBottom,
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,

@@ -160,7 +160,10 @@ void main() {
         expect(find.text('Appearance'), findsOneWidget);
         expect(find.text('Expense Management'), findsOneWidget);
         expect(find.text('Data & Synchronization'), findsOneWidget);
-        expect(find.text('Notifications'), findsOneWidget);
+        expect(
+          find.byKey(const Key('settings-notifications-tile')),
+          findsOneWidget,
+        );
         expect(find.text('Security & Privacy'), findsOneWidget);
         expect(find.text('Reports'), findsOneWidget);
         expect(find.text('About'), findsOneWidget);
@@ -181,7 +184,7 @@ void main() {
             .getTopLeft(find.byKey(const Key('settings-monthly-budget-tile')))
             .dy;
         final double notifY = tester
-            .getTopLeft(find.byKey(const Key('settings-notifications-card')))
+            .getTopLeft(find.byKey(const Key('settings-notifications-tile')))
             .dy;
 
         expect(navY, lessThan(salaryY));
@@ -191,7 +194,7 @@ void main() {
     );
 
     testWidgets(
-      'Notification Preferences starts collapsed, expands/collapses without rescheduling, and saves preference changes cleanly',
+      'Settings Notifications entry navigates to dedicated Notifications page without rescheduling and saves preference changes cleanly',
       (WidgetTester tester) async {
         final SharedPreferences prefs = await SharedPreferences.getInstance();
         final backend = _TrackingNotificationBackend();
@@ -211,19 +214,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Initially collapsed.
+        // Main Settings shows navigation row, NOT inline toggles.
         await tester.ensureVisible(
-          find.byKey(const Key('settings-notifications-toggle')),
+          find.byKey(const Key('settings-notifications-tile')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Notification Preferences'), findsOneWidget);
         expect(find.byKey(const Key('notif-master-switch')), findsNothing);
         final int initialSchedules = backend.scheduleCalls;
 
-        // Expand header -> does NOT call schedule or cancel.
-        await tester.tap(
-          find.byKey(const Key('settings-notifications-toggle')),
-        );
+        // Navigate to dedicated Notifications page -> does NOT trigger reschedule on open.
+        await tester.tap(find.byKey(const Key('settings-notifications-tile')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('notif-master-switch')), findsOneWidget);
         expect(backend.scheduleCalls, initialSchedules);
@@ -237,13 +237,8 @@ void main() {
         final int schedulesAfterToggle = backend.scheduleCalls;
         expect(schedulesAfterToggle, greaterThan(initialSchedules));
 
-        // Collapse again -> does NOT reschedule or cancel.
-        await tester.ensureVisible(
-          find.byKey(const Key('settings-notifications-toggle')),
-        );
-        await tester.tap(
-          find.byKey(const Key('settings-notifications-toggle')),
-        );
+        // Navigate back -> does NOT reschedule.
+        await tester.pageBack();
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('notif-master-switch')), findsNothing);
         expect(backend.scheduleCalls, schedulesAfterToggle);

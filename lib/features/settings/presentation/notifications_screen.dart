@@ -106,7 +106,26 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ),
       body: ResponsiveListView(
         children: <Widget>[
+          NotificationSettingsSection(
+            extraPreferencesTile: SwitchListTile.adaptive(
+              key: const Key('notif-budget-alerts-switch'),
+              contentPadding: EdgeInsets.zero,
+              value: settingsState.preferences.budgetAlerts,
+              onChanged: settingsState.loaded && !settingsState.saving
+                  ? settingsController.setBudgetAlerts
+                  : null,
+              title: const Text(
+                'Budget progress reminders',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Show budget status highlights when the app refreshes your sheet.',
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x3),
           SurfaceCard(
+            key: const Key('notif-section-history'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -114,10 +133,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   children: <Widget>[
                     Expanded(
                       child: SectionHeader(
-                        title: 'Notification center',
+                        title: 'Notification History',
                         subtitle: 'Reminders, sync status, and important Kanakupillai updates.',
                         leading: Icon(
-                          Icons.notifications_active_outlined,
+                          Icons.history_rounded,
                           color: context.appColors.brandStart,
                         ),
                       ),
@@ -132,32 +151,27 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.x3),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: <Widget>[
+                Wrap(
+                  spacing: AppSpacing.x2,
+                  runSpacing: AppSpacing.x1,
+                  children: <Widget>[
+                    ChoiceChip(
+                      label: const Text('All'),
+                      selected: _selectedFilter == null,
+                      onSelected: (_) => setState(() => _selectedFilter = null),
+                    ),
+                    for (final AppNotificationCategory category
+                        in AppNotificationCategory.values)
                       ChoiceChip(
-                        label: const Text('All'),
-                        selected: _selectedFilter == null,
-                        onSelected: (_) =>
-                            setState(() => _selectedFilter = null),
-                      ),
-                      const SizedBox(width: AppSpacing.x2),
-                      for (final AppNotificationCategory category
-                          in AppNotificationCategory.values) ...<Widget>[
-                        ChoiceChip(
-                          label: Text(category.label),
-                          selected: _selectedFilter == category,
-                          onSelected: (_) => setState(
-                            () => _selectedFilter = _selectedFilter == category
-                                ? null
-                                : category,
-                          ),
+                        label: Text(category.label),
+                        selected: _selectedFilter == category,
+                        onSelected: (_) => setState(
+                          () => _selectedFilter = _selectedFilter == category
+                              ? null
+                              : category,
                         ),
-                        const SizedBox(width: AppSpacing.x2),
-                      ],
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.x3),
                 if (filtered.isEmpty)
@@ -177,43 +191,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.x3),
-          SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                const SectionHeader(
-                  title: 'In-app alerts',
-                  subtitle: 'Control dashboard and budget notifications.',
-                  leading: Icon(
-                    Icons.notifications_outlined,
-                    color: AppColors.brandStart,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.x2),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  value: settingsState.preferences.budgetAlerts,
-                  onChanged: settingsState.loaded && !settingsState.saving
-                      ? settingsController.setBudgetAlerts
-                      : null,
-                  title: const Text('Budget progress reminders'),
-                  subtitle: const Text(
-                    'Show budget status highlights when the app refreshes your sheet.',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.x3),
-          const NotificationSettingsSection(
-            collapsible: true,
-            initiallyExpanded: false,
-          ),
-          const SizedBox(height: AppSpacing.x3),
-          const Text(
+          Text(
             'Daily reminders rotate across 30 unique messages locally on this device without accessing financial amounts.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: context.appColors.textSecondary),
           ),
         ],
       ),

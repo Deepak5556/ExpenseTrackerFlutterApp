@@ -21,12 +21,12 @@ import '../../reports/presentation/monthly_report_screen.dart';
 import '../../reports/presentation/pdf_reports_screen.dart';
 import '../../splits/presentation/splits_settlements_screen.dart';
 import '../appearance_preferences_controller.dart';
+import '../notification_settings_controller.dart';
 import 'appearance_settings_screen.dart';
 import 'budgets_screen.dart';
 import 'categories_screen.dart';
 import 'google_sheets_connection_screen.dart';
 import 'navigation_settings_screen.dart';
-import 'notification_settings_section.dart';
 import 'notifications_screen.dart';
 import 'privacy_screen.dart';
 import 'profile_screen.dart';
@@ -103,10 +103,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final AppearancePreferencesState appearance = ref.watch(
       appearancePreferencesProvider,
     );
-    final AppThemeExtension colors = context.appColors;
+    final NotificationSettingsState notifSettings = ref.watch(
+      notificationSettingsControllerProvider,
+    );
     final int unreadNotifications = ref
         .watch(notificationCenterProvider)
         .unreadCount;
+    final AppThemeExtension colors = context.appColors;
 
     final String displayName = data.displayName.isNotEmpty
         ? data.displayName
@@ -117,6 +120,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ? DateFormat('d MMM, hh:mm a').format(data.lastSyncTime!.toLocal())
         : 'Not synced yet';
 
+    final String notifSummary = !notifSettings.preferences.masterEnabled
+        ? 'Reminders paused · Tap to configure alerts & sounds'
+        : '${notifSettings.preferences.activeSlots.length} daily reminder'
+              '${notifSettings.preferences.activeSlots.length == 1 ? '' : 's'} · '
+              '${notifSettings.preferences.selectedSound.displayName}';
+
     final bool showAccount = _matches(
       'account settings profile google sign out reconnect switch $displayName $email',
     );
@@ -126,17 +135,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final bool showExpenseManagement = _matches(
       'expense management salary monthly budget goal categories people contacts splits settlements',
     );
+    final bool showNotifications = _matches(
+      'notifications reminder preferences schedule history morning afternoon night alerts sounds coin drop cash chime soft bell',
+    );
     final bool showDataSync = _matches(
       'data synchronization sync now google sheets workbook last synced connect',
     );
-    final bool showNotifications = _matches(
-      'notifications reminder preferences schedule center history morning afternoon night alerts',
+    final bool showReports = _matches(
+      'reports monthly pdf export expense income summary download share saved folder',
     );
     final bool showSecurityPrivacy = _matches(
       'security privacy policy data storage permissions google drive',
-    );
-    final bool showReports = _matches(
-      'reports monthly pdf export expense income summary download share saved folder',
     );
     final bool showAbout = _matches(
       'about kanakupillai version 1.0.0 app info license',
@@ -146,10 +155,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         showAccount ||
         showAppearance ||
         showExpenseManagement ||
-        showDataSync ||
         showNotifications ||
-        showSecurityPrivacy ||
+        showDataSync ||
         showReports ||
+        showSecurityPrivacy ||
         showAbout;
 
     return Scaffold(
@@ -167,7 +176,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 controller: _searchController,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Search settings (salary, reports, backup…)',
+                  hintText: 'Search settings (salary, notifications, PDF…)',
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: _query.isNotEmpty
                       ? IconButton(
@@ -188,7 +197,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: EmptyState(
                   icon: Icons.search_off_rounded,
                   title: 'No matching settings',
-                  message: 'Try another keyword like salary, categories, or PDF reports.',
+                  message: 'Try another keyword like salary, notifications, or PDF reports.',
                   actionLabel: 'Clear search',
                   onAction: () {
                     _searchController.clear();
@@ -232,31 +241,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             if (showAppearance)
               SettingsSectionCard(
                 title: 'Appearance',
-                child: ListTile(
+                child: SettingsNavigationTile(
                   key: const Key('settings-appearance-tile'),
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      gradient: colors.brandGradient,
-                      borderRadius: BorderRadius.circular(AppRadius.tile - 4),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.palette_outlined,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                  title: const Text(
-                    'Appearance & Feedback',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    '${appearance.resolvePalette(Theme.of(context).brightness).name} · ${appearance.themeMode.label}',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  icon: Icons.palette_outlined,
+                  iconGradient: colors.brandGradient,
+                  title: 'Appearance & Feedback',
+                  subtitle:
+                      '${appearance.resolvePalette(Theme.of(context).brightness).name} · ${appearance.themeMode.label}',
                   onTap: () => _pushOrNavigate(
                     context,
                     '/appearance',
@@ -353,6 +344,42 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
               ),
+            if (showNotifications)
+              SettingsSectionCard(
+                title: 'Notifications',
+                child: SettingsNavigationTile(
+                  key: const Key('settings-notifications-tile'),
+                  icon: Icons.notifications_active_outlined,
+                  title: 'Notifications',
+                  subtitle: notifSummary,
+                  trailingBadge: unreadNotifications > 0
+                      ? Container(
+                          key: const Key('settings-notif-unread-badge'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.orangePillSurface,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: Text(
+                            '$unreadNotifications',
+                            style: TextStyle(
+                              color: colors.orangePillText,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        )
+                      : null,
+                  onTap: () => _pushOrNavigate(
+                    context,
+                    '/notifications',
+                    const NotificationsScreen(),
+                  ),
+                ),
+              ),
             if (showDataSync)
               SettingsSectionCard(
                 title: 'Data & Synchronization',
@@ -388,50 +415,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
               ),
-            if (showNotifications)
-              SettingsSectionCard(
-                title: 'Notifications',
-                child: Column(
-                  children: <Widget>[
-                    SettingsNavigationTile(
-                      key: const Key('settings-notification-center-tile'),
-                      icon: Icons.notifications_rounded,
-                      title: 'Notification Center',
-                      subtitle: unreadNotifications > 0
-                          ? '$unreadNotifications unread alert${unreadNotifications == 1 ? '' : 's'} · Reminders & sync history'
-                          : 'View history & alert preferences',
-                      onTap: () => _pushOrNavigate(
-                        context,
-                        '/notifications',
-                        const NotificationsScreen(),
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    const SizedBox(height: AppSpacing.x2),
-                    const NotificationSettingsSection(
-                      key: Key('settings-notifications-card'),
-                      collapsible: true,
-                      initiallyExpanded: false,
-                      title: 'Notification Preferences',
-                    ),
-                  ],
-                ),
-              ),
-            if (showSecurityPrivacy)
-              SettingsSectionCard(
-                title: 'Security & Privacy',
-                child: SettingsNavigationTile(
-                  key: const Key('settings-privacy-tile'),
-                  icon: Icons.privacy_tip_rounded,
-                  title: 'Privacy Policy & Data Storage',
-                  subtitle: 'Zero app server · Data stays in your personal Google Sheet',
-                  onTap: () => _pushOrNavigate(
-                    context,
-                    '/privacy',
-                    const PrivacyScreen(),
-                  ),
-                ),
-              ),
             if (showReports)
               SettingsSectionCard(
                 title: 'Reports',
@@ -441,7 +424,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       key: const Key('settings-monthly-reports-tile'),
                       icon: Icons.picture_as_pdf_rounded,
                       title: 'Export Financial Summary PDF',
-                      subtitle: 'Single-page A4 financial summary · Preview, download & share',
+                      subtitle: 'Red-orange multi-page A4 report · Preview, download & share',
                       onTap: () => _pushOrNavigate(
                         context,
                         '/reports',
@@ -463,25 +446,60 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
               ),
+            if (showSecurityPrivacy)
+              SettingsSectionCard(
+                title: 'Security & Privacy',
+                child: SettingsNavigationTile(
+                  key: const Key('settings-privacy-tile'),
+                  icon: Icons.privacy_tip_rounded,
+                  title: 'Privacy Policy & Data Storage',
+                  subtitle: 'Zero app server · Data stays in your personal Google Sheet',
+                  onTap: () => _pushOrNavigate(
+                    context,
+                    '/privacy',
+                    const PrivacyScreen(),
+                  ),
+                ),
+              ),
             if (showAbout)
               SettingsSectionCard(
                 title: 'About',
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: colors.orangePillSurface,
-                    child: Icon(
-                      Icons.account_balance_wallet_rounded,
-                      color: colors.brandStart,
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        gradient: colors.brandGradient,
+                        borderRadius: BorderRadius.circular(AppRadius.tile - 4),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.account_balance_wallet_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
                     ),
-                  ),
-                  title: const Text(
-                    'Kanakupillai',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: const Text(
-                    'Version 1.0.0 · Personal Expense Tracker synced with your Google Drive & Sheets',
-                  ),
+                    const SizedBox(width: AppSpacing.x3),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Kanakupillai',
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Version 1.0.0 · Personal Expense Tracker synced with your Google Drive & Sheets',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             const SizedBox(height: AppSpacing.x4),

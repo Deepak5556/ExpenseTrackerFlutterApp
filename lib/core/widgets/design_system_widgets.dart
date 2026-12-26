@@ -257,7 +257,7 @@ class KpiCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   label.toUpperCase(),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: labelStyle?.copyWith(
                     color: emphasized
@@ -300,7 +300,7 @@ class KpiCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.x1),
           Text(
             detail ?? ' ',
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: detail != null
@@ -482,7 +482,7 @@ class SectionHeader extends StatelessWidget {
             children: <Widget>[
               Text(
                 TextCapitalizer.sentenceCase(title),
-                maxLines: 2,
+                maxLines: 3,
                 softWrap: true,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge,
@@ -491,7 +491,7 @@ class SectionHeader extends StatelessWidget {
                 const SizedBox(height: AppSpacing.x1),
                 Text(
                   TextCapitalizer.sentenceCase(subtitle!),
-                  maxLines: 2,
+                  maxLines: 4,
                   softWrap: true,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall
@@ -719,9 +719,8 @@ class AppBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
     final compact = context.windowSizeClass.isCompact;
-    final double textScale = mediaQuery.textScaler.scale(1.0).clamp(0.9, 1.3);
     final double bottomInset = mediaQuery.padding.bottom;
-    final double baseHeight = (compact ? 62.0 : 66.0) * textScale;
+    final double minHeight = compact ? 60.0 : 64.0;
 
     final AppThemeExtension colors = context.appColors;
     return Container(
@@ -735,8 +734,8 @@ class AppBottomNav extends StatelessWidget {
         AppSpacing.x2,
         includeBottomSafeArea && bottomInset > 0 ? bottomInset : AppSpacing.x1,
       ),
-      child: SizedBox(
-        height: baseHeight,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: minHeight),
         child: Row(
           children: <Widget>[
             for (int i = 0; i < _items.length; i++)

@@ -269,8 +269,8 @@ class _ExpenseJournalAppState extends ConsumerState<ExpenseJournalApp>
         return MediaQuery(
           data: mediaQuery.copyWith(
             textScaler: mediaQuery.textScaler.clamp(
-              minScaleFactor: 0.9,
-              maxScaleFactor: 1.3,
+              minScaleFactor: 0.85,
+              maxScaleFactor: 2.2,
             ),
           ),
           child: child ?? const SizedBox.shrink(),

@@ -14,8 +14,9 @@ import '../core/utils/transaction_deduplicator.dart';
 import '../features/data/expense_data_provider.dart';
 import '../models/expense_category.dart';
 import '../models/expense_transaction.dart';
+import '../models/person_model.dart';
 
-/// All 11 reporting periods supported by the single-page PDF export flow.
+/// All 11 reporting periods supported by the Kanakupillai PDF export flow.
 enum PdfSummaryPeriod {
   today,
   yesterday,
@@ -98,8 +99,12 @@ class SinglePagePdfData {
     required this.highestExpense,
     required this.lowestExpense,
     required this.categories,
+    required this.highestCategory,
+    required this.lowestCategory,
     required this.allTransactions,
+    required this.expenseTransactions,
     required this.displayedTransactions,
+    required this.paidByByTxId,
     required this.omittedTransactionCount,
     required this.storageYear,
     this.storageMonth,
@@ -121,8 +126,12 @@ class SinglePagePdfData {
   final ExpenseTransaction? highestExpense;
   final ExpenseTransaction? lowestExpense;
   final List<SinglePageCategoryRow> categories;
+  final SinglePageCategoryRow? highestCategory;
+  final SinglePageCategoryRow? lowestCategory;
   final List<ExpenseTransaction> allTransactions;
+  final List<ExpenseTransaction> expenseTransactions;
   final List<ExpenseTransaction> displayedTransactions;
+  final Map<String, String> paidByByTxId;
   final int omittedTransactionCount;
   final int storageYear;
   final int? storageMonth;
@@ -131,17 +140,17 @@ class SinglePagePdfData {
   int get displayedTransactionCount => displayedTransactions.length;
 }
 
-/// Read-only financial calculator and strict single-page A4 PDF generator.
+/// Read-only financial calculator and multi-page A4 red-orange PDF generator.
 ///
 /// Guarantees:
-/// - Output is ALWAYS exactly 1 A4 page (`pw.Page`).
-/// - Uses `assets/logo/AppLogo.png` as official Kanakupillai logo.
-/// - Never modifies Google Sheets data or invents placeholder figures.
-/// - Clearly discloses when large transaction sets require partial overview
-///   and supports full CSV export of every filtered record.
+/// - Includes every matching expense transaction across as many A4 pages as needed.
+/// - Uses `assets/logo/AppLogo.png` as the official Kanakupillai logo.
+/// - Never truncates descriptions, categories, or transaction lists.
+/// - Never modifies Google Sheets data or fabricates summary numbers.
 class SinglePagePdfService {
   Uint8List? _cachedLogoBytes;
   pw.ThemeData? _cachedUnicodeTheme;
+  File? _lastTempCsvFile;
 
   static const List<String> monthNames = <String>[
     'January',
@@ -158,15 +167,26 @@ class SinglePagePdfService {
     'December',
   ];
 
-  static const PdfColor _navyPrimary = PdfColor.fromInt(0xFF1E3A8A);
-  static const PdfColor _slateDark = PdfColor.fromInt(0xFF0F172A);
-  static const PdfColor _slateMuted = PdfColor.fromInt(0xFF475569);
-  static const PdfColor _borderGrey = PdfColor.fromInt(0xFFCBD5E1);
-  static const PdfColor _softTint = PdfColor.fromInt(0xFFF8FAFC);
-  static const PdfColor _incomeGreen = PdfColor.fromInt(0xFF15803D);
-  static const PdfColor _expenseRed = PdfColor.fromInt(0xFFB91C1C);
-  static const PdfColor _amberBannerBg = PdfColor.fromInt(0xFFFFFBEB);
-  static const PdfColor _amberBannerBorder = PdfColor.fromInt(0xFFF59E0B);
+  // Kanakupillai official red-orange theme colors matching AppColors
+  static const PdfColor _brandRed = PdfColor.fromInt(0xFFB3260F);
+  static const PdfColor _brandMiddle = PdfColor.fromInt(0xFFC23212);
+  static const PdfColor _brandOrange = PdfColor.fromInt(0xFFC93B12);
+  static const PdfColor _accentOrange = PdfColor.fromInt(0xFFEA580C);
+  static const PdfColor _slateDark = PdfColor.fromInt(0xFF1C1917);
+  static const PdfColor _slateMuted = PdfColor.fromInt(0xFF57534E);
+  static const PdfColor _borderWarm = PdfColor.fromInt(0xFFE7DDD9);
+  static const PdfColor _rowAltBg = PdfColor.fromInt(0xFFFAF7F6);
+  static const PdfColor _peachSurface = PdfColor.fromInt(0xFFFFF4ED);
+  static const PdfColor _roseSurface = PdfColor.fromInt(0xFFFDECEC);
+  static const PdfColor _orangePillBg = PdfColor.fromInt(0xFFFFEADD);
+  static const PdfColor _incomeGreen = PdfColor.fromInt(0xFF0B7A3B);
+  static const PdfColor _expenseRed = PdfColor.fromInt(0xFFB3261E);
+
+  static const pw.LinearGradient _heroGradient = pw.LinearGradient(
+    colors: <PdfColor>[_brandRed, _brandMiddle, _brandOrange],
+    begin: pw.Alignment.topLeft,
+    end: pw.Alignment.bottomRight,
+  );
 
   static DateTime _dayOnly(DateTime d) {
     final DateTime local = d.isUtc ? d.toLocal() : d;
@@ -186,6 +206,23 @@ class SinglePagePdfService {
     final String account = (data.accountName ?? '').trim();
     if (account.isNotEmpty) return account;
     return 'Kanakupillai User';
+  }
+
+  static String _resolvePaidBy(
+    ExpenseTransaction tx,
+    Map<String, String> peopleById,
+  ) {
+    final String id = tx.paidById.trim();
+    if (id.isNotEmpty) {
+      if (id == PersonModel.selfId) return 'Me';
+      final String? matched = peopleById[id];
+      if (matched != null && matched.trim().isNotEmpty) {
+        return TextCapitalizer.label(matched.trim());
+      }
+    }
+    final String raw = tx.paidBy.trim();
+    if (raw.isEmpty || raw.toLowerCase() == PersonModel.selfId) return 'Me';
+    return TextCapitalizer.label(raw);
   }
 
   static PdfSummaryPeriodRange resolveRange({
@@ -229,7 +266,7 @@ class SinglePagePdfService {
           startDate: monday,
           endDate: ref,
           calendarDays: _inclusiveDays(monday, ref),
-          label: 'This Week (${formatDate(monday)} – ${formatDate(ref)})',
+          label: 'This Week (${formatDate(monday)} - ${formatDate(ref)})',
           isAllTime: false,
         );
       case PdfSummaryPeriod.lastWeek:
@@ -253,7 +290,7 @@ class SinglePagePdfService {
           endDate: lastSunday,
           calendarDays: 7,
           label:
-              'Last Week (${formatDate(lastMonday)} – ${formatDate(lastSunday)})',
+              'Last Week (${formatDate(lastMonday)} - ${formatDate(lastSunday)})',
           isAllTime: false,
         );
       case PdfSummaryPeriod.thisMonth:
@@ -315,7 +352,7 @@ class SinglePagePdfService {
           startDate: s,
           endDate: e,
           calendarDays: _inclusiveDays(s, e),
-          label: '${formatDate(s)} – ${formatDate(e)}',
+          label: '${formatDate(s)} - ${formatDate(e)}',
           isAllTime: false,
         );
       case PdfSummaryPeriod.allTime:
@@ -339,13 +376,14 @@ class SinglePagePdfService {
           startDate: earliest,
           endDate: latest,
           calendarDays: _inclusiveDays(earliest, latest),
-          label: 'All Time (${formatDate(earliest)} – ${formatDate(latest)})',
+          label: 'All Time (${formatDate(earliest)} - ${formatDate(latest)})',
           isAllTime: true,
         );
     }
   }
 
-  /// Computes a read-only [SinglePagePdfData] snapshot for the chosen period.
+  /// Computes a read-only [SinglePagePdfData] snapshot for the chosen period,
+  /// preserving EVERY matching expense record and all active expense categories.
   static SinglePagePdfData prepare({
     required ExpenseDataState data,
     required PdfSummaryPeriod period,
@@ -375,6 +413,8 @@ class SinglePagePdfService {
       now: stamp,
     );
 
+    // Filter cleanly using device local calendar dates, sorted chronologically
+    // (oldest -> newest) for clear ledger statement reading.
     final List<ExpenseTransaction> inPeriod =
         cleanAll
             .where((ExpenseTransaction tx) {
@@ -384,10 +424,10 @@ class SinglePagePdfService {
                   !day.isAfter(range.endDate);
             })
             .toList(growable: false)
-          ..sort(
-            (ExpenseTransaction a, ExpenseTransaction b) =>
-                b.occurredAt.compareTo(a.occurredAt),
-          );
+          ..sort((ExpenseTransaction a, ExpenseTransaction b) {
+            final int cmp = a.occurredAt.compareTo(b.occurredAt);
+            return cmp != 0 ? cmp : a.id.compareTo(b.id);
+          });
 
     int totalIncomeMinor = 0;
     int totalExpensesMinor = 0;
@@ -399,14 +439,21 @@ class SinglePagePdfService {
     final Map<String, ExpenseCategory> categoryById = <String, ExpenseCategory>{
       for (final ExpenseCategory cat in data.categories) cat.id.trim(): cat,
     };
+    final Map<String, String> peopleById = <String, String>{
+      for (final PersonModel p in data.people) p.id.trim(): p.name.trim(),
+    };
     final Map<String, _CategoryAccumulator> categoryMap =
         <String, _CategoryAccumulator>{};
+    final List<ExpenseTransaction> expenseTransactions = <ExpenseTransaction>[];
+    final Map<String, String> paidByByTxId = <String, String>{};
 
     for (final ExpenseTransaction tx in inPeriod) {
       if (tx.type == TransactionType.income) {
         totalIncomeMinor += tx.amountMinor;
         incomeCount++;
       } else {
+        expenseTransactions.add(tx);
+        paidByByTxId[tx.id] = _resolvePaidBy(tx, peopleById);
         totalExpensesMinor += tx.amountMinor;
         expenseCount++;
         if (highestExpense == null ||
@@ -434,58 +481,31 @@ class SinglePagePdfService {
       }
     }
 
+    // Include ALL categories that have recorded expenses (never omit any).
     final List<_CategoryAccumulator> sortedCats = categoryMap.values.toList()
       ..sort(
         (_CategoryAccumulator a, _CategoryAccumulator b) =>
             b.totalMinor.compareTo(a.totalMinor),
       );
 
-    final List<SinglePageCategoryRow> categories = <SinglePageCategoryRow>[];
-    if (sortedCats.length <= 6) {
-      for (final _CategoryAccumulator item in sortedCats) {
-        categories.add(
-          SinglePageCategoryRow(
-            categoryName: item.name,
-            totalMinor: item.totalMinor,
-            percentage: totalExpensesMinor <= 0
-                ? 0
-                : (item.totalMinor * 100.0) / totalExpensesMinor,
-            transactionCount: item.count,
-          ),
-        );
-      }
-    } else {
-      for (int i = 0; i < 5; i++) {
-        final _CategoryAccumulator item = sortedCats[i];
-        categories.add(
-          SinglePageCategoryRow(
-            categoryName: item.name,
-            totalMinor: item.totalMinor,
-            percentage: totalExpensesMinor <= 0
-                ? 0
-                : (item.totalMinor * 100.0) / totalExpensesMinor,
-            transactionCount: item.count,
-          ),
-        );
-      }
-      int otherMinor = 0;
-      int otherCount = 0;
-      for (int i = 5; i < sortedCats.length; i++) {
-        otherMinor += sortedCats[i].totalMinor;
-        otherCount += sortedCats[i].count;
-      }
-      categories.add(
+    final List<SinglePageCategoryRow> categories = <SinglePageCategoryRow>[
+      for (final _CategoryAccumulator item in sortedCats)
         SinglePageCategoryRow(
-          categoryName: 'Other Categories',
-          totalMinor: otherMinor,
+          categoryName: item.name,
+          totalMinor: item.totalMinor,
           percentage: totalExpensesMinor <= 0
               ? 0
-              : (otherMinor * 100.0) / totalExpensesMinor,
-          transactionCount: otherCount,
-          isOtherGroup: true,
+              : (item.totalMinor * 100.0) / totalExpensesMinor,
+          transactionCount: item.count,
         ),
-      );
-    }
+    ];
+
+    final SinglePageCategoryRow? highestCategory = categories.isEmpty
+        ? null
+        : categories.first;
+    final SinglePageCategoryRow? lowestCategory = categories.isEmpty
+        ? null
+        : categories.last;
 
     final int totalTransactions = incomeCount + expenseCount;
     final int combinedMinor = totalIncomeMinor + totalExpensesMinor;
@@ -496,13 +516,13 @@ class SinglePagePdfService {
         ? 0
         : (totalExpensesMinor / range.calendarDays).round();
 
-    // Exact A4 single-page transaction row capacity so page never overflows.
-    final int autoRowCapacity = (24 - categories.length).clamp(14, 24);
-    final int maxRows = maxDisplayedTransactionsOverride ?? autoRowCapacity;
-    final List<ExpenseTransaction> displayed = inPeriod.length <= maxRows
-        ? inPeriod
-        : inPeriod.sublist(0, maxRows);
-    final int omittedCount = inPeriod.length - displayed.length;
+    // Respect optional test override if explicitly supplied, otherwise include ALL expenses.
+    final List<ExpenseTransaction> displayed =
+        maxDisplayedTransactionsOverride != null &&
+            expenseTransactions.length > maxDisplayedTransactionsOverride
+        ? expenseTransactions.sublist(0, maxDisplayedTransactionsOverride)
+        : expenseTransactions;
+    final int omittedCount = expenseTransactions.length - displayed.length;
 
     final int storageYear = switch (period) {
       PdfSummaryPeriod.thisMonth => stamp.year,
@@ -545,8 +565,12 @@ class SinglePagePdfService {
       highestExpense: highestExpense,
       lowestExpense: lowestExpense,
       categories: categories,
+      highestCategory: highestCategory,
+      lowestCategory: lowestCategory,
       allTransactions: inPeriod,
+      expenseTransactions: expenseTransactions,
       displayedTransactions: displayed,
+      paidByByTxId: paidByByTxId,
       omittedTransactionCount: omittedCount,
       storageYear: storageYear,
       storageMonth: storageMonth,
@@ -627,14 +651,21 @@ class SinglePagePdfService {
         .replaceAll('\u2212', '-');
   }
 
-  static String _truncate(String value, int maxChars) {
-    final String cleaned = value.trim().replaceAll(RegExp(r'\s+'), ' ');
+  static String _cleanText(String value) =>
+      value.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  static String _compactTitle(String value, int maxChars) {
+    final String cleaned = _cleanText(value);
     if (cleaned.length <= maxChars) return cleaned;
     return '${cleaned.substring(0, maxChars - 1)}…';
   }
 
-  /// Generates a strictly 1-page A4 financial summary PDF.
-  Future<Uint8List> buildSinglePageSummaryPdf(SinglePagePdfData data) async {
+  /// Backwards-compatible entry point delegating to [buildFinancialReportPdf].
+  Future<Uint8List> buildSinglePageSummaryPdf(SinglePagePdfData data) =>
+      buildFinancialReportPdf(data);
+
+  /// Generates a complete multi-page A4 red-orange Kanakupillai Expense Report PDF.
+  Future<Uint8List> buildFinancialReportPdf(SinglePagePdfData data) async {
     final pw.ThemeData? fontTheme = await _loadFontTheme();
     final bool hasUnicodeFont = fontTheme != null;
     final Uint8List? logoBytes = await _loadOfficialLogo();
@@ -649,106 +680,68 @@ class SinglePagePdfService {
     );
 
     final pw.Document doc = pw.Document(
-      title: 'Kanakupillai Financial Summary - ${data.range.label}',
+      title: 'Kanakupillai Expense Report - ${data.range.label}',
       author: 'Kanakupillai',
     );
 
     final String generatedLabel =
-        '${formatDate(data.generatedAt)} · ${DateFormat('HH:mm').format(data.generatedAt)}';
+        '${formatDate(data.generatedAt)} · ${DateFormat('hh:mm a').format(data.generatedAt)}';
 
     doc.addPage(
-      pw.Page(
+      pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.fromLTRB(22, 18, 22, 18),
+        margin: const pw.EdgeInsets.fromLTRB(26, 22, 26, 26),
         theme: fontTheme,
-        build: (pw.Context context) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-            children: <pw.Widget>[
-              _buildHeader(
-                logoImage: logoImage,
-                profileName: data.profileName,
-                periodLabel: data.range.label,
-                generatedLabel: generatedLabel,
-              ),
-              pw.SizedBox(height: 8),
-              _sectionHeader('FINANCIAL SUMMARY'),
-              pw.SizedBox(height: 4),
-              _buildSummaryGrid(data: data, money: money),
-              pw.SizedBox(height: 8),
-              _sectionHeader(
-                'CATEGORY SUMMARY (${data.categories.length} ${data.categories.length == 1 ? 'category' : 'categories'})',
-              ),
-              pw.SizedBox(height: 4),
-              _buildCategoryTable(data: data, money: money),
-              pw.SizedBox(height: 8),
-              _buildTransactionsHeader(data),
-              pw.SizedBox(height: 4),
-              _buildTransactionsTable(data: data, money: money),
-              if (data.isPartialTransactionList) ...<pw.Widget>[
-                pw.SizedBox(height: 5),
-                pw.Container(
-                  padding: const pw.EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: pw.BoxDecoration(
-                    color: _amberBannerBg,
-                    borderRadius: pw.BorderRadius.circular(4),
-                    border: pw.Border.all(
-                      color: _amberBannerBorder,
-                      width: 0.7,
-                    ),
-                  ),
-                  child: pw.Text(
-                    'Note: Showing recent ${data.displayedTransactionCount} of ${data.totalTransactions} transactions '
-                    '(${data.omittedTransactionCount} older transactions not listed to fit one A4 page). '
-                    'Export the complete transaction list as CSV from the Export screen.',
-                    style: pw.TextStyle(
-                      fontSize: 7.5,
-                      fontWeight: pw.FontWeight.bold,
-                      color: _slateDark,
-                    ),
-                  ),
-                ),
-              ] else if (data.totalTransactions > 0) ...<pw.Widget>[
-                pw.SizedBox(height: 4),
-                pw.Text(
-                  'All ${data.totalTransactions} transactions in this period are listed above.',
-                  style: const pw.TextStyle(fontSize: 7.5, color: _slateMuted),
-                ),
-              ],
-              pw.Spacer(),
-              pw.Container(
-                padding: const pw.EdgeInsets.only(top: 5),
-                decoration: const pw.BoxDecoration(
-                  border: pw.Border(
-                    top: pw.BorderSide(color: _borderGrey, width: 0.6),
-                  ),
-                ),
-                child: pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: <pw.Widget>[
-                    pw.Text(
-                      'KANAKUPILLAI · Single-Page Financial Summary · ${data.profileName}',
-                      style: const pw.TextStyle(
-                        fontSize: 7.5,
-                        color: _slateMuted,
-                      ),
-                    ),
-                    pw.Text(
-                      'Page 1 of 1',
-                      style: pw.TextStyle(
-                        fontSize: 7.5,
-                        fontWeight: pw.FontWeight.bold,
-                        color: _navyPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        header: (pw.Context context) {
+          if (context.pageNumber == 1) {
+            return pw.SizedBox.shrink();
+          }
+          return _buildContinuationHeader(
+            periodLabel: data.range.label,
+            profileName: data.profileName,
           );
+        },
+        footer: (pw.Context context) => _buildFooter(
+          profileName: data.profileName,
+          generatedLabel: generatedLabel,
+          pageNumber: context.pageNumber,
+          pagesCount: context.pagesCount,
+        ),
+        build: (pw.Context context) {
+          final List<pw.Widget> content = <pw.Widget>[
+            _buildGradientHeader(
+              logoImage: logoImage,
+              profileName: data.profileName,
+              periodLabel: data.range.label,
+              generatedLabel: generatedLabel,
+            ),
+            pw.SizedBox(height: 14),
+            _sectionHeader('OVERALL FINANCIAL SUMMARY'),
+            pw.SizedBox(height: 8),
+            _buildSummaryGrid(data: data, money: money),
+            pw.SizedBox(height: 14),
+            _sectionHeader(
+              'CATEGORY-WISE EXPENSE ANALYSIS (${data.categories.length})',
+            ),
+            pw.SizedBox(height: 8),
+            ..._buildCategoryAnalysis(data: data, money: money),
+            pw.SizedBox(height: 14),
+            _sectionHeader(
+              'EXPENSE TRANSACTIONS (${data.displayedTransactions.length} ${data.displayedTransactions.length == 1 ? 'record' : 'records'})',
+            ),
+            pw.SizedBox(height: 8),
+          ];
+
+          if (data.displayedTransactions.isEmpty) {
+            content.add(_buildEmptyTransactionsBox());
+          } else {
+            content.add(
+              _buildExpenseTransactionsTable(data: data, money: money),
+            );
+            content.add(pw.SizedBox(height: 8));
+            content.add(_buildPeriodTotalBanner(data: data, money: money));
+          }
+          return content;
         },
       ),
     );
@@ -756,35 +749,33 @@ class SinglePagePdfService {
     return doc.save();
   }
 
-  pw.Widget _buildHeader({
+  pw.Widget _buildGradientHeader({
     required pw.MemoryImage? logoImage,
     required String profileName,
     required String periodLabel,
     required String generatedLabel,
   }) {
     return pw.Container(
-      padding: const pw.EdgeInsets.all(10),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: pw.BoxDecoration(
-        color: PdfColors.white,
-        borderRadius: pw.BorderRadius.circular(6),
-        border: pw.Border.all(color: _navyPrimary, width: 0.9),
+        gradient: _heroGradient,
+        borderRadius: pw.BorderRadius.circular(10),
       ),
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: <pw.Widget>[
           if (logoImage != null) ...<pw.Widget>[
             pw.Container(
-              width: 36,
-              height: 36,
-              padding: const pw.EdgeInsets.all(2),
+              width: 44,
+              height: 44,
+              padding: const pw.EdgeInsets.all(4),
               decoration: pw.BoxDecoration(
                 color: PdfColors.white,
-                borderRadius: pw.BorderRadius.circular(6),
-                border: pw.Border.all(color: _borderGrey, width: 0.6),
+                borderRadius: pw.BorderRadius.circular(8),
               ),
               child: pw.Image(logoImage, fit: pw.BoxFit.contain),
             ),
-            pw.SizedBox(width: 10),
+            pw.SizedBox(width: 12),
           ],
           pw.Expanded(
             child: pw.Column(
@@ -793,43 +784,116 @@ class SinglePagePdfService {
                 pw.Text(
                   'KANAKUPILLAI',
                   style: pw.TextStyle(
-                    fontSize: 14,
+                    fontSize: 16,
                     fontWeight: pw.FontWeight.bold,
-                    color: _navyPrimary,
+                    color: PdfColors.white,
+                    letterSpacing: 0.6,
                   ),
                 ),
-                pw.SizedBox(height: 1),
+                pw.SizedBox(height: 2),
                 pw.Text(
-                  'Personal Financial Summary',
-                  style: pw.TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: pw.FontWeight.bold,
-                    color: _slateDark,
+                  'Expense & Financial Analysis Report',
+                  style: const pw.TextStyle(
+                    fontSize: 10,
+                    color: PdfColor.fromInt(0xFFFCF2EE),
                   ),
                 ),
               ],
             ),
           ),
+          pw.SizedBox(width: 10),
           pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: <pw.Widget>[
               pw.Text(
-                'Prepared for: ${_truncate(profileName, 28)}',
+                'Prepared for: $profileName',
                 style: pw.TextStyle(
-                  fontSize: 8.5,
+                  fontSize: 9,
                   fontWeight: pw.FontWeight.bold,
-                  color: _slateDark,
+                  color: PdfColors.white,
                 ),
               ),
+              pw.SizedBox(height: 2),
               pw.Text(
-                'Period: ${_truncate(periodLabel, 34)}',
-                style: const pw.TextStyle(fontSize: 8, color: _slateMuted),
+                'Period: $periodLabel',
+                style: const pw.TextStyle(
+                  fontSize: 8.5,
+                  color: PdfColor.fromInt(0xFFFCF2EE),
+                ),
               ),
+              pw.SizedBox(height: 2),
               pw.Text(
                 'Generated: $generatedLabel',
-                style: const pw.TextStyle(fontSize: 7.5, color: _slateMuted),
+                style: const pw.TextStyle(
+                  fontSize: 7.5,
+                  color: PdfColor.fromInt(0xFFFDE6DC),
+                ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  pw.Widget _buildContinuationHeader({
+    required String periodLabel,
+    required String profileName,
+  }) {
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(bottom: 10),
+      padding: const pw.EdgeInsets.only(bottom: 6),
+      decoration: const pw.BoxDecoration(
+        border: pw.Border(
+          bottom: pw.BorderSide(color: _brandOrange, width: 1.0),
+        ),
+      ),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: <pw.Widget>[
+          pw.Text(
+            'KANAKUPILLAI · Expense Report',
+            style: pw.TextStyle(
+              fontSize: 8.5,
+              fontWeight: pw.FontWeight.bold,
+              color: _brandRed,
+            ),
+          ),
+          pw.Text(
+            '$periodLabel · $profileName',
+            style: const pw.TextStyle(fontSize: 8, color: _slateMuted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  pw.Widget _buildFooter({
+    required String profileName,
+    required String generatedLabel,
+    required int pageNumber,
+    required int pagesCount,
+  }) {
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(top: 8),
+      padding: const pw.EdgeInsets.only(top: 6),
+      decoration: const pw.BoxDecoration(
+        border: pw.Border(top: pw.BorderSide(color: _borderWarm, width: 0.7)),
+      ),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: <pw.Widget>[
+          pw.Text(
+            'Kanakupillai · $profileName · Generated $generatedLabel',
+            style: const pw.TextStyle(fontSize: 7.5, color: _slateMuted),
+          ),
+          pw.Text(
+            'Page $pageNumber of $pagesCount',
+            style: pw.TextStyle(
+              fontSize: 8,
+              fontWeight: pw.FontWeight.bold,
+              color: _brandRed,
+            ),
           ),
         ],
       ),
@@ -839,14 +903,22 @@ class SinglePagePdfService {
   pw.Widget _sectionHeader(String title) {
     return pw.Row(
       children: <pw.Widget>[
-        pw.Container(width: 3, height: 10, color: _navyPrimary),
-        pw.SizedBox(width: 5),
+        pw.Container(
+          width: 4,
+          height: 12,
+          decoration: pw.BoxDecoration(
+            gradient: _heroGradient,
+            borderRadius: pw.BorderRadius.circular(2),
+          ),
+        ),
+        pw.SizedBox(width: 6),
         pw.Text(
           title,
           style: pw.TextStyle(
-            fontSize: 8.5,
+            fontSize: 9.5,
             fontWeight: pw.FontWeight.bold,
-            color: _navyPrimary,
+            color: _brandRed,
+            letterSpacing: 0.3,
           ),
         ),
       ],
@@ -865,10 +937,10 @@ class SinglePagePdfService {
         : money(data.lowestExpense!.amountMinor);
     final String highestSub = data.highestExpense == null
         ? 'No expenses'
-        : _truncate(data.highestExpense!.title, 18);
+        : _compactTitle(data.highestExpense!.title, 20);
     final String lowestSub = data.lowestExpense == null
         ? 'No expenses'
-        : _truncate(data.lowestExpense!.title, 18);
+        : _compactTitle(data.lowestExpense!.title, 20);
 
     return pw.Column(
       children: <pw.Widget>[
@@ -878,54 +950,74 @@ class SinglePagePdfService {
               'Total Income',
               money(data.totalIncomeMinor),
               valueColor: _incomeGreen,
+              bgColor: _rowAltBg,
             ),
-            pw.SizedBox(width: 5),
+            pw.SizedBox(width: 6),
             _kpiCell(
               'Total Expenses',
               money(data.totalExpensesMinor),
               valueColor: _expenseRed,
+              bgColor: _roseSurface,
             ),
-            pw.SizedBox(width: 5),
+            pw.SizedBox(width: 6),
             _kpiCell(
               'Total Savings',
               money(data.totalSavingsMinor),
               valueColor: data.totalSavingsMinor >= 0
                   ? _incomeGreen
                   : _expenseRed,
+              bgColor: _peachSurface,
             ),
-            pw.SizedBox(width: 5),
-            _kpiCell('Total Transactions', '${data.totalTransactions}'),
-            pw.SizedBox(width: 5),
-            _kpiCell('Avg. Transaction', money(data.averageTransactionMinor)),
+            pw.SizedBox(width: 6),
+            _kpiCell(
+              'Total Transactions',
+              '${data.totalTransactions}',
+              bgColor: _rowAltBg,
+            ),
+            pw.SizedBox(width: 6),
+            _kpiCell(
+              'Avg. Transaction',
+              money(data.averageTransactionMinor),
+              bgColor: _rowAltBg,
+            ),
           ],
         ),
-        pw.SizedBox(height: 5),
+        pw.SizedBox(height: 6),
         pw.Row(
           children: <pw.Widget>[
             _kpiCell(
               'Avg. Daily Expense',
               money(data.averageDailyExpenseMinor),
+              bgColor: _peachSurface,
             ),
-            pw.SizedBox(width: 5),
+            pw.SizedBox(width: 6),
             _kpiCell(
               'Highest Expense',
               highestValue,
               sub: highestSub,
               valueColor: _expenseRed,
+              bgColor: _roseSurface,
             ),
-            pw.SizedBox(width: 5),
-            _kpiCell('Lowest Expense', lowestValue, sub: lowestSub),
-            pw.SizedBox(width: 5),
+            pw.SizedBox(width: 6),
+            _kpiCell(
+              'Lowest Expense',
+              lowestValue,
+              sub: lowestSub,
+              bgColor: _rowAltBg,
+            ),
+            pw.SizedBox(width: 6),
             _kpiCell(
               'Income Txns',
               '${data.incomeCount}',
               valueColor: _incomeGreen,
+              bgColor: _rowAltBg,
             ),
-            pw.SizedBox(width: 5),
+            pw.SizedBox(width: 6),
             _kpiCell(
               'Expense Txns',
               '${data.expenseCount}',
               valueColor: _expenseRed,
+              bgColor: _rowAltBg,
             ),
           ],
         ),
@@ -938,14 +1030,15 @@ class SinglePagePdfService {
     String value, {
     String? sub,
     PdfColor valueColor = _slateDark,
+    PdfColor bgColor = _rowAltBg,
   }) {
     return pw.Expanded(
       child: pw.Container(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 6),
         decoration: pw.BoxDecoration(
-          color: _softTint,
-          borderRadius: pw.BorderRadius.circular(4),
-          border: pw.Border.all(color: _borderGrey, width: 0.6),
+          color: bgColor,
+          borderRadius: pw.BorderRadius.circular(5),
+          border: pw.Border.all(color: _borderWarm, width: 0.6),
         ),
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -955,7 +1048,7 @@ class SinglePagePdfService {
               maxLines: 1,
               style: const pw.TextStyle(fontSize: 7, color: _slateMuted),
             ),
-            pw.SizedBox(height: 1.5),
+            pw.SizedBox(height: 2),
             pw.Text(
               value,
               maxLines: 1,
@@ -966,7 +1059,7 @@ class SinglePagePdfService {
               ),
             ),
             if (sub != null && sub.isNotEmpty) ...<pw.Widget>[
-              pw.SizedBox(height: 1),
+              pw.SizedBox(height: 1.5),
               pw.Text(
                 sub,
                 maxLines: 1,
@@ -979,157 +1072,361 @@ class SinglePagePdfService {
     );
   }
 
-  pw.Widget _buildCategoryTable({
+  List<pw.Widget> _buildCategoryAnalysis({
     required SinglePagePdfData data,
     required String Function(int) money,
   }) {
     if (data.categories.isEmpty) {
-      return pw.Container(
-        padding: const pw.EdgeInsets.all(6),
-        decoration: pw.BoxDecoration(
-          color: _softTint,
-          borderRadius: pw.BorderRadius.circular(4),
-          border: pw.Border.all(color: _borderGrey, width: 0.6),
+      return <pw.Widget>[
+        pw.Container(
+          padding: const pw.EdgeInsets.all(10),
+          decoration: pw.BoxDecoration(
+            color: _rowAltBg,
+            borderRadius: pw.BorderRadius.circular(5),
+            border: pw.Border.all(color: _borderWarm, width: 0.6),
+          ),
+          child: pw.Text(
+            'No expense categories recorded for this reporting period.',
+            style: const pw.TextStyle(fontSize: 8.5, color: _slateMuted),
+          ),
         ),
-        child: pw.Text(
-          'No expense categories recorded for this reporting period.',
-          style: const pw.TextStyle(fontSize: 8, color: _slateMuted),
-        ),
-      );
+      ];
     }
 
-    final List<List<String>> rows = <List<String>>[
-      for (final SinglePageCategoryRow c in data.categories)
-        <String>[
-          _truncate(c.categoryName, 34),
-          '${c.transactionCount}',
-          '${c.percentage.toStringAsFixed(1)}%',
-          money(c.totalMinor),
-        ],
-      <String>[
-        'Grand Total',
-        '${data.expenseCount}',
-        data.totalExpensesMinor > 0 ? '100.0%' : '0.0%',
-        money(data.totalExpensesMinor),
+    final SinglePageCategoryRow? highCat = data.highestCategory;
+    final SinglePageCategoryRow? lowCat = data.lowestCategory;
+
+    final pw.Widget highlightRow = pw.Row(
+      children: <pw.Widget>[
+        if (highCat != null)
+          pw.Expanded(
+            child: pw.Container(
+              padding: const pw.EdgeInsets.symmetric(
+                horizontal: 9,
+                vertical: 6,
+              ),
+              decoration: pw.BoxDecoration(
+                color: _roseSurface,
+                borderRadius: pw.BorderRadius.circular(5),
+                border: pw.Border.all(color: _brandRed, width: 0.7),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: <pw.Widget>[
+                  pw.Text(
+                    'HIGHEST SPENDING CATEGORY',
+                    style: pw.TextStyle(
+                      fontSize: 6.8,
+                      fontWeight: pw.FontWeight.bold,
+                      color: _brandRed,
+                    ),
+                  ),
+                  pw.SizedBox(height: 2),
+                  pw.Text(
+                    '${highCat.categoryName} · ${money(highCat.totalMinor)} (${highCat.percentage.toStringAsFixed(1)}%)',
+                    style: pw.TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: _slateDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (highCat != null && lowCat != null) pw.SizedBox(width: 8),
+        if (lowCat != null)
+          pw.Expanded(
+            child: pw.Container(
+              padding: const pw.EdgeInsets.symmetric(
+                horizontal: 9,
+                vertical: 6,
+              ),
+              decoration: pw.BoxDecoration(
+                color: _peachSurface,
+                borderRadius: pw.BorderRadius.circular(5),
+                border: pw.Border.all(color: _accentOrange, width: 0.7),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: <pw.Widget>[
+                  pw.Text(
+                    'LOWEST SPENDING CATEGORY',
+                    style: pw.TextStyle(
+                      fontSize: 6.8,
+                      fontWeight: pw.FontWeight.bold,
+                      color: _brandOrange,
+                    ),
+                  ),
+                  pw.SizedBox(height: 2),
+                  pw.Text(
+                    '${lowCat.categoryName} · ${money(lowCat.totalMinor)} (${lowCat.percentage.toStringAsFixed(1)}%)',
+                    style: pw.TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: _slateDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
       ],
+    );
+
+    final List<pw.TableRow> rows = <pw.TableRow>[
+      pw.TableRow(
+        repeat: true,
+        decoration: const pw.BoxDecoration(gradient: _heroGradient),
+        children: <pw.Widget>[
+          _tableHeaderCell('Category', align: pw.TextAlign.left),
+          _tableHeaderCell('Transactions', align: pw.TextAlign.right),
+          _tableHeaderCell('Share %', align: pw.TextAlign.right),
+          _tableHeaderCell('Total Amount', align: pw.TextAlign.right),
+        ],
+      ),
+      for (int i = 0; i < data.categories.length; i++)
+        () {
+          final SinglePageCategoryRow c = data.categories[i];
+          final bool isHigh =
+              highCat != null &&
+              c.categoryName == highCat.categoryName &&
+              data.categories.length > 1;
+          final bool isLow =
+              lowCat != null &&
+              c.categoryName == lowCat.categoryName &&
+              data.categories.length > 1 &&
+              !isHigh;
+          final String badge = isHigh
+              ? ' (Highest)'
+              : isLow
+              ? ' (Lowest)'
+              : '';
+          final pw.BoxDecoration rowDeco = isHigh
+              ? const pw.BoxDecoration(color: _roseSurface)
+              : isLow
+              ? const pw.BoxDecoration(color: _peachSurface)
+              : i.isOdd
+              ? const pw.BoxDecoration(color: _rowAltBg)
+              : const pw.BoxDecoration(color: PdfColors.white);
+          return pw.TableRow(
+            decoration: rowDeco,
+            children: <pw.Widget>[
+              _tableBodyCell(
+                '${c.categoryName}$badge',
+                bold: isHigh || isLow,
+                color: isHigh ? _brandRed : _slateDark,
+              ),
+              _tableBodyCell(
+                '${c.transactionCount}',
+                align: pw.TextAlign.right,
+              ),
+              _tableBodyCell(
+                '${c.percentage.toStringAsFixed(1)}%',
+                align: pw.TextAlign.right,
+              ),
+              _tableBodyCell(
+                money(c.totalMinor),
+                align: pw.TextAlign.right,
+                bold: true,
+              ),
+            ],
+          );
+        }(),
+      pw.TableRow(
+        decoration: const pw.BoxDecoration(color: _orangePillBg),
+        children: <pw.Widget>[
+          _tableBodyCell('Grand Total', bold: true, color: _brandRed),
+          _tableBodyCell(
+            '${data.expenseCount}',
+            align: pw.TextAlign.right,
+            bold: true,
+            color: _brandRed,
+          ),
+          _tableBodyCell(
+            data.totalExpensesMinor > 0 ? '100.0%' : '0.0%',
+            align: pw.TextAlign.right,
+            bold: true,
+            color: _brandRed,
+          ),
+          _tableBodyCell(
+            money(data.totalExpensesMinor),
+            align: pw.TextAlign.right,
+            bold: true,
+            color: _brandRed,
+          ),
+        ],
+      ),
     ];
 
-    return pw.TableHelper.fromTextArray(
-      headers: const <String>['Category', 'Count', 'Share %', 'Total Amount'],
-      data: rows,
-      headerStyle: pw.TextStyle(
-        fontSize: 7.5,
-        fontWeight: pw.FontWeight.bold,
-        color: PdfColors.white,
+    return <pw.Widget>[
+      highlightRow,
+      pw.SizedBox(height: 8),
+      pw.Table(
+        border: pw.TableBorder.all(color: _borderWarm, width: 0.6),
+        columnWidths: const <int, pw.TableColumnWidth>{
+          0: pw.FlexColumnWidth(3.2),
+          1: pw.FlexColumnWidth(1.1),
+          2: pw.FlexColumnWidth(1.0),
+          3: pw.FlexColumnWidth(1.6),
+        },
+        defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+        children: rows,
       ),
-      headerDecoration: const pw.BoxDecoration(color: _navyPrimary),
-      cellStyle: const pw.TextStyle(fontSize: 7.5, color: _slateDark),
-      oddRowDecoration: const pw.BoxDecoration(color: _softTint),
-      border: pw.TableBorder.all(color: _borderGrey, width: 0.5),
-      cellPadding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 2.5),
-      columnWidths: const <int, pw.TableColumnWidth>{
-        0: pw.FlexColumnWidth(3.2),
-        1: pw.FlexColumnWidth(0.9),
-        2: pw.FlexColumnWidth(1.0),
-        3: pw.FlexColumnWidth(1.5),
-      },
-      cellAlignments: const <int, pw.Alignment>{
-        0: pw.Alignment.centerLeft,
-        1: pw.Alignment.centerRight,
-        2: pw.Alignment.centerRight,
-        3: pw.Alignment.centerRight,
-      },
+    ];
+  }
+
+  pw.Widget _buildEmptyTransactionsBox() {
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(14),
+      decoration: pw.BoxDecoration(
+        color: _rowAltBg,
+        borderRadius: pw.BorderRadius.circular(6),
+        border: pw.Border.all(color: _borderWarm, width: 0.7),
+      ),
+      child: pw.Text(
+        'No transactions found for this reporting period.',
+        style: const pw.TextStyle(fontSize: 9, color: _slateMuted),
+      ),
     );
   }
 
-  pw.Widget _buildTransactionsHeader(SinglePagePdfData data) {
-    final String heading = data.totalTransactions == 0
-        ? 'TRANSACTION OVERVIEW (0 records)'
-        : data.isPartialTransactionList
-        ? 'TRANSACTION OVERVIEW (Recent ${data.displayedTransactionCount} of ${data.totalTransactions} · Newest First)'
-        : 'COMPLETE TRANSACTION LIST (${data.totalTransactions} of ${data.totalTransactions} · Newest First)';
-    return _sectionHeader(heading);
-  }
-
-  pw.Widget _buildTransactionsTable({
+  pw.Widget _buildExpenseTransactionsTable({
     required SinglePagePdfData data,
     required String Function(int) money,
   }) {
-    if (data.displayedTransactions.isEmpty) {
-      return pw.Container(
-        padding: const pw.EdgeInsets.all(7),
-        decoration: pw.BoxDecoration(
-          color: _softTint,
-          borderRadius: pw.BorderRadius.circular(4),
-          border: pw.Border.all(color: _borderGrey, width: 0.6),
-        ),
-        child: pw.Text(
-          'No income or expense transactions recorded in this period.',
-          style: const pw.TextStyle(fontSize: 8, color: _slateMuted),
-        ),
-      );
-    }
-
     final DateFormat dateFmt = DateFormat('dd MMM yyyy');
-    final List<List<String>> rows = <List<String>>[
+    final List<pw.TableRow> rows = <pw.TableRow>[
+      pw.TableRow(
+        repeat: true,
+        decoration: const pw.BoxDecoration(gradient: _heroGradient),
+        children: <pw.Widget>[
+          _tableHeaderCell('Date', align: pw.TextAlign.left),
+          _tableHeaderCell('Category', align: pw.TextAlign.left),
+          _tableHeaderCell('Description', align: pw.TextAlign.left),
+          _tableHeaderCell('Paid By', align: pw.TextAlign.left),
+          _tableHeaderCell('Amount', align: pw.TextAlign.right),
+        ],
+      ),
       for (int i = 0; i < data.displayedTransactions.length; i++)
         () {
           final ExpenseTransaction tx = data.displayedTransactions[i];
           final String cat = tx.categoryName.trim().isEmpty
               ? 'General'
               : TextCapitalizer.label(tx.categoryName);
-          return <String>[
-            '${i + 1}',
-            dateFmt.format(tx.occurredAt),
-            tx.type == TransactionType.income ? 'Income' : 'Expense',
-            _truncate(cat, 18),
-            _truncate(tx.title, 28),
-            money(tx.amountMinor),
-          ];
+          final String desc = _cleanText(tx.title).isEmpty
+              ? 'Expense'
+              : _cleanText(tx.title);
+          final String paidBy = data.paidByByTxId[tx.id] ?? 'Me';
+          return pw.TableRow(
+            decoration: pw.BoxDecoration(
+              color: i.isOdd ? _rowAltBg : PdfColors.white,
+            ),
+            children: <pw.Widget>[
+              _tableBodyCell(dateFmt.format(tx.occurredAt)),
+              _tableBodyCell(cat),
+              _tableBodyCell(desc),
+              _tableBodyCell(paidBy),
+              _tableBodyCell(
+                money(tx.amountMinor),
+                align: pw.TextAlign.right,
+                bold: true,
+              ),
+            ],
+          );
         }(),
     ];
 
-    return pw.TableHelper.fromTextArray(
-      headers: const <String>[
-        'S.No',
-        'Date',
-        'Type',
-        'Category',
-        'Description',
-        'Amount',
-      ],
-      data: rows,
-      headerStyle: pw.TextStyle(
-        fontSize: 7.5,
-        fontWeight: pw.FontWeight.bold,
-        color: PdfColors.white,
-      ),
-      headerDecoration: const pw.BoxDecoration(color: _navyPrimary),
-      cellStyle: const pw.TextStyle(fontSize: 7.3, color: _slateDark),
-      oddRowDecoration: const pw.BoxDecoration(color: _softTint),
-      border: pw.TableBorder.all(color: _borderGrey, width: 0.45),
-      cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2.2),
+    return pw.Table(
+      border: pw.TableBorder.all(color: _borderWarm, width: 0.55),
       columnWidths: const <int, pw.TableColumnWidth>{
-        0: pw.FlexColumnWidth(0.55),
-        1: pw.FlexColumnWidth(1.25),
-        2: pw.FlexColumnWidth(0.85),
-        3: pw.FlexColumnWidth(1.55),
-        4: pw.FlexColumnWidth(2.4),
-        5: pw.FlexColumnWidth(1.35),
+        0: pw.FlexColumnWidth(1.35),
+        1: pw.FlexColumnWidth(1.65),
+        2: pw.FlexColumnWidth(2.8),
+        3: pw.FlexColumnWidth(1.2),
+        4: pw.FlexColumnWidth(1.5),
       },
-      cellAlignments: const <int, pw.Alignment>{
-        0: pw.Alignment.center,
-        1: pw.Alignment.centerLeft,
-        2: pw.Alignment.centerLeft,
-        3: pw.Alignment.centerLeft,
-        4: pw.Alignment.centerLeft,
-        5: pw.Alignment.centerRight,
-      },
+      defaultVerticalAlignment: pw.TableCellVerticalAlignment.top,
+      children: rows,
     );
   }
 
-  /// Generates RFC-4180 UTF-8 CSV containing EVERY transaction in [data.allTransactions]
-  /// for optional full export when a single-page PDF shows a partial overview.
+  pw.Widget _buildPeriodTotalBanner({
+    required SinglePagePdfData data,
+    required String Function(int) money,
+  }) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: pw.BoxDecoration(
+        color: _peachSurface,
+        borderRadius: pw.BorderRadius.circular(6),
+        border: pw.Border.all(color: _brandRed, width: 0.9),
+      ),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: <pw.Widget>[
+          pw.Text(
+            'Total Expense Amount (${data.displayedTransactions.length} transactions)',
+            style: pw.TextStyle(
+              fontSize: 9,
+              fontWeight: pw.FontWeight.bold,
+              color: _slateDark,
+            ),
+          ),
+          pw.Text(
+            money(data.totalExpensesMinor),
+            style: pw.TextStyle(
+              fontSize: 10.5,
+              fontWeight: pw.FontWeight.bold,
+              color: _brandRed,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static pw.Widget _tableHeaderCell(
+    String text, {
+    pw.TextAlign align = pw.TextAlign.left,
+  }) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      child: pw.Text(
+        text,
+        textAlign: align,
+        style: pw.TextStyle(
+          fontSize: 8,
+          fontWeight: pw.FontWeight.bold,
+          color: PdfColors.white,
+        ),
+      ),
+    );
+  }
+
+  static pw.Widget _tableBodyCell(
+    String text, {
+    pw.TextAlign align = pw.TextAlign.left,
+    bool bold = false,
+    PdfColor color = _slateDark,
+  }) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4.5),
+      child: pw.Text(
+        text,
+        textAlign: align,
+        softWrap: true,
+        style: pw.TextStyle(
+          fontSize: 7.8,
+          fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          color: color,
+          lineSpacing: 1.25,
+        ),
+      ),
+    );
+  }
+
+  /// Generates RFC-4180 UTF-8 CSV containing EVERY transaction in [data.allTransactions].
   String buildTransactionsCsv(SinglePagePdfData data) {
     String csvCell(String raw) {
       final String escaped = raw.replaceAll('"', '""');
@@ -1138,7 +1435,7 @@ class SinglePagePdfService {
 
     final StringBuffer out = StringBuffer('\uFEFF');
     out.writeln(
-      'S.No,Date,Time,Type,Category,Description,Amount,Payment Method,Notes,Transaction ID',
+      'S.No,Date,Time,Type,Category,Description,Paid By,Amount,Payment Method,Notes,Transaction ID',
     );
     final DateFormat dateFmt = DateFormat('yyyy-MM-dd');
     final DateFormat timeFmt = DateFormat('HH:mm');
@@ -1152,6 +1449,7 @@ class SinglePagePdfService {
           csvCell(tx.type == TransactionType.income ? 'Income' : 'Expense'),
           csvCell(TextCapitalizer.label(tx.categoryName)),
           csvCell(tx.title),
+          csvCell(data.paidByByTxId[tx.id] ?? tx.paidBy),
           csvCell((tx.amountMinor / 100).toStringAsFixed(2)),
           csvCell(tx.paymentMethod),
           csvCell(tx.notes),
@@ -1163,13 +1461,29 @@ class SinglePagePdfService {
   }
 
   Future<File> saveTransactionsCsvToTemp(SinglePagePdfData data) async {
+    await cleanupTempArtifacts();
     final String csv = buildTransactionsCsv(data);
     final String base = canonicalFileName(data).replaceAll('.pdf', '_Full.csv');
     final File file = File(
       '${Directory.systemTemp.path}${Platform.pathSeparator}$base',
     );
     await file.writeAsBytes(utf8.encode(csv), flush: true);
+    _lastTempCsvFile = file;
     return file;
+  }
+
+  /// Safely deletes temporary CSV export files generated earlier by this service
+  /// without touching permanent user-saved PDF reports.
+  Future<void> cleanupTempArtifacts() async {
+    final File? previous = _lastTempCsvFile;
+    _lastTempCsvFile = null;
+    if (previous != null) {
+      try {
+        if (await previous.exists()) {
+          await previous.delete();
+        }
+      } catch (_) {}
+    }
   }
 
   Future<void> shareExistingFile(

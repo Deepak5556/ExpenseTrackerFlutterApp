@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,13 +15,22 @@ import '../../../core/utils/finance_calculator.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
+import '../../../models/expense_category.dart';
+import '../../../models/expense_transaction.dart';
+import '../../../models/person_model.dart';
 import '../../../services/pdf_storage_service.dart';
 import '../../../services/single_page_pdf_service.dart';
 import '../../data/expense_data_provider.dart';
 import 'pdf_reports_screen.dart';
 
 final Provider<SinglePagePdfService> singlePagePdfServiceProvider =
-    Provider<SinglePagePdfService>((Ref ref) => SinglePagePdfService());
+    Provider<SinglePagePdfService>((Ref ref) {
+      final SinglePagePdfService service = SinglePagePdfService();
+      ref.onDispose(() {
+        unawaited(service.cleanupTempArtifacts());
+      });
+      return service;
+    });
 
 final Provider<PdfStorageService> pdfStorageServiceProvider =
     Provider<PdfStorageService>((Ref ref) => PdfStorageService());
@@ -46,6 +56,20 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
   bool _busy = false;
   SavedPdfReport? _lastSavedReport;
 
+  // Lightweight memoization so repeated builds (e.g. animations / keyboard)
+  // do not recompute financial summaries unless inputs change.
+  List<ExpenseTransaction>? _memoTx;
+  List<ExpenseCategory>? _memoCats;
+  List<PersonModel>? _memoPeople;
+  String? _memoCurrency;
+  String? _memoProfileName;
+  PdfSummaryPeriod? _memoPeriod;
+  int? _memoYear;
+  int? _memoMonth;
+  DateTime? _memoCustomStart;
+  DateTime? _memoCustomEnd;
+  SinglePagePdfData? _memoData;
+
   static const List<String> _monthNames = SinglePagePdfService.monthNames;
 
   @override
@@ -56,6 +80,46 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
     _month = widget.initialMonth ?? now.month;
     _customStartDate = DateTime(_year, _month, 1);
     _customEndDate = DateTime(_year, _month + 1, 0);
+  }
+
+  SinglePagePdfData _resolvePreparedData(ExpenseDataState data) {
+    final String resolvedProfile = SinglePagePdfService.resolveProfileName(
+      data,
+    );
+    final bool cacheHit =
+        _memoData != null &&
+        identical(_memoTx, data.transactions) &&
+        identical(_memoCats, data.categories) &&
+        identical(_memoPeople, data.people) &&
+        _memoCurrency == data.currency &&
+        _memoProfileName == resolvedProfile &&
+        _memoPeriod == _period &&
+        _memoYear == _year &&
+        _memoMonth == _month &&
+        _memoCustomStart == _customStartDate &&
+        _memoCustomEnd == _customEndDate;
+    if (cacheHit) return _memoData!;
+
+    final SinglePagePdfData computed = SinglePagePdfService.prepare(
+      data: data,
+      period: _period,
+      selectedYear: _year,
+      selectedMonth: _month,
+      customStartDate: _customStartDate,
+      customEndDate: _customEndDate,
+    );
+    _memoTx = data.transactions;
+    _memoCats = data.categories;
+    _memoPeople = data.people;
+    _memoCurrency = data.currency;
+    _memoProfileName = resolvedProfile;
+    _memoPeriod = _period;
+    _memoYear = _year;
+    _memoMonth = _month;
+    _memoCustomStart = _customStartDate;
+    _memoCustomEnd = _customEndDate;
+    _memoData = computed;
+    return computed;
   }
 
   void _validateCustomDates() {
@@ -109,7 +173,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
     try {
       final bytes = await ref
           .read(singlePagePdfServiceProvider)
-          .buildSinglePageSummaryPdf(summaryData);
+          .buildFinancialReportPdf(summaryData);
       if (!mounted) return;
       setState(() => _busy = false);
       final String fileName = SinglePagePdfService.canonicalFileName(
@@ -185,7 +249,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
     try {
       final bytes = await ref
           .read(singlePagePdfServiceProvider)
-          .buildSinglePageSummaryPdf(summaryData);
+          .buildFinancialReportPdf(summaryData);
       final SavedPdfReport saved = await storage.saveReportPdf(
         bytes: bytes,
         year: summaryData.storageYear,
@@ -222,7 +286,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
         singlePagePdfServiceProvider,
       );
       final PdfStorageService storage = ref.read(pdfStorageServiceProvider);
-      final bytes = await pdfService.buildSinglePageSummaryPdf(summaryData);
+      final bytes = await pdfService.buildFinancialReportPdf(summaryData);
       final String fileName = SinglePagePdfService.canonicalFileName(
         summaryData,
       );
@@ -238,9 +302,9 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       await pdfService.shareExistingFile(
         saved.file.path,
         mimeType: 'application/pdf',
-        subject: 'Kanakupillai Summary - ${summaryData.range.label}',
+        subject: 'Kanakupillai Expense Report - ${summaryData.range.label}',
         text:
-            'Kanakupillai Single-Page Financial Summary (${summaryData.profileName}).',
+            'Kanakupillai Expense & Financial Analysis Report (${summaryData.profileName}).',
       );
       if (mounted) {
         setState(() => _busy = false);
@@ -300,15 +364,12 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       years.sort((int a, int b) => b.compareTo(a));
     }
 
-    final SinglePagePdfData summaryData = SinglePagePdfService.prepare(
-      data: data,
-      period: _period,
-      selectedYear: _year,
-      selectedMonth: _month,
-      customStartDate: _customStartDate,
-      customEndDate: _customEndDate,
-    );
-    final bool narrowScreen = MediaQuery.sizeOf(context).width < 360;
+    final SinglePagePdfData summaryData = _resolvePreparedData(data);
+    final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final bool stackActionButtons =
+        MediaQuery.sizeOf(context).width < 360 || textScale >= 1.35;
+    final bool narrowScreen =
+        MediaQuery.sizeOf(context).width < 360 || textScale >= 1.45;
     final bool hasError = _dateRangeError != null;
     final String previewFileName = SinglePagePdfService.canonicalFileName(
       summaryData,
@@ -356,6 +417,42 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
             },
     );
 
+    final Widget previewBtn = OutlinedButton.icon(
+      key: const Key('report-preview-btn'),
+      onPressed: (_busy || hasError) ? null : () => _previewPdf(summaryData),
+      icon: const Icon(Icons.visibility_outlined, size: 18),
+      label: const Text('Preview PDF'),
+    );
+
+    final Widget downloadBtn = FilledButton.icon(
+      key: const Key('report-download-btn'),
+      onPressed: (_busy || hasError) ? null : () => _downloadPdf(summaryData),
+      icon: _busy
+          ? const SizedBox.square(
+              dimension: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : const Icon(Icons.save_alt_rounded, size: 18),
+      label: const Text('Download PDF'),
+    );
+
+    final Widget shareBtn = OutlinedButton.icon(
+      key: const Key('report-share-btn'),
+      onPressed: (_busy || hasError) ? null : () => _sharePdf(summaryData),
+      icon: const Icon(Icons.share_outlined, size: 18),
+      label: const Text('Share PDF'),
+    );
+
+    final Widget savedBtn = OutlinedButton.icon(
+      key: const Key('report-manage-saved-btn'),
+      onPressed: () => _openSavedReportsManager(context),
+      icon: const Icon(Icons.folder_outlined, size: 18),
+      label: const Text('PDF Reports'),
+    );
+
     return Scaffold(
       backgroundColor: colors.pageBackground,
       appBar: AppBar(
@@ -377,7 +474,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
               children: <Widget>[
                 SectionHeader(
                   title: 'Export Financial Summary PDF',
-                  subtitle: 'Compact single-page A4 financial statement with official Kanakupillai branding.',
+                  subtitle: 'Multi-page red-orange A4 expense report with all matching transactions.',
                   leading: Icon(
                     Icons.picture_as_pdf_rounded,
                     color: colors.brandStart,
@@ -430,43 +527,76 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                     ),
                 ] else if (_period == PdfSummaryPeriod.customRange) ...<Widget>[
                   const SizedBox(height: AppSpacing.x3),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          key: const Key('report-custom-start-btn'),
-                          onPressed: _busy
-                              ? null
-                              : () => _pickCustomDate(isStart: true),
-                          icon: const Icon(AppIcons.calendar, size: 16),
-                          label: Text(
-                            _customStartDate == null
-                                ? 'Start Date'
-                                : formatDate(_customStartDate!),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                  if (narrowScreen) ...<Widget>[
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const Key('report-custom-start-btn'),
+                        onPressed: _busy
+                            ? null
+                            : () => _pickCustomDate(isStart: true),
+                        icon: const Icon(AppIcons.calendar, size: 16),
+                        label: Text(
+                          _customStartDate == null
+                              ? 'Start Date'
+                              : formatDate(_customStartDate!),
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.x2),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          key: const Key('report-custom-end-btn'),
-                          onPressed: _busy
-                              ? null
-                              : () => _pickCustomDate(isStart: false),
-                          icon: const Icon(AppIcons.calendar, size: 16),
-                          label: Text(
-                            _customEndDate == null
-                                ? 'End Date'
-                                : formatDate(_customEndDate!),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                    ),
+                    const SizedBox(height: AppSpacing.x2),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const Key('report-custom-end-btn'),
+                        onPressed: _busy
+                            ? null
+                            : () => _pickCustomDate(isStart: false),
+                        icon: const Icon(AppIcons.calendar, size: 16),
+                        label: Text(
+                          _customEndDate == null
+                              ? 'End Date'
+                              : formatDate(_customEndDate!),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ] else
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            key: const Key('report-custom-start-btn'),
+                            onPressed: _busy
+                                ? null
+                                : () => _pickCustomDate(isStart: true),
+                            icon: const Icon(AppIcons.calendar, size: 16),
+                            label: Text(
+                              _customStartDate == null
+                                  ? 'Start Date'
+                                  : formatDate(_customStartDate!),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.x2),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            key: const Key('report-custom-end-btn'),
+                            onPressed: _busy
+                                ? null
+                                : () => _pickCustomDate(isStart: false),
+                            icon: const Icon(AppIcons.calendar, size: 16),
+                            label: Text(
+                              _customEndDate == null
+                                  ? 'End Date'
+                                  : formatDate(_customEndDate!),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   if (_dateRangeError != null) ...<Widget>[
                     const SizedBox(height: AppSpacing.x2),
                     Text(
@@ -541,43 +671,19 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                 ),
                 const SizedBox(height: AppSpacing.x3),
                 Text(
-                  'PDF file: $previewFileName (1 A4 page)',
-                  maxLines: 2,
+                  'PDF file: $previewFileName · Includes all ${summaryData.expenseCount} expenses',
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelSmall
                       ?.copyWith(color: colors.textSecondary),
                 ),
-                if (summaryData.isPartialTransactionList) ...<Widget>[
+                if (summaryData.totalTransactions > 0) ...<Widget>[
                   const SizedBox(height: AppSpacing.x2),
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.x2),
-                    decoration: BoxDecoration(
-                      color: colors.amberPillSurface,
-                      borderRadius: BorderRadius.circular(AppRadius.tile),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          '1-page PDF shows the latest ${summaryData.displayedTransactionCount} of '
-                          '${summaryData.totalTransactions} transactions (${summaryData.omittedTransactionCount} older omitted).',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: colors.amberPillText,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                        const SizedBox(height: 4),
-                        TextButton.icon(
-                          key: const Key('report-export-csv-btn'),
-                          onPressed: _busy
-                              ? null
-                              : () => _exportCsv(summaryData),
-                          icon: const Icon(Icons.table_view_rounded, size: 16),
-                          label: const Text('Export Complete Transactions CSV'),
-                        ),
-                      ],
-                    ),
+                  TextButton.icon(
+                    key: const Key('report-export-csv-btn'),
+                    onPressed: _busy ? null : () => _exportCsv(summaryData),
+                    icon: const Icon(Icons.table_view_rounded, size: 16),
+                    label: const Text('Export Complete Transactions CSV'),
                   ),
                 ],
                 if (_lastSavedReport != null) ...<Widget>[
@@ -591,63 +697,31 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                   ),
                 ],
                 const SizedBox(height: AppSpacing.x4),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        key: const Key('report-preview-btn'),
-                        onPressed: (_busy || hasError)
-                            ? null
-                            : () => _previewPdf(summaryData),
-                        icon: const Icon(Icons.visibility_outlined, size: 18),
-                        label: const Text('Preview PDF'),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.x2),
-                    Expanded(
-                      child: FilledButton.icon(
-                        key: const Key('report-download-btn'),
-                        onPressed: (_busy || hasError)
-                            ? null
-                            : () => _downloadPdf(summaryData),
-                        icon: _busy
-                            ? const SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.save_alt_rounded, size: 18),
-                        label: const Text('Download PDF'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.x2),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        key: const Key('report-share-btn'),
-                        onPressed: (_busy || hasError)
-                            ? null
-                            : () => _sharePdf(summaryData),
-                        icon: const Icon(Icons.share_outlined, size: 18),
-                        label: const Text('Share PDF'),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.x2),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        key: const Key('report-manage-saved-btn'),
-                        onPressed: () => _openSavedReportsManager(context),
-                        icon: const Icon(Icons.folder_outlined, size: 18),
-                        label: const Text('PDF Reports'),
-                      ),
-                    ),
-                  ],
-                ),
+                if (stackActionButtons) ...<Widget>[
+                  SizedBox(width: double.infinity, child: previewBtn),
+                  const SizedBox(height: AppSpacing.x2),
+                  SizedBox(width: double.infinity, child: downloadBtn),
+                  const SizedBox(height: AppSpacing.x2),
+                  SizedBox(width: double.infinity, child: shareBtn),
+                  const SizedBox(height: AppSpacing.x2),
+                  SizedBox(width: double.infinity, child: savedBtn),
+                ] else ...<Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(child: previewBtn),
+                      const SizedBox(width: AppSpacing.x2),
+                      Expanded(child: downloadBtn),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
+                  Row(
+                    children: <Widget>[
+                      Expanded(child: shareBtn),
+                      const SizedBox(width: AppSpacing.x2),
+                      Expanded(child: savedBtn),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.x2),
                 Align(
                   alignment: Alignment.centerRight,

@@ -545,6 +545,8 @@ class SettingsNavigationTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.iconGradient,
+    this.trailingBadge,
     super.key,
   });
 
@@ -552,16 +554,72 @@ class SettingsNavigationTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final Gradient? iconGradient;
+  final Widget? trailingBadge;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, color: context.appColors.brandStart),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: subtitle.isEmpty ? null : Text(subtitle),
-      trailing: const Icon(Icons.chevron_right_rounded),
+    final AppThemeExtension colors = context.appColors;
+    return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.tile),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  gradient: iconGradient,
+                  color: iconGradient == null ? colors.orangePillSurface : null,
+                  borderRadius: BorderRadius.circular(AppRadius.tile - 4),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  icon,
+                  color: iconGradient != null
+                      ? Colors.white
+                      : colors.brandStart,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.x3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: colors.textSecondary),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (trailingBadge != null) ...<Widget>[
+                const SizedBox(width: AppSpacing.x2),
+                trailingBadge!,
+              ],
+              const SizedBox(width: AppSpacing.x1),
+              Icon(Icons.chevron_right_rounded, color: colors.textSecondary),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
