@@ -23,6 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pdf/pdf.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakePdfStorageService extends PdfStorageService {
@@ -98,10 +99,9 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  group('Phase 1 — PDF Themes & Custom Header Image Validation', () {
-    test('All 6 PDF themes generate valid PDFs including sample previews & custom PNGs', () async {
+  group('Phase 1 — Pure White PDF Themes & Permanent App Logo', () {
+    test('All PDF themes use pure white page/header backgrounds and generate valid PDFs with sample previews', () async {
       final PdfReportService reportService = PdfReportService();
-      final Uint8List png = _minimalValidPng();
 
       final ExpenseDataState seeded = ExpenseDataState(
         spreadsheetId: 's1',
@@ -134,17 +134,20 @@ void main() {
 
       expect(PdfThemes.all.length, 6);
       for (final PdfThemeSpec theme in PdfThemes.all) {
+        expect(theme.id, isNot('dark_premium'));
+        expect(theme.pageBg, PdfColors.white);
+        expect(theme.headerBg, PdfColors.white);
+        expect(theme.cardBg, PdfColors.white);
+
         final Uint8List samplePdf = await reportService.buildThemeSamplePdf(
           theme,
           profileName: 'Deepak',
-          customImageBytes: png,
         );
         expect(String.fromCharCodes(samplePdf.take(4)), '%PDF');
 
         final Uint8List reportPdf = await reportService.buildReportPdf(
           report,
           theme: theme,
-          customImageBytes: png,
         );
         expect(String.fromCharCodes(reportPdf.take(4)), '%PDF');
       }
@@ -372,28 +375,16 @@ void main() {
         await tester.tap(find.byKey(const Key('pdf-choose-theme-btn')));
         await tester.pumpAndSettle();
 
+        expect(
+          find.byKey(const Key('pdf-custom-image-url-field')),
+          findsNothing,
+        );
+        expect(find.byKey(const Key('pdf-pick-local-image-btn')), findsNothing);
+        expect(find.text('Official Kanakupillai App Logo'), findsOneWidget);
+
         await tester.tap(find.byKey(const Key('pdf-theme-card-modern_green')));
         await tester.pump();
 
-        await tester.ensureVisible(
-          find.byKey(const Key('pdf-custom-image-url-field')),
-        );
-        await tester.enterText(
-          find.byKey(const Key('pdf-custom-image-url-field')),
-          'invalid-url',
-        );
-        await tester.ensureVisible(
-          find.byKey(const Key('pdf-validate-url-btn')),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('pdf-validate-url-btn')));
-        await tester.pump();
-        expect(find.byKey(const Key('pdf-image-error-text')), findsOneWidget);
-
-        await tester.enterText(
-          find.byKey(const Key('pdf-custom-image-url-field')),
-          '',
-        );
         await tester.ensureVisible(
           find.byKey(const Key('pdf-theme-apply-btn')),
         );

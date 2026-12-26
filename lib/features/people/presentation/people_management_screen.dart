@@ -10,6 +10,7 @@ import '../../../core/theme/app_icons.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/sharing_calculator.dart';
+import '../../../core/widgets/app_pagination_bar.dart';
 import '../../../core/widgets/common_ui.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/person_picker_sheets.dart';
@@ -32,6 +33,8 @@ class _PeopleManagementScreenState
   Timer? _debounce;
   String _query = '';
   bool _showArchived = false;
+  int _pageIndex = 0;
+  int _pageSize = 20;
 
   @override
   void dispose() {
@@ -44,11 +47,19 @@ class _PeopleManagementScreenState
     _debounce?.cancel();
     final int count = ref.read(expenseDataProvider).people.length;
     if (value.isEmpty || count < 40) {
-      setState(() => _query = value);
+      setState(() {
+        _query = value;
+        _pageIndex = 0;
+      });
       return;
     }
     _debounce = Timer(const Duration(milliseconds: 120), () {
-      if (mounted) setState(() => _query = value);
+      if (mounted) {
+        setState(() {
+          _query = value;
+          _pageIndex = 0;
+        });
+      }
     });
   }
 
@@ -143,6 +154,11 @@ class _PeopleManagementScreenState
             (PersonModel a, PersonModel b) =>
                 a.name.toLowerCase().compareTo(b.name.toLowerCase()),
           );
+    final PaginatedSlice<PersonModel> pageSlice = ListPaginator.paginate(
+      filtered,
+      pageIndex: _pageIndex,
+      pageSize: _pageSize,
+    );
 
     return Scaffold(
       backgroundColor: context.appColors.pageBackground,
@@ -198,7 +214,10 @@ class _PeopleManagementScreenState
                     FilterChip(
                       label: const Text('Show archived'),
                       selected: _showArchived,
-                      onSelected: (bool v) => setState(() => _showArchived = v),
+                      onSelected: (bool v) => setState(() {
+                        _showArchived = v;
+                        _pageIndex = 0;
+                      }),
                     ),
                   ],
                 ),
@@ -228,11 +247,30 @@ class _PeopleManagementScreenState
                       AppSpacing.x4,
                       96,
                     ),
-                    itemCount: filtered.length,
+                    itemCount: pageSlice.items.length + 1,
                     separatorBuilder: (BuildContext context, int index) =>
                         const SizedBox(height: AppSpacing.x2),
                     itemBuilder: (BuildContext context, int index) {
-                      final PersonModel person = filtered[index];
+                      if (index == pageSlice.items.length) {
+                        return AppPaginationBar(
+                          key: const Key('people-pagination-bar'),
+                          previousKey: const Key('people-prev-page-btn'),
+                          nextKey: const Key('people-next-page-btn'),
+                          currentPage: pageSlice.pageIndex,
+                          totalPages: pageSlice.totalPages,
+                          totalItems: pageSlice.totalItems,
+                          pageSize: pageSlice.pageSize,
+                          startOrdinal: pageSlice.startOrdinal,
+                          endOrdinal: pageSlice.endOrdinal,
+                          onPageSelected: (int page) =>
+                              setState(() => _pageIndex = page),
+                          onPageSizeChanged: (int size) => setState(() {
+                            _pageSize = size;
+                            _pageIndex = 0;
+                          }),
+                        );
+                      }
+                      final PersonModel person = pageSlice.items[index];
                       final PersonBalanceSummary? balance = summary
                           .summaryForPerson(person.id);
                       return _PersonManagementCard(

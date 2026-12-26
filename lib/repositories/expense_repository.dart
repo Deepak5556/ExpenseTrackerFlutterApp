@@ -114,7 +114,7 @@ class ExpenseRepository {
       final List<List<List<Object?>>> ranges = await _sheets.readMultipleRanges(
         client,
         id,
-        const <String>['Transactions!A:R', 'Categories!A:E', 'Settings!A:B'],
+        const <String>['Transactions!A:T', 'Categories!A:E', 'Settings!A:B'],
       );
       final List<List<Object?>> transactionRows = ranges[0];
       final List<List<Object?>> categoryRows = ranges[1];
@@ -176,6 +176,8 @@ class ExpenseRepository {
     SplitMethod splitMethod = SplitMethod.equally,
     String allocationRef = '',
     String incomeFrom = '',
+    String incomeById = '',
+    String receivedById = '',
   }) async {
     final String id = _requireSpreadsheet();
     final ExpenseTransaction item = ExpenseTransaction(
@@ -196,18 +198,20 @@ class ExpenseRepository {
       splitMethod: splitMethod,
       allocationRef: allocationRef.trim(),
       incomeFrom: incomeFrom.trim(),
+      incomeById: incomeById.trim(),
+      receivedById: receivedById.trim(),
     );
     final google_auth.AuthClient client = await _auth.authorizedClient();
     try {
       final List<Object?> row = item.toFullSheetRow();
       await appendWithIdempotencyCheck(
-        append: () => _sheets.appendRow(client, id, 'Transactions!A:R', row),
+        append: () => _sheets.appendRow(client, id, 'Transactions!A:T', row),
         alreadyExists: () async {
           final List<List<Object?>> existing = await _sheets.readRows(
             client,
             id,
             'Transactions',
-            'A:R',
+            'A:T',
           );
           return existing
               .skip(1)
@@ -231,7 +235,7 @@ class ExpenseRepository {
         client,
         id,
         'Transactions',
-        'A:R',
+        'A:T',
       );
       final String cleanId = item.id.trim();
       final int index = rows.indexWhere(
@@ -268,7 +272,7 @@ class ExpenseRepository {
       await _sheets.updateRow(
         client,
         id,
-        'Transactions!A${index + 1}:R${index + 1}',
+        'Transactions!A${index + 1}:T${index + 1}',
         row,
       );
       return ExpenseTransaction.fromSheetRow(row);
@@ -290,7 +294,7 @@ class ExpenseRepository {
         client,
         id,
         'Transactions',
-        'A:R',
+        'A:T',
       );
       final List<int> matchingIndices = <int>[];
       for (int i = 1; i < rows.length; i++) {
@@ -649,5 +653,7 @@ phase4.TransactionModel _toPhase4(ExpenseTransaction transaction) {
     splitMethod: transaction.splitMethod,
     allocationRef: transaction.allocationRef,
     incomeFrom: transaction.incomeFrom,
+    incomeById: transaction.incomeById,
+    receivedById: transaction.receivedById,
   );
 }

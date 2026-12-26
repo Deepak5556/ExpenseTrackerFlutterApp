@@ -18,7 +18,6 @@ import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../services/pdf_report_service.dart';
 import '../../../services/pdf_storage_service.dart';
-import '../../../services/pdf_theme_image_service.dart';
 import '../../data/expense_data_provider.dart';
 import '../../settings/appearance_preferences_controller.dart';
 import 'pdf_reports_screen.dart';
@@ -28,9 +27,6 @@ final Provider<PdfReportService> pdfReportServiceProvider =
 
 final Provider<PdfStorageService> pdfStorageServiceProvider =
     Provider<PdfStorageService>((Ref ref) => PdfStorageService());
-
-final Provider<PdfThemeImageService> pdfThemeImageServiceProvider =
-    Provider<PdfThemeImageService>((Ref ref) => PdfThemeImageService());
 
 class MonthlyReportScreen extends ConsumerStatefulWidget {
   const MonthlyReportScreen({this.initialYear, this.initialMonth, super.key});
@@ -73,17 +69,6 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
     _month = widget.initialMonth ?? now.month;
   }
 
-  Future<Uint8List?> _resolveActiveCustomImage(
-    AppearancePreferencesState prefs,
-  ) {
-    return ref
-        .read(pdfThemeImageServiceProvider)
-        .resolveOptionalImageBytes(
-          localPath: prefs.pdfCustomLocalImagePath,
-          imageUrl: prefs.pdfCustomImageUrl,
-        );
-  }
-
   Future<void> _openPdfThemeDialog(
     BuildContext context,
     AppearancePreferencesState currentPrefs,
@@ -93,28 +78,14 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       context: context,
       builder: (_) => _PdfThemeCustomizationDialog(
         initialThemeId: currentPrefs.pdfThemeId,
-        initialImageUrl: currentPrefs.pdfCustomImageUrl,
-        initialLocalImagePath: currentPrefs.pdfCustomLocalImagePath,
         profileName: profileName,
-        imageService: ref.read(pdfThemeImageServiceProvider),
         reportService: ref.read(pdfReportServiceProvider),
-        onApply:
-            ({
-              required String themeId,
-              required String? imageUrl,
-              required String? localImagePath,
-            }) async {
-              final AppearancePreferencesController ctrl = ref.read(
-                appearancePreferencesProvider.notifier,
-              );
-              await ctrl.setPdfTheme(themeId);
-              await ctrl.setPdfCustomImage(
-                imageUrl: imageUrl,
-                clearUrl: imageUrl == null || imageUrl.isEmpty,
-                localImagePath: localImagePath,
-                clearLocal: localImagePath == null || localImagePath.isEmpty,
-              );
-            },
+        onApply: ({required String themeId}) async {
+          final AppearancePreferencesController ctrl = ref.read(
+            appearancePreferencesProvider.notifier,
+          );
+          await ctrl.setPdfTheme(themeId);
+        },
       ),
     );
   }
@@ -125,12 +96,10 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       final AppearancePreferencesState prefs = ref.read(
         appearancePreferencesProvider,
       );
-      final Uint8List? imageBytes = await _resolveActiveCustomImage(prefs);
       final PdfReportService service = ref.read(pdfReportServiceProvider);
       final Uint8List bytes = await service.buildReportPdf(
         report,
         theme: prefs.resolvedPdfTheme,
-        customImageBytes: imageBytes,
       );
       if (!mounted) return;
       setState(() => _busy = false);
@@ -202,14 +171,9 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       final AppearancePreferencesState prefs = ref.read(
         appearancePreferencesProvider,
       );
-      final Uint8List? imageBytes = await _resolveActiveCustomImage(prefs);
       final Uint8List bytes = await ref
           .read(pdfReportServiceProvider)
-          .buildReportPdf(
-            report,
-            theme: prefs.resolvedPdfTheme,
-            customImageBytes: imageBytes,
-          );
+          .buildReportPdf(report, theme: prefs.resolvedPdfTheme);
       final SavedPdfReport saved = await storage.saveReportPdf(
         bytes: bytes,
         year: report.year,
@@ -240,12 +204,10 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       final AppearancePreferencesState prefs = ref.read(
         appearancePreferencesProvider,
       );
-      final Uint8List? imageBytes = await _resolveActiveCustomImage(prefs);
       final PdfReportService reportService = ref.read(pdfReportServiceProvider);
       final Uint8List bytes = await reportService.buildReportPdf(
         report,
         theme: prefs.resolvedPdfTheme,
-        customImageBytes: imageBytes,
       );
       final SavedPdfReport saved = await ref
           .read(pdfStorageServiceProvider)
@@ -463,9 +425,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                             child: Icon(
                               Icons.description_outlined,
                               size: 18,
-                              color: activePdfTheme.id == 'dark_premium'
-                                  ? activePdfTheme.uiSecondary
-                                  : Colors.white,
+                              color: Colors.white,
                             ),
                           ),
                           const SizedBox(width: AppSpacing.x3),
@@ -477,22 +437,16 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                                   activePdfTheme.name,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     fontWeight: FontWeight.w700,
-                                    color: activePdfTheme.id == 'dark_premium'
-                                        ? Colors.white
-                                        : const Color(0xFF1C1917),
+                                    color: Color(0xFF0F172A),
                                   ),
                                 ),
-                                Text(
-                                  prefs.hasCustomPdfImage
-                                      ? 'Custom header logo attached'
-                                      : 'Official Kanakupillai App Logo active',
+                                const Text(
+                                  'Pure white layout · Official Kanakupillai App Logo',
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: activePdfTheme.id == 'dark_premium'
-                                        ? Colors.white70
-                                        : const Color(0xFF57534E),
+                                    color: Color(0xFF475569),
                                   ),
                                 ),
                               ],
@@ -716,26 +670,15 @@ class _SummaryChip extends StatelessWidget {
 class _PdfThemeCustomizationDialog extends StatefulWidget {
   const _PdfThemeCustomizationDialog({
     required this.initialThemeId,
-    required this.initialImageUrl,
-    required this.initialLocalImagePath,
     required this.profileName,
-    required this.imageService,
     required this.reportService,
     required this.onApply,
   });
 
   final String initialThemeId;
-  final String? initialImageUrl;
-  final String? initialLocalImagePath;
   final String profileName;
-  final PdfThemeImageService imageService;
   final PdfReportService reportService;
-  final Future<void> Function({
-    required String themeId,
-    required String? imageUrl,
-    required String? localImagePath,
-  })
-  onApply;
+  final Future<void> Function({required String themeId}) onApply;
 
   @override
   State<_PdfThemeCustomizationDialog> createState() =>
@@ -745,102 +688,12 @@ class _PdfThemeCustomizationDialog extends StatefulWidget {
 class _PdfThemeCustomizationDialogState
     extends State<_PdfThemeCustomizationDialog> {
   late String _selectedThemeId;
-  late TextEditingController _urlController;
-  String? _localImagePath;
-  Uint8List? _previewImageBytes;
-  String? _imageError;
-  bool _loadingImage = false;
   bool _generatingPreview = false;
 
   @override
   void initState() {
     super.initState();
     _selectedThemeId = widget.initialThemeId;
-    _localImagePath = widget.initialLocalImagePath;
-    _urlController = TextEditingController(text: widget.initialImageUrl ?? '');
-    Future<void>.microtask(_loadInitialPreview);
-  }
-
-  @override
-  void dispose() {
-    _urlController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadInitialPreview() async {
-    final Uint8List? bytes = await widget.imageService
-        .resolveOptionalImageBytes(
-          localPath: _localImagePath,
-          imageUrl: _urlController.text,
-        );
-    if (mounted && bytes != null) {
-      setState(() => _previewImageBytes = bytes);
-    }
-  }
-
-  Future<void> _validateAndPreviewUrl() async {
-    final String raw = _urlController.text.trim();
-    final String? err = PdfThemeImageService.validateImageUrl(raw);
-    if (err != null) {
-      setState(() {
-        _imageError = err;
-        _previewImageBytes = null;
-      });
-      return;
-    }
-    setState(() {
-      _loadingImage = true;
-      _imageError = null;
-    });
-    try {
-      final Uint8List bytes = await widget.imageService.fetchAndValidateUrl(
-        raw,
-      );
-      if (!mounted) return;
-      setState(() {
-        _previewImageBytes = bytes;
-        _localImagePath = null;
-        _loadingImage = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loadingImage = false;
-        _previewImageBytes = null;
-        _imageError = e.toString();
-      });
-    }
-  }
-
-  Future<void> _pickLocalImage() async {
-    setState(() {
-      _loadingImage = true;
-      _imageError = null;
-    });
-    try {
-      final String? pickedPath = await widget.imageService.pickLocalImage();
-      if (!mounted) return;
-      if (pickedPath == null) {
-        setState(() => _loadingImage = false);
-        return;
-      }
-      final Uint8List bytes = await widget.imageService.loadLocalImage(
-        pickedPath,
-      );
-      if (!mounted) return;
-      setState(() {
-        _localImagePath = pickedPath;
-        _urlController.clear();
-        _previewImageBytes = bytes;
-        _loadingImage = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loadingImage = false;
-        _imageError = e.toString();
-      });
-    }
   }
 
   Future<void> _previewSamplePdf() async {
@@ -850,7 +703,6 @@ class _PdfThemeCustomizationDialogState
       final Uint8List pdfBytes = await widget.reportService.buildThemeSamplePdf(
         theme,
         profileName: widget.profileName,
-        customImageBytes: _previewImageBytes,
       );
       if (!mounted) return;
       setState(() => _generatingPreview = false);
@@ -878,7 +730,7 @@ class _PdfThemeCustomizationDialogState
   Widget build(BuildContext context) {
     final AppThemeExtension colors = context.appColors;
     return AlertDialog(
-      title: const Text('Customize PDF Theme'),
+      title: const Text('PDF Accent Theme'),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -927,20 +779,16 @@ class _PdfThemeCustomizationDialogState
                               children: <Widget>[
                                 Text(
                                   theme.name,
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     fontWeight: FontWeight.w700,
-                                    color: theme.id == 'dark_premium'
-                                        ? Colors.white
-                                        : const Color(0xFF1C1917),
+                                    color: Color(0xFF0F172A),
                                   ),
                                 ),
                                 Text(
                                   theme.description,
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     fontSize: 11.5,
-                                    color: theme.id == 'dark_premium'
-                                        ? Colors.white70
-                                        : const Color(0xFF57534E),
+                                    color: Color(0xFF475569),
                                   ),
                                 ),
                               ],
@@ -958,12 +806,6 @@ class _PdfThemeCustomizationDialogState
                   ),
                 ),
               const SizedBox(height: AppSpacing.x2),
-              Text(
-                'Header Logo (Official App Logo by Default)',
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: AppSpacing.x1),
               Container(
                 padding: const EdgeInsets.all(AppSpacing.x2),
                 decoration: BoxDecoration(
@@ -975,44 +817,27 @@ class _PdfThemeCustomizationDialogState
                   children: <Widget>[
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: _previewImageBytes != null
-                          ? Image.memory(
-                              _previewImageBytes!,
-                              width: 44,
-                              height: 44,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) => Image.asset(
-                                'assets/logo/AppLogo.png',
-                                width: 44,
-                                height: 44,
-                                fit: BoxFit.contain,
-                              ),
-                            )
-                          : Image.asset(
-                              'assets/logo/AppLogo.png',
-                              width: 44,
-                              height: 44,
-                              fit: BoxFit.contain,
-                            ),
+                      child: Image.asset(
+                        'assets/logo/AppLogo.png',
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.contain,
+                      ),
                     ),
                     const SizedBox(width: AppSpacing.x3),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text(
-                            _previewImageBytes != null
-                                ? 'Custom header logo'
-                                : 'Official Kanakupillai App Logo',
-                            style: const TextStyle(
+                          const Text(
+                            'Official Kanakupillai App Logo',
+                            style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 13,
                             ),
                           ),
                           Text(
-                            _previewImageBytes != null
-                                ? 'Tap "Restore Default App Logo" to switch back.'
-                                : 'Included automatically in every PDF header.',
+                            'Permanent default header logo for clean white PDF statements.',
                             style: TextStyle(
                               fontSize: 11.5,
                               color: colors.textSecondary,
@@ -1025,69 +850,12 @@ class _PdfThemeCustomizationDialogState
                 ),
               ),
               const SizedBox(height: AppSpacing.x2),
-              TextField(
-                key: const Key('pdf-custom-image-url-field'),
-                controller: _urlController,
-                keyboardType: TextInputType.url,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Optional custom logo URL (https://...)',
-                  hintText: 'https://example.com/logo.png',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.x2),
-              Wrap(
-                spacing: AppSpacing.x2,
-                runSpacing: AppSpacing.x1,
-                children: <Widget>[
-                  OutlinedButton.icon(
-                    key: const Key('pdf-validate-url-btn'),
-                    onPressed: _loadingImage ? null : _validateAndPreviewUrl,
-                    icon: const Icon(Icons.image_search_outlined, size: 16),
-                    label: Text(_loadingImage ? 'Loading…' : 'Preview URL'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const Key('pdf-pick-local-image-btn'),
-                    onPressed: _loadingImage ? null : _pickLocalImage,
-                    icon: const Icon(Icons.photo_library_outlined, size: 16),
-                    label: const Text('Local Image'),
-                  ),
-                  if (_previewImageBytes != null ||
-                      _urlController.text.isNotEmpty ||
-                      _localImagePath != null)
-                    TextButton.icon(
-                      key: const Key('pdf-restore-default-logo-btn'),
-                      onPressed: () => setState(() {
-                        _urlController.clear();
-                        _localImagePath = null;
-                        _previewImageBytes = null;
-                        _imageError = null;
-                      }),
-                      icon: const Icon(Icons.restart_alt_rounded, size: 16),
-                      label: const Text('Restore Default App Logo'),
-                    ),
-                ],
-              ),
-              if (_imageError != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.x2),
-                Text(
-                  _imageError!,
-                  key: const Key('pdf-image-error-text'),
-                  style: TextStyle(color: colors.error, fontSize: 12),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.x2),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   key: const Key('pdf-restore-default-theme-btn'),
-                  onPressed: () => setState(() {
-                    _selectedThemeId = PdfThemes.defaultId;
-                    _urlController.clear();
-                    _localImagePath = null;
-                    _previewImageBytes = null;
-                    _imageError = null;
-                  }),
+                  onPressed: () =>
+                      setState(() => _selectedThemeId = PdfThemes.defaultId),
                   icon: const Icon(Icons.restart_alt_rounded, size: 16),
                   label: const Text('Restore Default Theme'),
                 ),
@@ -1111,21 +879,7 @@ class _PdfThemeCustomizationDialogState
         FilledButton(
           key: const Key('pdf-theme-apply-btn'),
           onPressed: () async {
-            final String typedUrl = _urlController.text.trim();
-            if (typedUrl.isNotEmpty) {
-              final String? err = PdfThemeImageService.validateImageUrl(
-                typedUrl,
-              );
-              if (err != null) {
-                setState(() => _imageError = err);
-                return;
-              }
-            }
-            await widget.onApply(
-              themeId: _selectedThemeId,
-              imageUrl: typedUrl.isNotEmpty ? typedUrl : null,
-              localImagePath: _localImagePath,
-            );
+            await widget.onApply(themeId: _selectedThemeId);
             if (context.mounted) {
               Navigator.of(context).pop();
               AppFeedback.showSuccess(

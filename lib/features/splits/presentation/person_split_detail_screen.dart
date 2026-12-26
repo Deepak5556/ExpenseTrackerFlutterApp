@@ -9,6 +9,7 @@ import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/sharing_calculator.dart';
+import '../../../core/widgets/app_pagination_bar.dart';
 import '../../../core/widgets/common_ui.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../models/expense_allocation_model.dart';
@@ -33,6 +34,10 @@ class _PersonSplitDetailScreenState
     extends ConsumerState<PersonSplitDetailScreen> {
   _LedgerFilter _statusFilter = _LedgerFilter.all;
   DateTimeRange? _dateRange;
+  int _ledgerPage = 0;
+  int _settlementPage = 0;
+  int _incomePage = 0;
+  int _pageSize = 10;
 
   Future<void> _pickDateRange() async {
     final DateTime now = DateTime.now();
@@ -43,7 +48,10 @@ class _PersonSplitDetailScreenState
       initialDateRange: _dateRange,
     );
     if (picked != null && mounted) {
-      setState(() => _dateRange = picked);
+      setState(() {
+        _dateRange = picked;
+        _ledgerPage = 0;
+      });
     }
   }
 
@@ -126,6 +134,45 @@ class _PersonSplitDetailScreenState
             (SettlementModel a, SettlementModel b) =>
                 b.settlementDate.compareTo(a.settlementDate),
           );
+
+    final PersonIncomeSummary personIncome =
+        SharingCalculator.calculatePersonIncome(
+          transactions: data.transactions,
+          people: data.people,
+          personId: widget.personId,
+        );
+    final List<PersonIncomeEntry> combinedIncomeEntries =
+        <PersonIncomeEntry>[
+          ...personIncome.entriesFromPerson,
+          for (final PersonIncomeEntry e
+              in personIncome.entriesReceivedByPerson)
+            if (!personIncome.entriesFromPerson.any(
+              (PersonIncomeEntry f) => f.transaction.id == e.transaction.id,
+            ))
+              e,
+        ]..sort(
+          (PersonIncomeEntry a, PersonIncomeEntry b) =>
+              b.transaction.occurredAt.compareTo(a.transaction.occurredAt),
+        );
+
+    final PaginatedSlice<PersonLedgerEntry> ledgerSlice =
+        ListPaginator.paginate(
+          filteredEntries,
+          pageIndex: _ledgerPage,
+          pageSize: _pageSize,
+        );
+    final PaginatedSlice<SettlementModel> settlementSlice =
+        ListPaginator.paginate(
+          personSettlements,
+          pageIndex: _settlementPage,
+          pageSize: _pageSize,
+        );
+    final PaginatedSlice<PersonIncomeEntry> incomeSlice =
+        ListPaginator.paginate(
+          combinedIncomeEntries,
+          pageIndex: _incomePage,
+          pageSize: _pageSize,
+        );
 
     final int net = personSummary?.netBalanceMinor ?? 0;
     final SettlementDirection defaultDirection = net < 0
@@ -236,7 +283,10 @@ class _PersonSplitDetailScreenState
                         _LedgerFilter.paid => 'Paid',
                       }),
                       selected: _statusFilter == f,
-                      onSelected: (_) => setState(() => _statusFilter = f),
+                      onSelected: (_) => setState(() {
+                        _statusFilter = f;
+                        _ledgerPage = 0;
+                      }),
                     ),
                   ),
                 ActionChip(
@@ -251,7 +301,10 @@ class _PersonSplitDetailScreenState
                 if (_dateRange != null)
                   IconButton(
                     tooltip: 'Clear dates',
-                    onPressed: () => setState(() => _dateRange = null),
+                    onPressed: () => setState(() {
+                      _dateRange = null;
+                      _ledgerPage = 0;
+                    }),
                     icon: const Icon(AppIcons.clear, size: 18),
                   ),
               ],
@@ -266,7 +319,7 @@ class _PersonSplitDetailScreenState
                 message: 'Adjust your status or date range filters above.',
               ),
             )
-          else
+          else ...<Widget>[
             SurfaceCard(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.x3,
@@ -274,20 +327,145 @@ class _PersonSplitDetailScreenState
               ),
               child: Column(
                 children: <Widget>[
-                  for (int i = 0; i < filteredEntries.length; i++) ...<Widget>[
+                  for (
+                    int i = 0;
+                    i < ledgerSlice.items.length;
+                    i++
+                  ) ...<Widget>[
                     if (i > 0)
                       const Divider(height: 1, color: AppColors.divider),
                     _PersonLedgerRow(
-                      entry: filteredEntries[i],
+                      entry: ledgerSlice.items[i],
                       currency: data.currency,
                       onTap: () => context.push(
-                        '/transaction/${filteredEntries[i].transaction.id}',
+                        '/transaction/${ledgerSlice.items[i].transaction.id}',
                       ),
                     ),
                   ],
                 ],
               ),
             ),
+            if (filteredEntries.length > 5) ...<Widget>[
+              const SizedBox(height: AppSpacing.x2),
+              AppPaginationBar(
+                key: const Key('person-ledger-pagination-bar'),
+                currentPage: ledgerSlice.pageIndex,
+                totalPages: ledgerSlice.totalPages,
+                totalItems: ledgerSlice.totalItems,
+                pageSize: ledgerSlice.pageSize,
+                startOrdinal: ledgerSlice.startOrdinal,
+                endOrdinal: ledgerSlice.endOrdinal,
+                onPageSelected: (int page) =>
+                    setState(() => _ledgerPage = page),
+                onPageSizeChanged: (int size) => setState(() {
+                  _pageSize = size;
+                  _ledgerPage = 0;
+                  _settlementPage = 0;
+                  _incomePage = 0;
+                }),
+              ),
+            ],
+          ],
+          if (combinedIncomeEntries.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpacing.x4),
+            CommonSectionHeader(
+              title: 'INCOME RECEIVED (${combinedIncomeEntries.length})',
+            ),
+            const SizedBox(height: AppSpacing.x2),
+            SurfaceCard(
+              key: const Key('person-income-history-card'),
+              padding: const EdgeInsets.all(AppSpacing.x3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Icon(
+                        AppIcons.income,
+                        size: 18,
+                        color: context.appColors.income,
+                      ),
+                      const SizedBox(width: AppSpacing.x2),
+                      Expanded(
+                        child: Text(
+                          'Money received from $personName: ${formatMoney(personIncome.totalReceivedFromPersonMinor, currency: data.currency)}',
+                          key: const Key('person-income-total-label'),
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: context.appColors.income,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
+                  const Divider(height: 1),
+                  for (
+                    int i = 0;
+                    i < incomeSlice.items.length;
+                    i++
+                  ) ...<Widget>[
+                    if (i > 0)
+                      const Divider(height: 1, color: AppColors.divider),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      onTap: () => context.push(
+                        '/transaction/${incomeSlice.items[i].transaction.id}',
+                      ),
+                      leading: CircleAvatar(
+                        radius: 16,
+                        backgroundColor: context.appColors.incomeSurface,
+                        child: Icon(
+                          AppIcons.income,
+                          size: 16,
+                          color: context.appColors.income,
+                        ),
+                      ),
+                      title: Text(
+                        incomeSlice.items[i].transaction.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        '${formatDate(incomeSlice.items[i].transaction.occurredAt)} · Income by ${incomeSlice.items[i].incomeByName} → Received by ${incomeSlice.items[i].receivedByName}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Text(
+                        '+${formatMoney(incomeSlice.items[i].transaction.amountMinor, currency: data.currency)}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: context.appColors.income,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (combinedIncomeEntries.length > 5) ...<Widget>[
+              const SizedBox(height: AppSpacing.x2),
+              AppPaginationBar(
+                key: const Key('person-income-pagination-bar'),
+                currentPage: incomeSlice.pageIndex,
+                totalPages: incomeSlice.totalPages,
+                totalItems: incomeSlice.totalItems,
+                pageSize: incomeSlice.pageSize,
+                startOrdinal: incomeSlice.startOrdinal,
+                endOrdinal: incomeSlice.endOrdinal,
+                onPageSelected: (int page) =>
+                    setState(() => _incomePage = page),
+                onPageSizeChanged: (int size) => setState(() {
+                  _pageSize = size;
+                  _ledgerPage = 0;
+                  _settlementPage = 0;
+                  _incomePage = 0;
+                }),
+              ),
+            ],
+          ],
           if (personSettlements.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpacing.x4),
             const CommonSectionHeader(title: 'SETTLEMENT PAYMENTS'),
@@ -301,7 +479,7 @@ class _PersonSplitDetailScreenState
                 children: <Widget>[
                   for (
                     int i = 0;
-                    i < personSettlements.length;
+                    i < settlementSlice.items.length;
                     i++
                   ) ...<Widget>[
                     if (i > 0)
@@ -309,20 +487,20 @@ class _PersonSplitDetailScreenState
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
-                        personSettlements[i].direction.labelWithPerson(
+                        settlementSlice.items[i].direction.labelWithPerson(
                           personName,
                         ),
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       subtitle: Text(
-                        '${formatDate(personSettlements[i].settlementDate)}${personSettlements[i].note.isNotEmpty ? ' · ${personSettlements[i].note}' : ''}',
+                        '${formatDate(settlementSlice.items[i].settlementDate)}${settlementSlice.items[i].note.isNotEmpty ? ' · ${settlementSlice.items[i].note}' : ''}',
                       ),
                       trailing: Wrap(
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
                           Text(
                             formatMoney(
-                              personSettlements[i].amountMinor,
+                              settlementSlice.items[i].amountMinor,
                               currency: data.currency,
                             ),
                             style: const TextStyle(fontWeight: FontWeight.w700),
@@ -332,14 +510,14 @@ class _PersonSplitDetailScreenState
                             onPressed: () => showRecordSettlementSheet(
                               context: context,
                               ref: ref,
-                              existing: personSettlements[i],
+                              existing: settlementSlice.items[i],
                             ),
                             icon: const Icon(AppIcons.edit, size: 18),
                           ),
                           IconButton(
                             tooltip: 'Delete settlement',
                             onPressed: () => _deleteSettlement(
-                              personSettlements[i],
+                              settlementSlice.items[i],
                               personName,
                             ),
                             icon: const Icon(
@@ -355,6 +533,26 @@ class _PersonSplitDetailScreenState
                 ],
               ),
             ),
+            if (personSettlements.length > 5) ...<Widget>[
+              const SizedBox(height: AppSpacing.x2),
+              AppPaginationBar(
+                key: const Key('person-settlement-pagination-bar'),
+                currentPage: settlementSlice.pageIndex,
+                totalPages: settlementSlice.totalPages,
+                totalItems: settlementSlice.totalItems,
+                pageSize: settlementSlice.pageSize,
+                startOrdinal: settlementSlice.startOrdinal,
+                endOrdinal: settlementSlice.endOrdinal,
+                onPageSelected: (int page) =>
+                    setState(() => _settlementPage = page),
+                onPageSizeChanged: (int size) => setState(() {
+                  _pageSize = size;
+                  _ledgerPage = 0;
+                  _settlementPage = 0;
+                  _incomePage = 0;
+                }),
+              ),
+            ],
           ],
         ],
       ),

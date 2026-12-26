@@ -466,8 +466,8 @@ void main() {
     );
   });
 
-  group('3. Income From Field Persistence, UI & Reporting', () {
-    test('ExpenseTransaction, TransactionModel, and CachedFinancialSnapshot preserve incomeFrom cleanly and stay backward compatible with legacy rows', () {
+  group('3. Person-Wise Income Field Persistence, UI & Reporting', () {
+    test('ExpenseTransaction, TransactionModel, and CachedFinancialSnapshot preserve incomeById & receivedById cleanly and stay backward compatible with legacy rows', () {
       final exp.ExpenseTransaction tx = exp.ExpenseTransaction(
         id: 'inc-from-1',
         type: exp.TransactionType.income,
@@ -478,22 +478,30 @@ void main() {
         occurredAt: DateTime(2026, 11, 1, 9, 0),
         paymentMethod: 'Net banking',
         updatedAt: 'u1',
-        incomeFrom: 'Acme Corp',
+        incomeFrom: 'Mom',
+        incomeById: 'p-mom',
+        receivedById: 'me',
       );
 
       final List<Object?> sheetRow = tx.toFullSheetRow();
-      expect(sheetRow.length, 18);
-      expect(sheetRow[17], 'Acme Corp');
+      expect(sheetRow.length, 20);
+      expect(sheetRow[17], 'Mom');
+      expect(sheetRow[18], 'p-mom');
+      expect(sheetRow[19], 'me');
 
       final exp.ExpenseTransaction decoded =
           exp.ExpenseTransaction.fromSheetRow(sheetRow);
-      expect(decoded.incomeFrom, 'Acme Corp');
+      expect(decoded.incomeFrom, 'Mom');
+      expect(decoded.incomeById, 'p-mom');
+      expect(decoded.receivedById, 'me');
 
-      // Legacy 11-column row without incomeFrom still parses safely.
+      // Legacy 11-column row without incomeFrom/incomeById still parses safely without inventing a person.
       final exp.ExpenseTransaction legacy = exp.ExpenseTransaction.fromSheetRow(
         sheetRow.sublist(0, 11),
       );
       expect(legacy.incomeFrom, '');
+      expect(legacy.incomeById, '');
+      expect(legacy.receivedById, '');
 
       // V4 model round-trip
       final v4.TransactionModel model = v4.TransactionModel(
@@ -507,12 +515,16 @@ void main() {
         time: '09:00',
         paymentMethod: 'Net banking',
         updatedAt: 'u1',
-        incomeFrom: 'Acme Corp',
+        incomeFrom: 'Mom',
+        incomeById: 'p-mom',
+        receivedById: 'me',
       );
       final v4.TransactionModel parsedModel = v4.TransactionModel.fromSheetRow(
         model.toSheetRow(),
       );
-      expect(parsedModel.incomeFrom, 'Acme Corp');
+      expect(parsedModel.incomeFrom, 'Mom');
+      expect(parsedModel.incomeById, 'p-mom');
+      expect(parsedModel.receivedById, 'me');
 
       // Local financial cache round-trip
       final CachedFinancialSnapshot snapshot = CachedFinancialSnapshot(
@@ -526,11 +538,13 @@ void main() {
       );
       final CachedFinancialSnapshot? restored =
           CachedFinancialSnapshot.tryFromJsonString(snapshot.toJsonString());
-      expect(restored?.transactions.single.incomeFrom, 'Acme Corp');
+      expect(restored?.transactions.single.incomeFrom, 'Mom');
+      expect(restored?.transactions.single.incomeById, 'p-mom');
+      expect(restored?.transactions.single.receivedById, 'me');
     });
 
     testWidgets(
-      'AddTransactionScreen displays From field & source chips when Income selected and shows From in TransactionDetailScreen',
+      'AddTransactionScreen displays Income By & Received By selectors when Income is selected',
       (WidgetTester tester) async {
         final InMemoryCacheManager cache = InMemoryCacheManager();
         await cache.setSpreadsheetId('sheet-1');
@@ -553,7 +567,7 @@ void main() {
 
         final Finder listFinder = find.byType(ListView).first;
         await tester.scrollUntilVisible(
-          find.byKey(const Key('income-from-field')),
+          find.byKey(const Key('income-by-selector')),
           200,
           scrollable: find
               .descendant(of: listFinder, matching: find.byType(Scrollable))
@@ -561,10 +575,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('income-from-field')), findsOneWidget);
-        expect(find.text('Company'), findsOneWidget);
-        expect(find.text('Client'), findsOneWidget);
-        expect(find.text('Freelancing'), findsOneWidget);
+        expect(find.byKey(const Key('income-by-selector')), findsOneWidget);
+        expect(find.byKey(const Key('received-by-selector')), findsOneWidget);
+        expect(find.byKey(const Key('income-from-field')), findsNothing);
       },
     );
   });
@@ -634,11 +647,11 @@ void main() {
       );
       expect(classicBytes.length, greaterThan(1500));
 
-      final Uint8List darkBytes = await pdfService.buildReportPdf(
+      final Uint8List tealBytes = await pdfService.buildReportPdf(
         report,
-        theme: PdfThemes.byId('dark_premium'),
+        theme: PdfThemes.byId('executive_teal'),
       );
-      expect(darkBytes.length, greaterThan(1500));
+      expect(tealBytes.length, greaterThan(1500));
 
       // Empty-data edge case must not divide by zero.
       final MonthlyReportData emptyReport = MonthlyReportBuilder.build(

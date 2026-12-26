@@ -44,6 +44,8 @@ class OfflineQueuedOperation {
       'splitMethod': transaction.splitMethod.name,
       'allocationRef': transaction.allocationRef,
       'incomeFrom': transaction.incomeFrom,
+      'incomeById': transaction.incomeById,
+      'receivedById': transaction.receivedById,
     },
   };
 
@@ -84,6 +86,8 @@ class OfflineQueuedOperation {
         splitMethod: SplitMethodX.fromStorage('${txObj['splitMethod'] ?? ''}'),
         allocationRef: '${txObj['allocationRef'] ?? ''}',
         incomeFrom: '${txObj['incomeFrom'] ?? ''}',
+        incomeById: '${txObj['incomeById'] ?? ''}',
+        receivedById: '${txObj['receivedById'] ?? ''}',
       ),
     );
   }

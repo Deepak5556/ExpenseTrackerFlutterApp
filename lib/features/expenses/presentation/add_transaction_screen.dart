@@ -53,12 +53,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _amountController = TextEditingController();
-  final TextEditingController _incomeFromController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
 
   final FocusNode _titleFocus = FocusNode();
   final FocusNode _amountFocus = FocusNode();
-  final FocusNode _incomeFromFocus = FocusNode();
   final FocusNode _notesFocus = FocusNode();
 
   late TransactionType _type;
@@ -69,6 +67,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   String _paymentMethod = 'UPI';
   String _paidById = PersonModel.selfId;
   String _paidByName = PersonModel.selfName;
+  String _incomeById = '';
+  String _incomeByName = '';
+  String _legacyIncomeFrom = '';
+  String _receivedById = PersonModel.selfId;
+  String _receivedByName = PersonModel.selfName;
   List<String> _paidForIds = <String>[PersonModel.selfId];
   SplitMethod _splitMethod = SplitMethod.equally;
   final Map<String, TextEditingController> _customSplitControllers =
@@ -87,17 +90,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   BackNavigationCoordinator? _coordinator;
   String _lastTitleText = '';
   String _lastAmountText = '';
-  String _lastIncomeFromText = '';
   String _lastNotesText = '';
-
-  static const List<String> _defaultIncomeSources = <String>[
-    'Salary',
-    'Company',
-    'Friend',
-    'Client',
-    'Freelancing',
-    'Other',
-  ];
 
   static const List<String> _paymentMethods = <String>[
     'Cash',
@@ -115,7 +108,6 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
 
     _titleController.addListener(_onFieldChanged);
     _amountController.addListener(_onFieldChanged);
-    _incomeFromController.addListener(_onFieldChanged);
     _notesController.addListener(_onFieldChanged);
 
     if (widget.transactionId != null) {
@@ -191,17 +183,14 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     if (!mounted) return;
     final String title = _titleController.text;
     final String amount = _amountController.text;
-    final String incomeFrom = _incomeFromController.text;
     final String notes = _notesController.text;
     final bool textChanged =
         title != _lastTitleText ||
         amount != _lastAmountText ||
-        incomeFrom != _lastIncomeFromText ||
         notes != _lastNotesText;
     if (!textChanged) return;
     _lastTitleText = title;
     _lastAmountText = amount;
-    _lastIncomeFromText = incomeFrom;
     _lastNotesText = notes;
     if (!_isDirty || _hasSubmitted) {
       setState(() {
@@ -244,6 +233,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         splitMethod: fallback.splitMethod,
         allocationRef: fallback.allocationRef,
         incomeFrom: fallback.incomeFrom,
+        incomeById: fallback.incomeById,
+        receivedById: fallback.receivedById,
       );
     }
 
@@ -370,11 +361,24 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           );
         }
       }
-      _incomeFromController.text = item.incomeFrom;
+      _legacyIncomeFrom = item.incomeFrom.trim();
+      _incomeById = item.incomeById.trim();
+      _incomeByName = _incomeById.isNotEmpty
+          ? SharingCalculator.displayNameForId(
+              personId: _incomeById,
+              people: people,
+              fallbackName: _legacyIncomeFrom,
+            )
+          : '';
+      final String rawRecId = item.receivedById.trim();
+      _receivedById = rawRecId.isNotEmpty ? rawRecId : PersonModel.selfId;
+      _receivedByName = SharingCalculator.displayNameForId(
+        personId: _receivedById,
+        people: people,
+      );
       _notesController.text = item.notes;
       _lastTitleText = _titleController.text;
       _lastAmountText = _amountController.text;
-      _lastIncomeFromText = _incomeFromController.text;
       _lastNotesText = _notesController.text;
       _existingUpdatedAt = item.updatedAt;
       _initialPaidById = resolvedPaidById;
@@ -402,11 +406,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   void _resetForm({TransactionType? type}) {
     _lastTitleText = '';
     _lastAmountText = '';
-    _lastIncomeFromText = '';
     _lastNotesText = '';
     _titleController.clear();
     _amountController.clear();
-    _incomeFromController.clear();
     _notesController.clear();
     _clearSplitControllers();
     setState(() {
@@ -418,6 +420,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       _paymentMethod = 'UPI';
       _paidById = PersonModel.selfId;
       _paidByName = PersonModel.selfName;
+      _incomeById = '';
+      _incomeByName = '';
+      _legacyIncomeFrom = '';
+      _receivedById = PersonModel.selfId;
+      _receivedByName = PersonModel.selfName;
       _paidForIds = <String>[PersonModel.selfId];
       _splitMethod = SplitMethod.equally;
       _splitErrorText = null;
@@ -463,11 +470,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     _clearSplitControllers();
     _titleController.dispose();
     _amountController.dispose();
-    _incomeFromController.dispose();
     _notesController.dispose();
     _titleFocus.dispose();
     _amountFocus.dispose();
-    _incomeFromFocus.dispose();
     _notesFocus.dispose();
     super.dispose();
   }
@@ -586,8 +591,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                           if (_type == TransactionType.income) ...<Widget>[
                             const SizedBox(height: AppSpacing.x3),
                             _FormCard(
-                              title: 'FROM',
-                              children: <Widget>[_buildIncomeFromSection()],
+                              title: 'PERSON TRACKING',
+                              children: <Widget>[_buildIncomePersonSection()],
                             ),
                           ],
                           const SizedBox(height: AppSpacing.x3),
@@ -1739,84 +1744,117 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     );
   }
 
-  Widget _buildIncomeFromSection() {
+  Widget _buildIncomePersonSection() {
+    final ExpenseDataState dataState = ref.watch(expenseDataProvider);
+    final List<PersonModel> people = dataState.people;
     final AppThemeColors colors = context.appColors;
-    final List<exp.ExpenseTransaction> existingTx = ref.read(
-      expenseDataProvider.select((ExpenseDataState s) => s.transactions),
+
+    final String resolvedIncomeByName = _incomeById.isNotEmpty
+        ? SharingCalculator.displayNameForId(
+            personId: _incomeById,
+            people: people,
+            fallbackName: _incomeByName,
+          )
+        : '';
+    final String resolvedReceivedByName = SharingCalculator.displayNameForId(
+      personId: _receivedById,
+      people: people,
+      fallbackName: _receivedByName,
     );
-    final Map<String, String> sourceMap = <String, String>{};
-    for (final String preset in _defaultIncomeSources) {
-      sourceMap[preset.toLowerCase()] = preset;
+
+    Future<PersonModel> createPersonCallback(String name, String notes) {
+      return ref
+          .read(expenseDataProvider.notifier)
+          .createPerson(name: name, notes: notes);
     }
-    for (final exp.ExpenseTransaction tx in existingTx) {
-      if (tx.type == exp.TransactionType.income) {
-        final String src = tx.incomeFrom.trim();
-        if (src.isNotEmpty) {
-          sourceMap.putIfAbsent(src.toLowerCase(), () => src);
-        }
-      }
-    }
-    final List<String> suggestions = sourceMap.values.toList(growable: false);
-    final String currentLower = _incomeFromController.text.trim().toLowerCase();
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        TextFormField(
-          key: const Key('income-from-field'),
-          controller: _incomeFromController,
-          focusNode: _incomeFromFocus,
-          textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.next,
-          maxLength: 80,
-          decoration: InputDecoration(
-            fillColor: colors.mutedSurface,
-            labelText: 'From (optional)',
-            hintText: 'e.g. Salary, Company, Client, Friend',
-            counterText: '',
-            prefixIcon: const Icon(Icons.account_balance_outlined),
-            suffixIcon: _incomeFromController.text.isNotEmpty
-                ? IconButton(
-                    tooltip: 'Clear source',
-                    icon: const Icon(Icons.clear_rounded, size: 18),
-                    onPressed: _isSaving
-                        ? null
-                        : () {
-                            setState(() {
-                              _incomeFromController.clear();
-                              _isDirty = true;
-                            });
-                          },
-                  )
-                : null,
-          ),
+        CommonSelectorField(
+          key: const Key('income-by-selector'),
+          label: 'INCOME BY',
+          leadingIcon: AppIcons.payer,
+          valueText: resolvedIncomeByName,
+          isPlaceholder: resolvedIncomeByName.isEmpty,
+          placeholder: 'Select person (optional)',
+          enabled: !_isSaving,
+          onTap: () async {
+            FocusScope.of(context).unfocus();
+            final PersonModel? picked = await showSinglePersonPickerSheet(
+              context: context,
+              title: 'Income by',
+              people: people,
+              recentPersonIds: dataState.recentPersonIds,
+              selectedPersonId: _incomeById,
+              onAddPerson: createPersonCallback,
+            );
+            if (picked != null && mounted) {
+              ref
+                  .read(expenseDataProvider.notifier)
+                  .recordPersonSelected(picked.id);
+              setState(() {
+                _incomeById = picked.id;
+                _incomeByName = picked.name;
+                _legacyIncomeFrom = picked.name;
+                _isDirty = true;
+              });
+            }
+          },
         ),
-        const SizedBox(height: AppSpacing.x2),
-        Wrap(
-          spacing: AppSpacing.x2,
-          runSpacing: AppSpacing.x2,
-          children: <Widget>[
-            for (final String source in suggestions)
-              ChoiceChip(
-                label: Text(TextCapitalizer.label(source)),
-                selected: currentLower == source.toLowerCase(),
-                selectedColor: colors.income,
-                labelStyle: TextStyle(
-                  color: currentLower == source.toLowerCase()
-                      ? Colors.white
-                      : colors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
-                onSelected: _isSaving
-                    ? null
-                    : (bool selected) {
-                        setState(() {
-                          _incomeFromController.text = selected ? source : '';
-                          _isDirty = true;
-                        });
-                      },
-              ),
-          ],
+        if (_incomeById.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.x1),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: const Key('income-by-clear-btn'),
+              onPressed: _isSaving
+                  ? null
+                  : () => setState(() {
+                      _incomeById = '';
+                      _incomeByName = '';
+                      _isDirty = true;
+                    }),
+              icon: const Icon(Icons.clear_rounded, size: 16),
+              label: const Text('Clear Income By'),
+            ),
+          ),
+        ] else if (_legacyIncomeFrom.isNotEmpty) ...<Widget>[
+          const SizedBox(height: AppSpacing.x1),
+          Text(
+            'Legacy source recorded: $_legacyIncomeFrom',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: colors.textSecondary),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.x3),
+        CommonSelectorField(
+          key: const Key('received-by-selector'),
+          label: 'RECEIVED BY',
+          leadingIcon: AppIcons.income,
+          valueText: resolvedReceivedByName,
+          enabled: !_isSaving,
+          onTap: () async {
+            FocusScope.of(context).unfocus();
+            final PersonModel? picked = await showSinglePersonPickerSheet(
+              context: context,
+              title: 'Received by',
+              people: people,
+              recentPersonIds: dataState.recentPersonIds,
+              selectedPersonId: _receivedById,
+              onAddPerson: createPersonCallback,
+            );
+            if (picked != null && mounted) {
+              ref
+                  .read(expenseDataProvider.notifier)
+                  .recordPersonSelected(picked.id);
+              setState(() {
+                _receivedById = picked.id;
+                _receivedByName = picked.name;
+                _isDirty = true;
+              });
+            }
+          },
         ),
       ],
     );
@@ -2113,6 +2151,16 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
               .join(', ')
         : 'Me';
 
+    final String resolvedIncomeFrom = _type == TransactionType.income
+        ? (_incomeById.isNotEmpty
+              ? SharingCalculator.displayNameForId(
+                  personId: _incomeById,
+                  people: people,
+                  fallbackName: _incomeByName,
+                )
+              : _legacyIncomeFrom)
+        : '';
+
     final TransactionModel model = TransactionModel(
       transactionId: _transactionId,
       type: _type,
@@ -2135,8 +2183,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           ? _splitMethod
           : SplitMethod.equally,
       allocationRef: _hasSharedSplit ? _transactionId : '',
-      incomeFrom: _type == TransactionType.income
-          ? _incomeFromController.text.trim()
+      incomeFrom: resolvedIncomeFrom,
+      incomeById: _type == TransactionType.income ? _incomeById : '',
+      receivedById: _type == TransactionType.income
+          ? (_receivedById.isNotEmpty ? _receivedById : PersonModel.selfId)
           : '',
     );
 

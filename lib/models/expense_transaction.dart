@@ -25,6 +25,8 @@ class ExpenseTransaction {
     this.splitMethod = SplitMethod.equally,
     this.allocationRef = '',
     this.incomeFrom = '',
+    this.incomeById = '',
+    this.receivedById = '',
   });
 
   final String id;
@@ -44,6 +46,8 @@ class ExpenseTransaction {
   final SplitMethod splitMethod;
   final String allocationRef;
   final String incomeFrom;
+  final String incomeById;
+  final String receivedById;
 
   List<Object?> toSheetRow() => <Object?>[
     id,
@@ -71,6 +75,8 @@ class ExpenseTransaction {
     splitMethod.name,
     sanitizeSheetText(allocationRef),
     sanitizeSheetText(incomeFrom),
+    sanitizeSheetText(incomeById),
+    sanitizeSheetText(receivedById),
   ];
 
   factory ExpenseTransaction.fromSheetRow(List<Object?> row) {
@@ -82,6 +88,8 @@ class ExpenseTransaction {
     final SplitMethod method = SplitMethodX.fromStorage(text(15));
     final String rawAllocRef = restoreSheetText(text(16)).trim();
     final String rawIncomeFrom = restoreSheetText(text(17)).trim();
+    final String rawIncomeById = restoreSheetText(text(18)).trim();
+    final String rawReceivedById = restoreSheetText(text(19)).trim();
     return ExpenseTransaction(
       id: text(0).trim(),
       type: text(1).trim().toLowerCase() == 'income'
@@ -102,6 +110,8 @@ class ExpenseTransaction {
       splitMethod: method,
       allocationRef: rawAllocRef,
       incomeFrom: rawIncomeFrom,
+      incomeById: rawIncomeById,
+      receivedById: rawReceivedById,
     );
   }
 
@@ -122,6 +132,8 @@ class ExpenseTransaction {
     SplitMethod? splitMethod,
     String? allocationRef,
     String? incomeFrom,
+    String? incomeById,
+    String? receivedById,
   }) => ExpenseTransaction(
     id: id,
     type: type ?? this.type,
@@ -140,6 +152,8 @@ class ExpenseTransaction {
     splitMethod: splitMethod ?? this.splitMethod,
     allocationRef: allocationRef ?? this.allocationRef,
     incomeFrom: incomeFrom ?? this.incomeFrom,
+    incomeById: incomeById ?? this.incomeById,
+    receivedById: receivedById ?? this.receivedById,
   );
 
   String get monthKey => DateFormat('yyyy-MM').format(occurredAt);
@@ -164,10 +178,16 @@ String restoreSheetText(String value) =>
 /// updatedAt cell is unchanged.
 String sheetRowVersion(List<Object?> row) {
   final stored = row.length > 10 ? '${row[10] ?? ''}' : '';
+  final List<Object?> tail = row.length > 11
+      ? row.skip(11).take(9).toList()
+      : <Object?>[];
+  while (tail.length > 7 && '${tail.last ?? ''}'.trim().isEmpty) {
+    tail.removeLast();
+  }
   var hash = 0x811c9dc5;
   final bytes = <Object?>[
     ...row.take(10),
-    if (row.length > 11) ...row.skip(11).take(7),
+    ...tail,
   ].map((cell) => '${cell ?? ''}').join('\u0000').codeUnits;
   for (final byte in bytes) {
     hash = ((hash ^ byte) * 0x01000193) & 0xffffffff;

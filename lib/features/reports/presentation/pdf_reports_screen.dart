@@ -9,6 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/date_formatters.dart';
+import '../../../core/widgets/app_pagination_bar.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../services/pdf_storage_service.dart';
@@ -29,6 +30,8 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
   String _query = '';
   int? _yearFilter;
   int? _monthFilter;
+  int _pageIndex = 0;
+  int _pageSize = 10;
 
   static const List<String> _monthNames = <String>[
     'January',
@@ -198,6 +201,11 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
           return true;
         })
         .toList(growable: false);
+    final PaginatedSlice<SavedPdfReport> pageSlice = ListPaginator.paginate(
+      filtered,
+      pageIndex: _pageIndex,
+      pageSize: _pageSize,
+    );
 
     return Scaffold(
       backgroundColor: colors.pageBackground,
@@ -240,13 +248,19 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
                           ? IconButton(
                               onPressed: () {
                                 _searchController.clear();
-                                setState(() => _query = '');
+                                setState(() {
+                                  _query = '';
+                                  _pageIndex = 0;
+                                });
                               },
                               icon: const Icon(Icons.clear_rounded),
                             )
                           : null,
                     ),
-                    onChanged: (String v) => setState(() => _query = v),
+                    onChanged: (String v) => setState(() {
+                      _query = v;
+                      _pageIndex = 0;
+                    }),
                   ),
                   const SizedBox(height: AppSpacing.x3),
                   Row(
@@ -268,8 +282,10 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
                                 child: Text('$y'),
                               ),
                           ],
-                          onChanged: (int? v) =>
-                              setState(() => _yearFilter = v),
+                          onChanged: (int? v) => setState(() {
+                            _yearFilter = v;
+                            _pageIndex = 0;
+                          }),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.x2),
@@ -294,8 +310,10 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
                                 ),
                               ),
                           ],
-                          onChanged: (int? v) =>
-                              setState(() => _monthFilter = v),
+                          onChanged: (int? v) => setState(() {
+                            _monthFilter = v;
+                            _pageIndex = 0;
+                          }),
                         ),
                       ),
                     ],
@@ -339,12 +357,13 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
                         _query = '';
                         _yearFilter = null;
                         _monthFilter = null;
+                        _pageIndex = 0;
                       });
                     }
                   },
                 ),
               )
-            else
+            else ...<Widget>[
               SurfaceCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -355,22 +374,44 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
                           ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: AppSpacing.x2),
-                    for (int i = 0; i < filtered.length; i++) ...<Widget>[
+                    for (
+                      int i = 0;
+                      i < pageSlice.items.length;
+                      i++
+                    ) ...<Widget>[
                       if (i > 0) const Divider(height: 1),
                       _SavedReportTile(
-                        report: filtered[i],
-                        monthLabel: filtered[i].month != null
-                            ? '${_monthNames[filtered[i].month! - 1]} ${filtered[i].year}'
-                            : '${filtered[i].year}',
-                        onOpen: () => _openReport(filtered[i]),
-                        onShare: () => _shareReport(filtered[i]),
-                        onExport: () => _exportToDownloads(filtered[i]),
-                        onDelete: () => _confirmDelete(filtered[i]),
+                        report: pageSlice.items[i],
+                        monthLabel: pageSlice.items[i].month != null
+                            ? '${_monthNames[pageSlice.items[i].month! - 1]} ${pageSlice.items[i].year}'
+                            : '${pageSlice.items[i].year}',
+                        onOpen: () => _openReport(pageSlice.items[i]),
+                        onShare: () => _shareReport(pageSlice.items[i]),
+                        onExport: () => _exportToDownloads(pageSlice.items[i]),
+                        onDelete: () => _confirmDelete(pageSlice.items[i]),
                       ),
                     ],
                   ],
                 ),
               ),
+              const SizedBox(height: AppSpacing.x3),
+              AppPaginationBar(
+                key: const Key('pdf-reports-pagination-bar'),
+                previousKey: const Key('pdf-reports-prev-page-btn'),
+                nextKey: const Key('pdf-reports-next-page-btn'),
+                currentPage: pageSlice.pageIndex,
+                totalPages: pageSlice.totalPages,
+                totalItems: pageSlice.totalItems,
+                pageSize: pageSlice.pageSize,
+                startOrdinal: pageSlice.startOrdinal,
+                endOrdinal: pageSlice.endOrdinal,
+                onPageSelected: (int page) => setState(() => _pageIndex = page),
+                onPageSizeChanged: (int size) => setState(() {
+                  _pageSize = size;
+                  _pageIndex = 0;
+                }),
+              ),
+            ],
           ],
         ),
       ),

@@ -11,6 +11,7 @@ import '../../../core/utils/category_organizer.dart';
 import '../../../core/utils/category_visuals.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/text_capitalizer.dart';
+import '../../../core/widgets/app_pagination_bar.dart';
 import '../../../core/widgets/common_ui.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
@@ -31,6 +32,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   String _type = 'expense';
   String _query = '';
   bool _showInactive = false;
+  int _defaultPage = 0;
+  int _customPage = 0;
+  int _pageSize = 20;
 
   static final Set<String> _protectedDefaultIds = <String>{
     for (final ExpenseCategory c in defaultExpenseCategories)
@@ -74,6 +78,16 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     final List<ExpenseCategory> customCategories = categories
         .where((ExpenseCategory c) => !_isDefaultCategory(c))
         .toList(growable: false);
+    final PaginatedSlice<ExpenseCategory> defaultSlice = ListPaginator.paginate(
+      defaultCategories,
+      pageIndex: _defaultPage,
+      pageSize: _pageSize,
+    );
+    final PaginatedSlice<ExpenseCategory> customSlice = ListPaginator.paginate(
+      customCategories,
+      pageIndex: _customPage,
+      pageSize: _pageSize,
+    );
     final Map<String, int> usageByCategoryId = <String, int>{};
     for (final ExpenseTransaction item in data.transactions) {
       usageByCategoryId.update(
@@ -112,7 +126,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
               key: const Key('categories-search-field'),
               controller: _searchController,
               hintText: 'Search categories',
-              onChanged: (String value) => setState(() => _query = value),
+              onChanged: (String value) => setState(() {
+                _query = value;
+                _defaultPage = 0;
+                _customPage = 0;
+              }),
             ),
             const SizedBox(height: AppSpacing.x3),
             SegmentedButton<String>(
@@ -124,8 +142,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                 ButtonSegment<String>(value: 'income', label: Text('Income')),
               ],
               selected: <String>{_type},
-              onSelectionChanged: (Set<String> value) =>
-                  setState(() => _type = value.single),
+              onSelectionChanged: (Set<String> value) => setState(() {
+                _type = value.single;
+                _defaultPage = 0;
+                _customPage = 0;
+              }),
             ),
             const SizedBox(height: AppSpacing.x4),
             if (categories.isEmpty)
@@ -149,11 +170,30 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                   padding: const EdgeInsets.only(bottom: AppSpacing.x2),
                 ),
                 _buildCategorySectionCard(
-                  categories: defaultCategories,
+                  categories: defaultSlice.items,
                   usageByCategoryId: usageByCategoryId,
                   currency: data.currency,
                   allowDelete: false,
                 ),
+                if (defaultCategories.length > 10) ...<Widget>[
+                  const SizedBox(height: AppSpacing.x2),
+                  AppPaginationBar(
+                    key: const Key('categories-default-pagination-bar'),
+                    currentPage: defaultSlice.pageIndex,
+                    totalPages: defaultSlice.totalPages,
+                    totalItems: defaultSlice.totalItems,
+                    pageSize: defaultSlice.pageSize,
+                    startOrdinal: defaultSlice.startOrdinal,
+                    endOrdinal: defaultSlice.endOrdinal,
+                    onPageSelected: (int page) =>
+                        setState(() => _defaultPage = page),
+                    onPageSizeChanged: (int size) => setState(() {
+                      _pageSize = size;
+                      _defaultPage = 0;
+                      _customPage = 0;
+                    }),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.x4),
               ],
               CommonSectionHeader(
@@ -174,21 +214,44 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                     ),
                   ),
                 )
-              else
+              else ...<Widget>[
                 _buildCategorySectionCard(
-                  categories: customCategories,
+                  categories: customSlice.items,
                   usageByCategoryId: usageByCategoryId,
                   currency: data.currency,
                   allowDelete: true,
                 ),
+                if (customCategories.length > 10) ...<Widget>[
+                  const SizedBox(height: AppSpacing.x2),
+                  AppPaginationBar(
+                    key: const Key('categories-custom-pagination-bar'),
+                    currentPage: customSlice.pageIndex,
+                    totalPages: customSlice.totalPages,
+                    totalItems: customSlice.totalItems,
+                    pageSize: customSlice.pageSize,
+                    startOrdinal: customSlice.startOrdinal,
+                    endOrdinal: customSlice.endOrdinal,
+                    onPageSelected: (int page) =>
+                        setState(() => _customPage = page),
+                    onPageSizeChanged: (int size) => setState(() {
+                      _pageSize = size;
+                      _defaultPage = 0;
+                      _customPage = 0;
+                    }),
+                  ),
+                ],
+              ],
             ],
             const SizedBox(height: AppSpacing.x2),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: _showInactive,
               title: const Text('Show archived categories'),
-              onChanged: (bool? value) =>
-                  setState(() => _showInactive = value ?? false),
+              onChanged: (bool? value) => setState(() {
+                _showInactive = value ?? false;
+                _defaultPage = 0;
+                _customPage = 0;
+              }),
             ),
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.x2),

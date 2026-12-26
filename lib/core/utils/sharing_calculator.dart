@@ -58,6 +58,40 @@ class PersonLedgerEntry {
   final AllocationPaymentStatus status;
 }
 
+class PersonIncomeEntry {
+  const PersonIncomeEntry({
+    required this.transaction,
+    required this.incomeById,
+    required this.incomeByName,
+    required this.receivedById,
+    required this.receivedByName,
+  });
+
+  final ExpenseTransaction transaction;
+  final String incomeById;
+  final String incomeByName;
+  final String receivedById;
+  final String receivedByName;
+}
+
+class PersonIncomeSummary {
+  const PersonIncomeSummary({
+    required this.personId,
+    required this.personName,
+    required this.totalReceivedFromPersonMinor,
+    required this.totalReceivedByPersonMinor,
+    required this.entriesFromPerson,
+    required this.entriesReceivedByPerson,
+  });
+
+  final String personId;
+  final String personName;
+  final int totalReceivedFromPersonMinor;
+  final int totalReceivedByPersonMinor;
+  final List<PersonIncomeEntry> entriesFromPerson;
+  final List<PersonIncomeEntry> entriesReceivedByPerson;
+}
+
 class PersonBalanceSummary {
   const PersonBalanceSummary({
     required this.personId,
@@ -666,6 +700,82 @@ abstract final class SharingCalculator {
       if (!ids.contains(pid)) ids.add(pid);
     }
     return ids.isEmpty ? const <String>[PersonModel.selfId] : ids;
+  }
+
+  /// Computes person-wise Income entries strictly separate from expense split
+  /// balances. Only links records that explicitly store an `income_by_person_id`
+  /// or `received_by_person_id`, never inventing people for legacy rows.
+  static PersonIncomeSummary calculatePersonIncome({
+    required List<ExpenseTransaction> transactions,
+    required List<PersonModel> people,
+    required String personId,
+  }) {
+    final String cleanTarget = personId.trim();
+    final String targetName = displayNameForId(
+      personId: cleanTarget,
+      people: people,
+    );
+    final List<ExpenseTransaction> incomeTxs =
+        deduplicateExpenseTransactions(transactions)
+            .where((ExpenseTransaction t) => t.type == TransactionType.income)
+            .toList(growable: false)
+          ..sort(
+            (ExpenseTransaction a, ExpenseTransaction b) =>
+                b.occurredAt.compareTo(a.occurredAt),
+          );
+
+    final List<PersonIncomeEntry> fromPerson = <PersonIncomeEntry>[];
+    final List<PersonIncomeEntry> receivedByPerson = <PersonIncomeEntry>[];
+    int totalFrom = 0;
+    int totalReceivedBy = 0;
+
+    for (final ExpenseTransaction tx in incomeTxs) {
+      final String incById = tx.incomeById.trim();
+      final String recById = tx.receivedById.trim().isNotEmpty
+          ? tx.receivedById.trim()
+          : PersonModel.selfId;
+
+      if (cleanTarget.isEmpty) continue;
+      final bool isFromMatch = incById == cleanTarget;
+      final bool isReceivedMatch = recById == cleanTarget;
+      if (!isFromMatch && !isReceivedMatch) continue;
+
+      final PersonIncomeEntry entry = PersonIncomeEntry(
+        transaction: tx,
+        incomeById: incById,
+        incomeByName: incById.isEmpty
+            ? (tx.incomeFrom.trim().isNotEmpty
+                  ? tx.incomeFrom.trim()
+                  : 'Unspecified')
+            : displayNameForId(
+                personId: incById,
+                people: people,
+                fallbackName: tx.incomeFrom,
+              ),
+        receivedById: recById,
+        receivedByName: displayNameForId(personId: recById, people: people),
+      );
+      if (isFromMatch) {
+        totalFrom += tx.amountMinor;
+        fromPerson.add(entry);
+      }
+      if (isReceivedMatch && recById != PersonModel.selfId) {
+        totalReceivedBy += tx.amountMinor;
+        receivedByPerson.add(entry);
+      } else if (isReceivedMatch && cleanTarget == PersonModel.selfId) {
+        totalReceivedBy += tx.amountMinor;
+        receivedByPerson.add(entry);
+      }
+    }
+
+    return PersonIncomeSummary(
+      personId: cleanTarget,
+      personName: targetName,
+      totalReceivedFromPersonMinor: totalFrom,
+      totalReceivedByPersonMinor: totalReceivedBy,
+      entriesFromPerson: fromPerson,
+      entriesReceivedByPerson: receivedByPerson,
+    );
   }
 }
 

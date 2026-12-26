@@ -28,6 +28,8 @@ class TransactionModel {
     this.splitMethod = SplitMethod.equally,
     this.allocationRef = '',
     this.incomeFrom = '',
+    this.incomeById = '',
+    this.receivedById = '',
   });
 
   final String transactionId;
@@ -50,6 +52,8 @@ class TransactionModel {
   final SplitMethod splitMethod;
   final String allocationRef;
   final String incomeFrom;
+  final String incomeById;
+  final String receivedById;
 
   TransactionModel copyWith({
     String? title,
@@ -68,6 +72,8 @@ class TransactionModel {
     SplitMethod? splitMethod,
     String? allocationRef,
     String? incomeFrom,
+    String? incomeById,
+    String? receivedById,
   }) => TransactionModel(
     transactionId: transactionId,
     type: type,
@@ -87,6 +93,8 @@ class TransactionModel {
     splitMethod: splitMethod ?? this.splitMethod,
     allocationRef: allocationRef ?? this.allocationRef,
     incomeFrom: incomeFrom ?? this.incomeFrom,
+    incomeById: incomeById ?? this.incomeById,
+    receivedById: receivedById ?? this.receivedById,
   );
 
   List<Object?> toSheetRow() => <Object?>[
@@ -108,6 +116,8 @@ class TransactionModel {
     splitMethod.name,
     _safe(allocationRef),
     _safe(incomeFrom),
+    _safe(incomeById),
+    _safe(receivedById),
   ];
 
   factory TransactionModel.fromSheetRow(List<Object?> row) {
@@ -132,6 +142,8 @@ class TransactionModel {
     final SplitMethod method = SplitMethodX.fromStorage(cell(15));
     final String rawAllocRef = _unescape(cell(16)).trim();
     final String rawIncomeFrom = _unescape(cell(17)).trim();
+    final String rawIncomeById = _unescape(cell(18)).trim();
+    final String rawReceivedById = _unescape(cell(19)).trim();
     return TransactionModel(
       transactionId: cell(0),
       type: TransactionType.values.byName(normalizedType),
@@ -151,6 +163,8 @@ class TransactionModel {
       splitMethod: method,
       allocationRef: rawAllocRef,
       incomeFrom: rawIncomeFrom,
+      incomeById: rawIncomeById,
+      receivedById: rawReceivedById,
     );
   }
 
@@ -174,7 +188,9 @@ class TransactionModel {
       listEquals(paidForIds, other.paidForIds) &&
       splitMethod == other.splitMethod &&
       allocationRef == other.allocationRef &&
-      incomeFrom == other.incomeFrom;
+      incomeFrom == other.incomeFrom &&
+      incomeById == other.incomeById &&
+      receivedById == other.receivedById;
   @override
   int get hashCode => Object.hash(
     transactionId,
@@ -195,6 +211,8 @@ class TransactionModel {
     splitMethod,
     allocationRef,
     incomeFrom,
+    incomeById,
+    receivedById,
   );
 }
 

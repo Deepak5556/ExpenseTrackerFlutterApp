@@ -9,6 +9,7 @@ import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/sharing_calculator.dart';
+import '../../../core/widgets/app_pagination_bar.dart';
 import '../../../core/widgets/common_ui.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../models/settlement_model.dart';
@@ -35,6 +36,9 @@ class _SplitsSettlementsScreenState
   _SplitsTab _tab = _SplitsTab.balances;
   _BalanceFilter _filter = _BalanceFilter.all;
   String _query = '';
+  int _balancesPage = 0;
+  int _historyPage = 0;
+  int _pageSize = 20;
 
   @override
   void dispose() {
@@ -218,8 +222,9 @@ class _SplitsSettlementsScreenState
                     ),
                   ],
                   selected: <_SplitsTab>{_tab},
-                  onSelectionChanged: (Set<_SplitsTab> s) =>
-                      setState(() => _tab = s.single),
+                  onSelectionChanged: (Set<_SplitsTab> s) => setState(() {
+                    _tab = s.single;
+                  }),
                 ),
                 const SizedBox(height: AppSpacing.x2),
                 CommonSearchField(
@@ -228,7 +233,11 @@ class _SplitsSettlementsScreenState
                   hintText: _tab == _SplitsTab.balances
                       ? 'Search person balance'
                       : 'Search settlements by person or note',
-                  onChanged: (String v) => setState(() => _query = v),
+                  onChanged: (String v) => setState(() {
+                    _query = v;
+                    _balancesPage = 0;
+                    _historyPage = 0;
+                  }),
                 ),
                 if (_tab == _SplitsTab.balances) ...<Widget>[
                   const SizedBox(height: AppSpacing.x2),
@@ -249,7 +258,10 @@ class _SplitsSettlementsScreenState
                                 _BalanceFilter.settled => 'Settled',
                               }),
                               selected: _filter == f,
-                              onSelected: (_) => setState(() => _filter = f),
+                              onSelected: (_) => setState(() {
+                                _filter = f;
+                                _balancesPage = 0;
+                              }),
                             ),
                           ),
                       ],
@@ -283,6 +295,12 @@ class _SplitsSettlementsScreenState
       );
     }
 
+    final PaginatedSlice<PersonBalanceSummary> slice = ListPaginator.paginate(
+      items,
+      pageIndex: _balancesPage,
+      pageSize: _pageSize,
+    );
+
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.x4,
@@ -290,11 +308,30 @@ class _SplitsSettlementsScreenState
         AppSpacing.x4,
         96,
       ),
-      itemCount: items.length,
+      itemCount: slice.items.length + 1,
       separatorBuilder: (BuildContext context, int index) =>
           const SizedBox(height: AppSpacing.x2),
       itemBuilder: (BuildContext context, int index) {
-        final PersonBalanceSummary item = items[index];
+        if (index == slice.items.length) {
+          return AppPaginationBar(
+            key: const Key('splits-balances-pagination-bar'),
+            previousKey: const Key('splits-balances-prev-btn'),
+            nextKey: const Key('splits-balances-next-btn'),
+            currentPage: slice.pageIndex,
+            totalPages: slice.totalPages,
+            totalItems: slice.totalItems,
+            pageSize: slice.pageSize,
+            startOrdinal: slice.startOrdinal,
+            endOrdinal: slice.endOrdinal,
+            onPageSelected: (int page) => setState(() => _balancesPage = page),
+            onPageSizeChanged: (int size) => setState(() {
+              _pageSize = size;
+              _balancesPage = 0;
+              _historyPage = 0;
+            }),
+          );
+        }
+        final PersonBalanceSummary item = slice.items[index];
         final int net = item.netBalanceMinor;
         final String netText = net > 0
             ? 'They owe you ${formatMoney(net, currency: currency)}'
@@ -401,6 +438,12 @@ class _SplitsSettlementsScreenState
       );
     }
 
+    final PaginatedSlice<SettlementModel> slice = ListPaginator.paginate(
+      items,
+      pageIndex: _historyPage,
+      pageSize: _pageSize,
+    );
+
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.x4,
@@ -408,11 +451,30 @@ class _SplitsSettlementsScreenState
         AppSpacing.x4,
         96,
       ),
-      itemCount: items.length,
+      itemCount: slice.items.length + 1,
       separatorBuilder: (BuildContext context, int index) =>
           const SizedBox(height: AppSpacing.x2),
       itemBuilder: (BuildContext context, int index) {
-        final SettlementModel s = items[index];
+        if (index == slice.items.length) {
+          return AppPaginationBar(
+            key: const Key('splits-history-pagination-bar'),
+            previousKey: const Key('splits-history-prev-btn'),
+            nextKey: const Key('splits-history-next-btn'),
+            currentPage: slice.pageIndex,
+            totalPages: slice.totalPages,
+            totalItems: slice.totalItems,
+            pageSize: slice.pageSize,
+            startOrdinal: slice.startOrdinal,
+            endOrdinal: slice.endOrdinal,
+            onPageSelected: (int page) => setState(() => _historyPage = page),
+            onPageSizeChanged: (int size) => setState(() {
+              _pageSize = size;
+              _balancesPage = 0;
+              _historyPage = 0;
+            }),
+          );
+        }
+        final SettlementModel s = slice.items[index];
         final String personName = SharingCalculator.displayNameForId(
           personId: s.personId,
           people: data.people,

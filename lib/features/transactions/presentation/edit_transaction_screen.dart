@@ -4,16 +4,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/date_formatters.dart';
+import '../../../core/utils/sharing_calculator.dart';
 import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/common_ui.dart';
 import '../../../core/widgets/design_system_widgets.dart';
+import '../../../core/widgets/person_picker_sheets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/widgets/unsaved_changes_guard.dart';
 import '../../../features/data/expense_data_provider.dart';
 import '../../../models/expense_category.dart';
 import '../../../models/expense_transaction.dart';
+import '../../../models/person_model.dart';
 
 class EditTransactionScreen extends ConsumerStatefulWidget {
   const EditTransactionScreen({required this.transactionId, super.key});
@@ -28,10 +33,14 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _paymentController = TextEditingController();
-  final TextEditingController _incomeFromController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
   String? _loadedId;
   String? _categoryId;
+  String _incomeById = '';
+  String _incomeByName = '';
+  String _legacyIncomeFrom = '';
+  String _receivedById = PersonModel.selfId;
+  String _receivedByName = PersonModel.selfName;
   DateTime _occurredAt = DateTime.now();
   bool _isDirty = false;
   bool _populating = false;
@@ -43,7 +52,6 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
     _titleController.addListener(_markDirtyIfReady);
     _amountController.addListener(_markDirtyIfReady);
     _paymentController.addListener(_markDirtyIfReady);
-    _incomeFromController.addListener(_markDirtyIfReady);
     _notesController.addListener(_markDirtyIfReady);
     Future<void>.microtask(_load);
   }
@@ -56,13 +64,29 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
   void _restoreInitialValues() {
     final ExpenseTransaction? item = _initialTransaction;
     if (item == null || !mounted) return;
+    final List<PersonModel> people = ref.read(expenseDataProvider).people;
     _populating = true;
     _titleController.text = item.title;
     _amountController.text = (item.amountMinor / 100).toStringAsFixed(
       item.amountMinor % 100 == 0 ? 0 : 2,
     );
     _paymentController.text = item.paymentMethod;
-    _incomeFromController.text = item.incomeFrom;
+    _legacyIncomeFrom = item.incomeFrom.trim();
+    _incomeById = item.incomeById.trim();
+    _incomeByName = _incomeById.isNotEmpty
+        ? SharingCalculator.displayNameForId(
+            personId: _incomeById,
+            people: people,
+            fallbackName: _legacyIncomeFrom,
+          )
+        : '';
+    _receivedById = item.receivedById.trim().isNotEmpty
+        ? item.receivedById.trim()
+        : PersonModel.selfId;
+    _receivedByName = SharingCalculator.displayNameForId(
+      personId: _receivedById,
+      people: people,
+    );
     _notesController.text = item.notes;
     _categoryId = item.categoryId;
     _occurredAt = item.occurredAt;
@@ -75,7 +99,6 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
     _titleController.dispose();
     _amountController.dispose();
     _paymentController.dispose();
-    _incomeFromController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -109,7 +132,22 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
         item.amountMinor % 100 == 0 ? 0 : 2,
       );
       _paymentController.text = item.paymentMethod;
-      _incomeFromController.text = item.incomeFrom;
+      _legacyIncomeFrom = item.incomeFrom.trim();
+      _incomeById = item.incomeById.trim();
+      _incomeByName = _incomeById.isNotEmpty
+          ? SharingCalculator.displayNameForId(
+              personId: _incomeById,
+              people: data.people,
+              fallbackName: _legacyIncomeFrom,
+            )
+          : '';
+      _receivedById = item.receivedById.trim().isNotEmpty
+          ? item.receivedById.trim()
+          : PersonModel.selfId;
+      _receivedByName = SharingCalculator.displayNameForId(
+        personId: _receivedById,
+        people: data.people,
+      );
       _notesController.text = item.notes;
       _categoryId = item.categoryId;
       _occurredAt = item.occurredAt;
@@ -231,15 +269,107 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
                       const SizedBox(height: AppSpacing.x3),
                       if (transaction.type ==
                           TransactionType.income) ...<Widget>[
-                        TextFormField(
-                          controller: _incomeFromController,
-                          textCapitalization: TextCapitalization.words,
-                          maxLength: 80,
-                          decoration: const InputDecoration(
-                            labelText: 'From (optional)',
-                            hintText: 'e.g. Salary, Company, Client, Friend',
-                            counterText: '',
+                        CommonSelectorField(
+                          key: const Key('edit-income-by-selector'),
+                          label: 'INCOME BY',
+                          leadingIcon: AppIcons.payer,
+                          valueText: _incomeById.isNotEmpty
+                              ? SharingCalculator.displayNameForId(
+                                  personId: _incomeById,
+                                  people: data.people,
+                                  fallbackName: _incomeByName,
+                                )
+                              : '',
+                          isPlaceholder: _incomeById.isEmpty,
+                          placeholder: 'Select person (optional)',
+                          enabled: !data.saving,
+                          onTap: () async {
+                            final PersonModel? picked =
+                                await showSinglePersonPickerSheet(
+                                  context: context,
+                                  title: 'Income by',
+                                  people: data.people,
+                                  recentPersonIds: data.recentPersonIds,
+                                  selectedPersonId: _incomeById,
+                                  onAddPerson: (String name, String notes) =>
+                                      ref
+                                          .read(expenseDataProvider.notifier)
+                                          .createPerson(
+                                            name: name,
+                                            notes: notes,
+                                          ),
+                                );
+                            if (picked != null && mounted) {
+                              setState(() {
+                                _incomeById = picked.id;
+                                _incomeByName = picked.name;
+                                _legacyIncomeFrom = picked.name;
+                                _isDirty = true;
+                              });
+                            }
+                          },
+                        ),
+                        if (_incomeById.isNotEmpty)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: data.saving
+                                  ? null
+                                  : () => setState(() {
+                                      _incomeById = '';
+                                      _incomeByName = '';
+                                      _isDirty = true;
+                                    }),
+                              icon: const Icon(Icons.clear_rounded, size: 16),
+                              label: const Text('Clear Income By'),
+                            ),
+                          )
+                        else if (_legacyIncomeFrom.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.x1),
+                            child: Text(
+                              'Legacy source: $_legacyIncomeFrom',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: context.appColors.textSecondary,
+                                  ),
+                            ),
                           ),
+                        const SizedBox(height: AppSpacing.x3),
+                        CommonSelectorField(
+                          key: const Key('edit-received-by-selector'),
+                          label: 'RECEIVED BY',
+                          leadingIcon: AppIcons.income,
+                          valueText: SharingCalculator.displayNameForId(
+                            personId: _receivedById,
+                            people: data.people,
+                            fallbackName: _receivedByName,
+                          ),
+                          enabled: !data.saving,
+                          onTap: () async {
+                            final PersonModel? picked =
+                                await showSinglePersonPickerSheet(
+                                  context: context,
+                                  title: 'Received by',
+                                  people: data.people,
+                                  recentPersonIds: data.recentPersonIds,
+                                  selectedPersonId: _receivedById,
+                                  onAddPerson: (String name, String notes) =>
+                                      ref
+                                          .read(expenseDataProvider.notifier)
+                                          .createPerson(
+                                            name: name,
+                                            notes: notes,
+                                          ),
+                                );
+                            if (picked != null && mounted) {
+                              setState(() {
+                                _receivedById = picked.id;
+                                _receivedByName = picked.name;
+                                _isDirty = true;
+                              });
+                            }
+                          },
                         ),
                         const SizedBox(height: AppSpacing.x3),
                       ],
@@ -337,6 +467,15 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
     final ExpenseCategory category = data.categories.firstWhere(
       (ExpenseCategory item) => item.id == _categoryId,
     );
+    final String resolvedIncomeFrom = old.type == TransactionType.income
+        ? (_incomeById.isNotEmpty
+              ? SharingCalculator.displayNameForId(
+                  personId: _incomeById,
+                  people: data.people,
+                  fallbackName: _incomeByName,
+                )
+              : _legacyIncomeFrom)
+        : '';
     try {
       await ref
           .read(expenseDataProvider.notifier)
@@ -349,8 +488,10 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
               occurredAt: _occurredAt,
               paymentMethod: _paymentController.text.trim(),
               notes: _notesController.text.trim(),
-              incomeFrom: old.type == TransactionType.income
-                  ? _incomeFromController.text.trim()
+              incomeFrom: resolvedIncomeFrom,
+              incomeById: old.type == TransactionType.income ? _incomeById : '',
+              receivedById: old.type == TransactionType.income
+                  ? _receivedById
                   : '',
             ),
           );

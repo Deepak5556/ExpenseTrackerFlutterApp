@@ -351,7 +351,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.text('Official Kanakupillai App Logo active'),
+          find.text('Pure white layout · Official Kanakupillai App Logo'),
           findsOneWidget,
         );
 
@@ -359,31 +359,17 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Official Kanakupillai App Logo'), findsOneWidget);
-        await tester.enterText(
-          find.byKey(const Key('pdf-custom-image-url-field')),
-          'https://example.com/custom.png',
-        );
-        await tester.pumpAndSettle();
-
-        final Finder restoreLogoBtn = find.byKey(
-          const Key('pdf-restore-default-logo-btn'),
-        );
-        expect(restoreLogoBtn, findsOneWidget);
-        await tester.ensureVisible(restoreLogoBtn);
-        await tester.pump();
-        await tester.tap(restoreLogoBtn);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 200));
-
         expect(
-          tester
-              .widget<TextField>(
-                find.byKey(const Key('pdf-custom-image-url-field')),
-              )
-              .controller
-              ?.text,
-          isEmpty,
+          find.byKey(const Key('pdf-custom-image-url-field')),
+          findsNothing,
         );
+        expect(
+          find.byKey(const Key('pdf-restore-default-logo-btn')),
+          findsNothing,
+        );
+
+        await tester.tap(find.byKey(const Key('pdf-theme-cancel-btn')));
+        await tester.pumpAndSettle();
       },
     );
   });

@@ -19,8 +19,6 @@ class AppearancePreferencesState {
     this.themeMode = AppThemeModePreference.light,
     this.customPalette,
     this.pdfThemeId = PdfThemes.defaultId,
-    this.pdfCustomImageUrl,
-    this.pdfCustomLocalImagePath,
     this.loaded = false,
   });
 
@@ -28,18 +26,11 @@ class AppearancePreferencesState {
   final AppThemeModePreference themeMode;
   final CustomPaletteData? customPalette;
   final String pdfThemeId;
-  final String? pdfCustomImageUrl;
-  final String? pdfCustomLocalImagePath;
   final bool loaded;
 
   bool get hasCustomPalette => customPalette != null;
   bool get isUsingCustomPalette =>
       paletteId == AppPalettes.customPaletteId && customPalette != null;
-
-  bool get hasCustomPdfImage =>
-      (pdfCustomLocalImagePath != null &&
-          pdfCustomLocalImagePath!.trim().isNotEmpty) ||
-      (pdfCustomImageUrl != null && pdfCustomImageUrl!.trim().isNotEmpty);
 
   PdfThemeSpec get resolvedPdfTheme => PdfThemes.byId(pdfThemeId);
 
@@ -56,10 +47,6 @@ class AppearancePreferencesState {
     CustomPaletteData? customPalette,
     bool clearCustomPalette = false,
     String? pdfThemeId,
-    String? pdfCustomImageUrl,
-    bool clearPdfImageUrl = false,
-    String? pdfCustomLocalImagePath,
-    bool clearPdfLocalImage = false,
     bool? loaded,
   }) => AppearancePreferencesState(
     paletteId: paletteId ?? this.paletteId,
@@ -68,12 +55,6 @@ class AppearancePreferencesState {
         ? null
         : (customPalette ?? this.customPalette),
     pdfThemeId: pdfThemeId ?? this.pdfThemeId,
-    pdfCustomImageUrl: clearPdfImageUrl
-        ? null
-        : (pdfCustomImageUrl ?? this.pdfCustomImageUrl),
-    pdfCustomLocalImagePath: clearPdfLocalImage
-        ? null
-        : (pdfCustomLocalImagePath ?? this.pdfCustomLocalImagePath),
     loaded: loaded ?? this.loaded,
   );
 
@@ -82,10 +63,6 @@ class AppearancePreferencesState {
     'themeMode': themeMode.name,
     if (customPalette != null) 'customPalette': customPalette!.toJson(),
     'pdfThemeId': pdfThemeId,
-    if (pdfCustomImageUrl != null && pdfCustomImageUrl!.isNotEmpty)
-      'pdfCustomImageUrl': pdfCustomImageUrl,
-    if (pdfCustomLocalImagePath != null && pdfCustomLocalImagePath!.isNotEmpty)
-      'pdfCustomLocalImagePath': pdfCustomLocalImagePath,
   };
 
   static AppearancePreferencesState fromJson(String? raw) {
@@ -125,22 +102,11 @@ class AppearancePreferencesState {
           ? pdfIdRaw
           : PdfThemes.defaultId;
 
-      final String? imageUrl = (decoded['pdfCustomImageUrl'] as String?)
-          ?.trim();
-      final String? localPath = (decoded['pdfCustomLocalImagePath'] as String?)
-          ?.trim();
-
       return AppearancePreferencesState(
         paletteId: paletteId,
         themeMode: themeMode,
         customPalette: custom,
         pdfThemeId: pdfThemeId,
-        pdfCustomImageUrl: imageUrl != null && imageUrl.isNotEmpty
-            ? imageUrl
-            : null,
-        pdfCustomLocalImagePath: localPath != null && localPath.isNotEmpty
-            ? localPath
-            : null,
         loaded: true,
       );
     } catch (_) {
@@ -306,38 +272,9 @@ class AppearancePreferencesController
     await _persist(next);
   }
 
-  Future<void> setPdfCustomImage({
-    String? imageUrl,
-    String? localImagePath,
-    bool clearUrl = false,
-    bool clearLocal = false,
-  }) async {
-    final AppearancePreferencesState next = state.copyWith(
-      pdfCustomImageUrl: imageUrl,
-      clearPdfImageUrl: clearUrl,
-      pdfCustomLocalImagePath: localImagePath,
-      clearPdfLocalImage: clearLocal,
-      loaded: true,
-    );
-    state = next;
-    await _persist(next);
-  }
-
-  Future<void> clearPdfCustomImages() async {
-    final AppearancePreferencesState next = state.copyWith(
-      clearPdfImageUrl: true,
-      clearPdfLocalImage: true,
-      loaded: true,
-    );
-    state = next;
-    await _persist(next);
-  }
-
   Future<void> restoreDefaultPdfTheme() async {
     final AppearancePreferencesState next = state.copyWith(
       pdfThemeId: PdfThemes.defaultId,
-      clearPdfImageUrl: true,
-      clearPdfLocalImage: true,
       loaded: true,
     );
     state = next;

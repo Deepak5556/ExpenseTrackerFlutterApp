@@ -384,16 +384,43 @@ class _TransactionDetailScreenState
                                 },
                               ),
                             ],
-                            if (item.type == TransactionType.income &&
-                                item.incomeFrom.trim().isNotEmpty) ...<Widget>[
+                            if (item.type ==
+                                TransactionType.income) ...<Widget>[
+                              if (item.incomeById.trim().isNotEmpty ||
+                                  item.incomeFrom
+                                      .trim()
+                                      .isNotEmpty) ...<Widget>[
+                                Divider(
+                                  height: 1,
+                                  color: context.appColors.divider,
+                                ),
+                                _DetailRow(
+                                  label: item.incomeById.trim().isNotEmpty
+                                      ? 'Income by'
+                                      : 'Legacy source',
+                                  value: item.incomeById.trim().isNotEmpty
+                                      ? SharingCalculator.displayNameForId(
+                                          personId: item.incomeById,
+                                          people: data.people,
+                                          fallbackName: item.incomeFrom,
+                                        )
+                                      : item.incomeFrom.trim(),
+                                  icon: AppIcons.payer,
+                                ),
+                              ],
                               Divider(
                                 height: 1,
                                 color: context.appColors.divider,
                               ),
                               _DetailRow(
-                                label: 'From',
-                                value: item.incomeFrom.trim(),
-                                icon: Icons.account_balance_outlined,
+                                label: 'Received by',
+                                value: SharingCalculator.displayNameForId(
+                                  personId: item.receivedById.trim().isNotEmpty
+                                      ? item.receivedById
+                                      : PersonModel.selfId,
+                                  people: data.people,
+                                ),
+                                icon: AppIcons.income,
                               ),
                             ],
                             if (item.notes.isNotEmpty) ...<Widget>[

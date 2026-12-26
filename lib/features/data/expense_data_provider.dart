@@ -1145,6 +1145,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       splitMethod: item.splitMethod,
       allocationRef: item.allocationRef,
       incomeFrom: item.incomeFrom,
+      incomeById: item.incomeById,
+      receivedById: item.receivedById,
     );
   }
 
@@ -1163,6 +1165,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     SplitMethod splitMethod = SplitMethod.equally,
     String allocationRef = '',
     String incomeFrom = '',
+    String incomeById = '',
+    String receivedById = '',
   }) async {
     await _runSaving(() async {
       _mutationSeq++;
@@ -1181,6 +1185,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         splitMethod: splitMethod,
         allocationRef: allocationRef,
         incomeFrom: incomeFrom,
+        incomeById: incomeById,
+        receivedById: receivedById,
       );
       final List<exp.ExpenseTransaction> updatedTx = upsertExpenseTransaction(
         state.transactions,
@@ -1659,7 +1665,10 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       if (s.personId == personId) return true;
     }
     for (final exp.ExpenseTransaction tx in state.transactions) {
-      if (tx.paidById == personId || tx.paidForIds.contains(personId)) {
+      if (tx.paidById == personId ||
+          tx.paidForIds.contains(personId) ||
+          tx.incomeById == personId ||
+          tx.receivedById == personId) {
         return true;
       }
       if (lowerName.isNotEmpty) {

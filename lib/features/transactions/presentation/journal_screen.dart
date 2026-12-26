@@ -11,6 +11,7 @@ import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/transaction_deduplicator.dart';
 import '../../../core/utils/window_size_class.dart';
+import '../../../core/widgets/app_pagination_bar.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/offline_banner.dart';
 import '../../../core/widgets/skeleton_loader.dart';
@@ -468,6 +469,12 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                           const SizedBox(height: AppSpacing.x2),
                           _JournalPaginationBar(
                             window: view.window,
+                            onPageSelected: (int page) => setState(
+                              () => _pageIndex = page.clamp(
+                                0,
+                                view.window.totalPages - 1,
+                              ),
+                            ),
                             onPrevious: view.window.hasPrevious
                                 ? () => setState(
                                     () => _pageIndex =
@@ -950,7 +957,7 @@ class _GPayTransactionTile extends StatelessWidget {
         !income &&
         (paidBy.toLowerCase() != 'me' || paidFor.toLowerCase() != 'me');
     final String fromTag = income && item.incomeFrom.trim().isNotEmpty
-        ? ' · From: ${item.incomeFrom.trim()}'
+        ? ' · ${item.incomeById.trim().isNotEmpty ? 'Income by' : 'Source'}: ${item.incomeFrom.trim()}'
         : '';
     final String peopleTag = hasCustomPeople ? ' · $paidBy → $paidFor' : '';
     final String subtitle = methodLabel.trim().isNotEmpty
@@ -1139,12 +1146,14 @@ class _GPayTransactionTile extends StatelessWidget {
 class _JournalPaginationBar extends StatelessWidget {
   const _JournalPaginationBar({
     required this.window,
+    required this.onPageSelected,
     required this.onPrevious,
     required this.onNext,
     required this.onPageSizeChanged,
   });
 
   final JournalDateWindow window;
+  final ValueChanged<int> onPageSelected;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
   final ValueChanged<int> onPageSizeChanged;
@@ -1152,6 +1161,10 @@ class _JournalPaginationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppThemeExtension colors = context.appColors;
+    final List<int> tokens = ListPaginator.visiblePageTokens(
+      currentPage: window.pageIndex,
+      totalPages: window.totalPages,
+    );
     return Container(
       key: const Key('journal-pagination-bar'),
       padding: const EdgeInsets.symmetric(
@@ -1222,35 +1235,97 @@ class _JournalPaginationBar extends StatelessWidget {
           const SizedBox(height: 6),
           Row(
             children: <Widget>[
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const Key('journal-prev-page-btn'),
-                  onPressed: onPrevious,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+              OutlinedButton.icon(
+                key: const Key('journal-prev-page-btn'),
+                onPressed: onPrevious,
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x2,
+                    vertical: AppSpacing.x1,
                   ),
-                  icon: const Icon(Icons.chevron_left_rounded, size: 18),
-                  label: const Text('Previous'),
                 ),
+                icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                label: const Text('Previous'),
               ),
-              const SizedBox(width: AppSpacing.x2),
               Expanded(
-                child: OutlinedButton(
-                  key: const Key('journal-next-page-btn'),
-                  onPressed: onNext,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
-                      Text('Next'),
-                      SizedBox(width: 4),
-                      Icon(Icons.chevron_right_rounded, size: 18),
+                      for (final int token in tokens)
+                        if (token == -1)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              '…',
+                              style: TextStyle(
+                                color: colors.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: InkWell(
+                              onTap: token == window.pageIndex
+                                  ? null
+                                  : () => onPageSelected(token),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: 30,
+                                  minHeight: 30,
+                                ),
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: token == window.pageIndex
+                                      ? colors.brandStart
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: token == window.pageIndex
+                                      ? null
+                                      : Border.all(color: colors.border),
+                                ),
+                                child: Text(
+                                  '${token + 1}',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: token == window.pageIndex
+                                        ? Colors.white
+                                        : colors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                     ],
                   ),
+                ),
+              ),
+              OutlinedButton(
+                key: const Key('journal-next-page-btn'),
+                onPressed: onNext,
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x2,
+                    vertical: AppSpacing.x1,
+                  ),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text('Next'),
+                    SizedBox(width: 2),
+                    Icon(Icons.chevron_right_rounded, size: 18),
+                  ],
                 ),
               ),
             ],

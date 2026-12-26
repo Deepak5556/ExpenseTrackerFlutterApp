@@ -6,6 +6,7 @@ import '../../models/person_model.dart';
 import '../../models/settlement_model.dart';
 import 'finance_calculator.dart';
 import 'financial_summary.dart';
+import 'sharing_calculator.dart';
 
 enum MonthlyReportType {
   complete,
@@ -203,6 +204,7 @@ abstract final class MonthlyReportBuilder {
     final List<CategorySpendSummary> incomeSourceBreakdown =
         _buildIncomeSourceBreakdown(
           transactions: monthTransactions,
+          people: data.people,
           summary: summary,
         );
 
@@ -514,6 +516,7 @@ abstract final class MonthlyReportBuilder {
 
   static List<CategorySpendSummary> _buildIncomeSourceBreakdown({
     required List<ExpenseTransaction> transactions,
+    required List<PersonModel> people,
     required MonthlyFinancialSummary summary,
   }) {
     final Map<String, int> totals = <String, int>{};
@@ -522,12 +525,19 @@ abstract final class MonthlyReportBuilder {
 
     for (final ExpenseTransaction tx in transactions) {
       if (tx.type != TransactionType.income) continue;
+      final String byId = tx.incomeById.trim();
       final String rawFrom = tx.incomeFrom.trim();
-      final String label = rawFrom.isNotEmpty
-          ? rawFrom
-          : (tx.categoryName.trim().isNotEmpty
-                ? tx.categoryName.trim()
-                : 'Unspecified source');
+      final String label = byId.isNotEmpty
+          ? SharingCalculator.displayNameForId(
+              personId: byId,
+              people: people,
+              fallbackName: rawFrom,
+            )
+          : (rawFrom.isNotEmpty
+                ? rawFrom
+                : (tx.categoryName.trim().isNotEmpty
+                      ? tx.categoryName.trim()
+                      : 'Unspecified source'));
       final String key = label.toLowerCase();
       totals.update(
         key,

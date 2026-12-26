@@ -252,17 +252,12 @@ class PdfReportService {
       totalTransactionCount: 4,
     );
 
-    return buildReportPdf(
-      sample,
-      theme: pdfTheme,
-      customImageBytes: customImageBytes,
-    );
+    return buildReportPdf(sample, theme: pdfTheme);
   }
 
   Future<Uint8List> buildReportPdf(
     MonthlyReportData report, {
     PdfThemeSpec? theme,
-    Uint8List? customImageBytes,
   }) async {
     final PdfThemeSpec pdfTheme = theme ?? PdfThemes.byId(PdfThemes.defaultId);
     final pw.ThemeData? customFontTheme = await _loadTheme();
@@ -275,23 +270,12 @@ class PdfReportService {
     );
 
     pw.MemoryImage? decodedLogoImage;
-    bool isCustomLogo = false;
-    if (customImageBytes != null && customImageBytes.isNotEmpty) {
+    final Uint8List? defaultLogoBytes = await _loadDefaultLogoBytes();
+    if (defaultLogoBytes != null && defaultLogoBytes.isNotEmpty) {
       try {
-        decodedLogoImage = pw.MemoryImage(customImageBytes);
-        isCustomLogo = true;
+        decodedLogoImage = pw.MemoryImage(defaultLogoBytes);
       } catch (_) {
         decodedLogoImage = null;
-      }
-    }
-    if (decodedLogoImage == null) {
-      final Uint8List? defaultLogoBytes = await _loadDefaultLogoBytes();
-      if (defaultLogoBytes != null && defaultLogoBytes.isNotEmpty) {
-        try {
-          decodedLogoImage = pw.MemoryImage(defaultLogoBytes);
-        } catch (_) {
-          decodedLogoImage = null;
-        }
       }
     }
 
@@ -375,7 +359,6 @@ class PdfReportService {
             monthYear: monthYear,
             generatedLabel: generatedLabel,
             logoImage: decodedLogoImage,
-            isCustomLogo: isCustomLogo,
           ),
           pw.SizedBox(height: 14),
           _buildSectionTitle('Monthly Financial Summary', pdfTheme),
@@ -486,7 +469,7 @@ class PdfReportService {
             ),
             if (report.incomeSources.isNotEmpty) ...<pw.Widget>[
               pw.SizedBox(height: 10),
-              _buildSectionTitle('Income Sources (From)', pdfTheme),
+              _buildSectionTitle('Income Sources (Income By)', pdfTheme),
               pw.SizedBox(height: 8),
               _buildCategoryTable(
                 items: report.incomeSources,
@@ -527,7 +510,6 @@ class PdfReportService {
     required String monthYear,
     required String generatedLabel,
     pw.MemoryImage? logoImage,
-    bool isCustomLogo = false,
   }) {
     final pw.Widget brandIdentity = pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -537,7 +519,7 @@ class PdfReportService {
             width: 48,
             height: 48,
             decoration: pw.BoxDecoration(
-              color: theme.cardBg,
+              color: PdfColors.white,
               borderRadius: pw.BorderRadius.circular(10),
               border: pw.Border.all(color: theme.dividerColor, width: 0.8),
             ),
@@ -545,10 +527,7 @@ class PdfReportService {
             child: pw.ClipRRect(
               horizontalRadius: 8,
               verticalRadius: 8,
-              child: pw.Opacity(
-                opacity: isCustomLogo ? 0.94 : 1.0,
-                child: pw.Image(logoImage, fit: pw.BoxFit.contain),
-              ),
+              child: pw.Image(logoImage, fit: pw.BoxFit.contain),
             ),
           ),
           pw.SizedBox(width: 12),
@@ -567,11 +546,11 @@ class PdfReportService {
               ),
               pw.SizedBox(height: 2),
               pw.Text(
-                'Monthly Expense Report',
+                'Monthly Financial Report',
                 style: pw.TextStyle(
                   fontSize: 10.5,
                   fontWeight: pw.FontWeight.bold,
-                  color: theme.headerSubtitleColor,
+                  color: theme.primary,
                 ),
               ),
             ],
@@ -580,17 +559,16 @@ class PdfReportService {
         pw.Container(
           padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: pw.BoxDecoration(
-            color: theme.primary,
+            color: theme.surfaceTint,
             borderRadius: pw.BorderRadius.circular(999),
+            border: pw.Border.all(color: theme.primary, width: 0.9),
           ),
           child: pw.Text(
             report.reportType.label,
             style: pw.TextStyle(
               fontSize: 8.5,
               fontWeight: pw.FontWeight.bold,
-              color: theme.id == 'dark_premium'
-                  ? PdfColor.fromInt(0xFF0F172A)
-                  : PdfColors.white,
+              color: theme.primary,
             ),
           ),
         ),
@@ -600,13 +578,21 @@ class PdfReportService {
     return pw.Container(
       padding: const pw.EdgeInsets.all(14),
       decoration: pw.BoxDecoration(
-        color: theme.headerBg,
+        color: PdfColors.white,
         borderRadius: pw.BorderRadius.circular(10),
-        border: pw.Border.all(color: theme.headerBorder, width: 1.2),
+        border: pw.Border.all(color: theme.dividerColor, width: 1.0),
       ),
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: <pw.Widget>[
+          pw.Container(
+            height: 3,
+            margin: const pw.EdgeInsets.only(bottom: 10),
+            decoration: pw.BoxDecoration(
+              color: theme.primary,
+              borderRadius: pw.BorderRadius.circular(2),
+            ),
+          ),
           brandIdentity,
           pw.SizedBox(height: 10),
           pw.Divider(color: theme.dividerColor, height: 1),
@@ -619,13 +605,11 @@ class PdfReportService {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: <pw.Widget>[
                     pw.Text(
-                      'Prepared for: ${report.profileName}',
+                      'Prepared For: ${report.profileName}',
                       style: pw.TextStyle(
                         fontSize: 10.5,
                         fontWeight: pw.FontWeight.bold,
-                        color: theme.id == 'dark_premium'
-                            ? PdfColors.white
-                            : theme.textPrimary,
+                        color: theme.textPrimary,
                       ),
                     ),
                     pw.SizedBox(height: 2),
@@ -640,7 +624,7 @@ class PdfReportService {
                 ),
               ),
               pw.Text(
-                'Generated: $generatedLabel',
+                'Report Generated: $generatedLabel',
                 style: pw.TextStyle(
                   fontSize: 9,
                   color: theme.headerSubtitleColor,
@@ -1296,7 +1280,13 @@ class PdfReportService {
           TextCapitalizer.label(tx.categoryName),
           tx.type == TransactionType.income ? 'Income' : 'Expense',
           tx.type == TransactionType.income
-              ? (tx.incomeFrom.trim().isNotEmpty ? tx.incomeFrom.trim() : '-')
+              ? (tx.incomeById.trim().isNotEmpty
+                    ? (tx.incomeFrom.trim().isNotEmpty
+                          ? tx.incomeFrom.trim()
+                          : 'Selected person')
+                    : (tx.incomeFrom.trim().isNotEmpty
+                          ? tx.incomeFrom.trim()
+                          : '-'))
               : tx.paidBy,
           '${tx.type == TransactionType.income ? '+' : '-'}${fmtMoney(tx.amountMinor)}',
         ],
@@ -1308,7 +1298,7 @@ class PdfReportService {
         'Description',
         'Category',
         'Type',
-        'Paid By',
+        'Person Details',
         'Amount',
       ],
       data: rows,
@@ -1317,11 +1307,7 @@ class PdfReportService {
         fontWeight: pw.FontWeight.bold,
         color: theme.tableHeaderText,
       ),
-      headerDecoration: pw.BoxDecoration(
-        color: theme.id == 'dark_premium'
-            ? theme.tableHeaderBg
-            : theme.secondary,
-      ),
+      headerDecoration: pw.BoxDecoration(color: theme.tableHeaderBg),
       cellStyle: pw.TextStyle(fontSize: 8.5, color: theme.textPrimary),
       oddRowDecoration: pw.BoxDecoration(color: theme.oddRowBg),
       border: pw.TableBorder.all(color: theme.dividerColor, width: 0.6),
@@ -1421,12 +1407,12 @@ class PdfReportService {
   }
 
   static const List<int> _chartColors = <int>[
-    0xFFE25822,
+    0xFF1E3A8A,
+    0xFF0D9488,
     0xFF2563EB,
     0xFF16A34A,
-    0xFFD97706,
-    0xFF7C3AED,
-    0xFF0D9488,
+    0xFF6366F1,
+    0xFF475569,
   ];
 
   pw.Widget _chartCardContainer({

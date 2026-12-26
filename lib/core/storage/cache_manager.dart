@@ -187,6 +187,8 @@ class CachedFinancialSnapshot {
           'splitMethod': tx.splitMethod.name,
           'allocationRef': tx.allocationRef,
           'incomeFrom': tx.incomeFrom,
+          'incomeById': tx.incomeById,
+          'receivedById': tx.receivedById,
         },
     ],
     'categories': <Map<String, Object?>>[
@@ -303,6 +305,8 @@ class CachedFinancialSnapshot {
                 ),
                 allocationRef: '${item['allocationRef'] ?? ''}'.trim(),
                 incomeFrom: '${item['incomeFrom'] ?? ''}'.trim(),
+                incomeById: '${item['incomeById'] ?? ''}'.trim(),
+                receivedById: '${item['receivedById'] ?? ''}'.trim(),
               ),
         ]),
         categories: <ExpenseCategory>[

@@ -40,6 +40,8 @@ const List<String> transactionHeaders = <String>[
   'split_method',
   'allocation_ref',
   'income_from',
+  'income_by_person_id',
+  'received_by_person_id',
 ];
 const List<String> phase4TransactionHeaders = <String>[
   'id',
@@ -695,7 +697,7 @@ class GoogleSheetsService {
       await updateRow(
         client,
         spreadsheetId,
-        'Transactions!A1:R1',
+        'Transactions!A1:T1',
         transactionHeaders,
       );
     } else {
@@ -1230,7 +1232,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
         .batchGet(
           id,
           ranges: <String>[
-            'Transactions!A:R',
+            'Transactions!A:T',
             'Settings!A:B',
             'Categories!A:E',
           ],
@@ -1376,7 +1378,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     model.TransactionModel item, {
     required google_auth.AuthClient client,
   }) async {
-    final rows = await readRows(client, id, 'Transactions', 'A:R');
+    final rows = await readRows(client, id, 'Transactions', 'A:T');
     if (rows
         .skip(1)
         .any(
@@ -1388,9 +1390,9 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
       throw StateError('Duplicate transaction ID.');
     await appendWithIdempotencyCheck(
       append: () =>
-          appendRow(client, id, 'Transactions!A:R', item.toSheetRow()),
+          appendRow(client, id, 'Transactions!A:T', item.toSheetRow()),
       alreadyExists: () async {
-        final check = await readRows(client, id, 'Transactions', 'A:R');
+        final check = await readRows(client, id, 'Transactions', 'A:T');
         return check
             .skip(1)
             .any(
@@ -1415,7 +1417,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
       client,
       id,
       'Transactions',
-      'A:R',
+      'A:T',
     );
     final List<int> found = <int>[];
     for (int i = 1; i < rows.length; i++) {
@@ -1453,7 +1455,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     await updateRow(
       client,
       id,
-      'Transactions!A${targetIndex + 1}:R${targetIndex + 1}',
+      'Transactions!A${targetIndex + 1}:T${targetIndex + 1}',
       updatedRow,
     );
 
@@ -1508,7 +1510,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
   }) async {
     final String cleanId = item.transactionId.trim();
     if (cleanId.isEmpty) return;
-    final rows = await readRows(client, id, 'Transactions', 'A:R');
+    final rows = await readRows(client, id, 'Transactions', 'A:T');
     final List<int> matchingIndices = <int>[];
     for (int i = 1; i < rows.length; i++) {
       if (rows[i].isNotEmpty && '${rows[i][0]}'.trim() == cleanId) {
@@ -1563,7 +1565,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
   Future<List<List<Object?>>> readTransactions(
     String id, {
     required google_auth.AuthClient client,
-  }) => readRows(client, id, 'Transactions', 'A:R');
+  }) => readRows(client, id, 'Transactions', 'A:T');
   Future<List<List<Object?>>> readSettings(
     String id, {
     required google_auth.AuthClient client,
@@ -1792,7 +1794,7 @@ extension Phase4GoogleSheetsService on GoogleSheetsService {
     final List<sheets.ValueRange> batchData = <sheets.ValueRange>[
       for (final item in changes)
         sheets.ValueRange(
-          range: 'Transactions!A${item.rowIndex + 1}:R${item.rowIndex + 1}',
+          range: 'Transactions!A${item.rowIndex + 1}:T${item.rowIndex + 1}',
           values: <List<Object?>>[item.updated.toSheetRow()],
         ),
     ];
