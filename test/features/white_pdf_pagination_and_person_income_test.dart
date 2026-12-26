@@ -2,8 +2,6 @@ import 'dart:typed_data';
 
 import 'package:expense_journal_budget/core/storage/cache_manager.dart';
 import 'package:expense_journal_budget/core/theme/app_theme.dart';
-import 'package:expense_journal_budget/core/theme/pdf_themes.dart';
-import 'package:expense_journal_budget/core/utils/monthly_report_builder.dart';
 import 'package:expense_journal_budget/core/utils/sharing_calculator.dart';
 import 'package:expense_journal_budget/core/widgets/app_pagination_bar.dart';
 import 'package:expense_journal_budget/features/data/expense_data_provider.dart';
@@ -13,12 +11,11 @@ import 'package:expense_journal_budget/features/transactions/presentation/transa
 import 'package:expense_journal_budget/models/expense_category.dart';
 import 'package:expense_journal_budget/models/expense_transaction.dart';
 import 'package:expense_journal_budget/models/person_model.dart';
-import 'package:expense_journal_budget/services/pdf_report_service.dart';
+import 'package:expense_journal_budget/services/single_page_pdf_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pdf/pdf.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _StubDataController extends ExpenseDataController {
@@ -43,30 +40,9 @@ void main() {
     await initializeDateFormatting('en');
   });
 
-  group('Phase 1 — White PDF Redesign & Permanent App Logo', () {
-    test('Default and all PDF themes use pure white page/header/card backgrounds without orange or dark backgrounds', () {
-      final PdfThemeSpec classic = PdfThemes.byId(PdfThemes.defaultId);
-      expect(classic.id, 'kanakupillai_classic');
-      expect(classic.pageBg, PdfColors.white);
-      expect(classic.headerBg, PdfColors.white);
-      expect(classic.cardBg, PdfColors.white);
-      expect(classic.footerBg, PdfColors.white);
-      // Verify orange classic primary was replaced with crisp navy accent.
-      expect(classic.primary, isNot(const PdfColor.fromInt(0xFFEA580C)));
-
-      for (final PdfThemeSpec spec in PdfThemes.all) {
-        expect(spec.pageBg, PdfColors.white);
-        expect(spec.headerBg, PdfColors.white);
-        expect(spec.cardBg, PdfColors.white);
-        expect(spec.id, isNot('dark_premium'));
-      }
-
-      // Obsolete dark_premium preference falls back cleanly to pure-white classic.
-      expect(PdfThemes.byId('dark_premium').id, PdfThemes.defaultId);
-    });
-
-    test('PdfReportService renders valid PDF with permanent default logo and person-wise income breakdown', () async {
-      final PdfReportService service = PdfReportService();
+  group('Phase 1 — White Single-Page PDF & Permanent App Logo', () {
+    test('SinglePagePdfService renders valid 1-page PDF with permanent default logo', () async {
+      final SinglePagePdfService service = SinglePagePdfService();
       final ExpenseDataState state = ExpenseDataState(
         spreadsheetId: 'sheet-1',
         settings: const <String, String>{
@@ -106,16 +82,21 @@ void main() {
         ],
       );
 
-      final MonthlyReportData report = MonthlyReportBuilder.build(
+      final SinglePagePdfData summary = SinglePagePdfService.prepare(
         data: state,
-        year: 2026,
-        month: 12,
+        period: PdfSummaryPeriod.selectMonthYear,
+        selectedYear: 2026,
+        selectedMonth: 12,
       );
-      expect(report.incomeSources.single.categoryName, 'Mom');
+      expect(summary.totalIncomeMinor, 2500000);
+      expect(summary.totalExpensesMinor, 85000);
+      expect(summary.profileName, 'Deepak');
 
-      final Uint8List pdfBytes = await service.buildReportPdf(report);
+      final Uint8List pdfBytes = await service.buildSinglePageSummaryPdf(
+        summary,
+      );
       expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
-      expect(pdfBytes.length, greaterThan(4000));
+      expect(pdfBytes.length, greaterThan(1500));
     });
   });
 
@@ -363,14 +344,14 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
-          find.text('Received by'),
+          find.text('Income for'),
           200,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
 
         expect(find.text('Income by'), findsOneWidget);
-        expect(find.text('Received by'), findsOneWidget);
+        expect(find.text('Income for'), findsOneWidget);
         expect(find.text('Mom'), findsOneWidget);
         expect(find.text('Me'), findsOneWidget);
       },

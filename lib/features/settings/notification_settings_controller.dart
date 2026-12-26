@@ -298,6 +298,38 @@ class NotificationSettingsController
     );
   }
 
+  Future<void> setNotificationSound(AppNotificationSound sound) async {
+    await _applyAndReschedule(
+      state.preferences.copyWith(
+        selectedSound: sound,
+        clearPerTypeSounds: true,
+      ),
+      now: _now(),
+    );
+  }
+
+  Future<void> setSoundForType(
+    NotificationAudioType type,
+    AppNotificationSound sound,
+  ) async {
+    final NotificationPreferences current = state.preferences;
+    final NotificationPreferences updated = switch (type) {
+      NotificationAudioType.expenseReminders => current.copyWith(
+        expenseReminderSound: sound,
+      ),
+      NotificationAudioType.incomeReminders => current.copyWith(
+        incomeReminderSound: sound,
+      ),
+      NotificationAudioType.repaymentReminders => current.copyWith(
+        repaymentReminderSound: sound,
+      ),
+      NotificationAudioType.generalNotifications => current.copyWith(
+        generalNotificationSound: sound,
+      ),
+    };
+    await _applyAndReschedule(updated, now: _now());
+  }
+
   Future<void> openSystemNotificationSettings() async {
     await _backend.openAppNotificationSettings();
   }

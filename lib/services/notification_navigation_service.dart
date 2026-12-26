@@ -65,6 +65,8 @@ class NotificationPayload {
     '/pdf-reports',
     '/salary',
     '/account-settings',
+    '/paid-by',
+    '/paid-for',
   };
 
   static bool isSupportedRoute(String uriText) {
@@ -93,6 +95,8 @@ class NotificationPayload {
       case 'report':
       case 'pdf_report':
         return '/reports';
+      case 'repayment_reminder':
+        return '/splits';
       case 'account_sync':
       case 'sync_update':
       case 'notification_center':
@@ -338,6 +342,7 @@ class NotificationNavigationService {
         if (currentPath != '/home' &&
             !NotificationPayload.isShellRoute(currentPath)) {
           router.go('/home');
+          await Future<void>.microtask(() {});
         }
         unawaited(router.push(target));
       }

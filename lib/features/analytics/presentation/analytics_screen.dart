@@ -471,7 +471,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                             CrossAxisAlignment.start,
                                         children: <Widget>[
                                           Text(
-                                            'Monthly PDF Expense Report',
+                                            'Export Financial Summary PDF',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleMedium
@@ -481,7 +481,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            'Download or share ${_fullMonths[activeMonth - 1]} $activeYear report',
+                                            'Preview, download or share 1-page ${_fullMonths[activeMonth - 1]} $activeYear summary PDF',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .bodySmall

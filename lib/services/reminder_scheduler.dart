@@ -145,6 +145,11 @@ class ReminderScheduler {
       location: location,
     );
 
+    final AppNotificationSound sound = prefs.soundForType(
+      NotificationAudioType.expenseReminders,
+    );
+    await _backend.syncSoundChannels(sound);
+
     for (final ScheduledReminderItem item in plan) {
       final String structuredPayload = jsonEncode(<String, Object?>{
         'notification_id':
@@ -162,6 +167,7 @@ class ReminderScheduler {
         title: item.title,
         body: item.body,
         payload: structuredPayload,
+        sound: sound,
       );
     }
     return plan.length;

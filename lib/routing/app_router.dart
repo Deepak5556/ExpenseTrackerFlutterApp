@@ -6,6 +6,7 @@ import '../core/theme/app_design_tokens.dart';
 import '../features/authentication/auth_state.dart';
 import '../features/authentication/presentation/auth_screens.dart';
 import '../features/analytics/presentation/analytics_screen.dart';
+import '../features/analytics/presentation/paid_by_for_detail_screen.dart';
 import '../features/dashboard/presentation/home_screen.dart';
 import '../features/expenses/presentation/add_transaction_screen.dart';
 import '../features/people/presentation/people_management_screen.dart';
@@ -22,6 +23,7 @@ import '../features/settings/presentation/privacy_screen.dart';
 import '../features/settings/presentation/spreadsheet_selection_screen.dart';
 import '../features/settings/presentation/salary_screen.dart';
 import '../features/splits/presentation/person_split_detail_screen.dart';
+import '../features/splits/presentation/repayment_detail_screen.dart';
 import '../features/splits/presentation/splits_settlements_screen.dart';
 import '../features/transactions/presentation/transaction_detail_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -75,10 +77,11 @@ GoRouter createAppRouter({
                   (path == '/reconnect' &&
                       !route.uri.queryParameters.containsKey('reason')) ||
                   path == '/auth/connected') {
+                final String landing = cache?.lastRestorableTab ?? '/home';
                 if (accountConn != null) {
                   if (accountConn.spreadsheetId.isNotEmpty &&
                       accountConn.connectionStatus == 'connected') {
-                    return '/home';
+                    return landing;
                   }
                   return '/select-spreadsheet';
                 }
@@ -90,7 +93,7 @@ GoRouter createAppRouter({
                     savedEmail.isEmpty ||
                     savedEmail.toLowerCase() == currentEmail.toLowerCase();
                 if (savedId != null && savedId.isNotEmpty && accountMatches) {
-                  return '/home';
+                  return landing;
                 }
                 return '/select-spreadsheet';
               }
@@ -248,6 +251,32 @@ GoRouter createAppRouter({
         pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
           state,
           PersonSplitDetailScreen(personId: state.pathParameters['personId']!),
+          secondaryBackToHome: true,
+        ),
+      ),
+      GoRoute(
+        path: '/repayment/:repaymentId',
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          RepaymentDetailScreen(
+            repaymentId: state.pathParameters['repaymentId']!,
+          ),
+          secondaryBackToHome: true,
+        ),
+      ),
+      GoRoute(
+        path: '/paid-by',
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          const PaidByForDetailScreen(isPaidBy: true),
+          secondaryBackToHome: true,
+        ),
+      ),
+      GoRoute(
+        path: '/paid-for',
+        pageBuilder: (BuildContext context, GoRouterState state) => _fadePage(
+          state,
+          const PaidByForDetailScreen(isPaidBy: false),
           secondaryBackToHome: true,
         ),
       ),

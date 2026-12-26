@@ -6,6 +6,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../repositories/notification_settings_repository.dart';
 import '../repositories/reminder_message_repository.dart';
 import 'notification_navigation_service.dart';
 
@@ -20,6 +21,7 @@ abstract interface class NotificationBackend {
   Future<bool> openAppNotificationSettings();
   Future<List<int>> getPendingNotificationIds();
   Future<void> cancelNotification(int id);
+  Future<void> syncSoundChannels(AppNotificationSound activeSound) async {}
   Future<void> scheduleNotification({
     required int id,
     required ReminderSlot slot,
@@ -27,6 +29,7 @@ abstract interface class NotificationBackend {
     required String title,
     required String body,
     String? payload,
+    AppNotificationSound sound = AppNotificationSound.defaultSound,
   });
 }
 
@@ -282,6 +285,53 @@ class NotificationService implements NotificationBackend {
     }
   }
 
+  /// Cleans up unused historical sound-versioned channels while ensuring the
+  /// active channel uses the user's selected raw sound (since Android 8+ retains
+  /// the sound fixed on an existing channel).
+  @override
+  Future<void> syncSoundChannels(AppNotificationSound activeSound) async {
+    await initialize();
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final AndroidFlutterLocalNotificationsPlugin? android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) return;
+    for (final ReminderSlot slot in ReminderSlot.values) {
+      // Remove legacy unversioned channel + any stale sound channels so
+      // Android never accumulates duplicate notification channels.
+      try {
+        await android.deleteNotificationChannel(channelId: slot.channelId);
+      } catch (_) {}
+      for (final AppNotificationSound candidate
+          in AppNotificationSound.values) {
+        if (candidate == activeSound) continue;
+        try {
+          await android.deleteNotificationChannel(
+            channelId: '${slot.channelId}_${candidate.id}',
+          );
+        } catch (_) {}
+      }
+      try {
+        await android.createNotificationChannel(
+          AndroidNotificationChannel(
+            '${slot.channelId}_${activeSound.id}',
+            slot.channelName,
+            description: slot.channelDescription,
+            importance: Importance.high,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(
+              activeSound.rawResourceName,
+            ),
+          ),
+        );
+      } catch (_) {}
+    }
+  }
+
+  static String channelIdFor(ReminderSlot slot, AppNotificationSound sound) =>
+      '${slot.channelId}_${sound.id}';
+
   @override
   Future<void> scheduleNotification({
     required int id,
@@ -290,17 +340,20 @@ class NotificationService implements NotificationBackend {
     required String title,
     required String body,
     String? payload,
+    AppNotificationSound sound = AppNotificationSound.defaultSound,
   }) async {
     await initialize();
     final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
-          slot.channelId,
+          channelIdFor(slot, sound),
           slot.channelName,
           channelDescription: slot.channelDescription,
           icon: slot.androidIconResource,
           subText: appNotificationName,
           importance: Importance.high,
           priority: Priority.high,
+          playSound: true,
+          sound: RawResourceAndroidNotificationSound(sound.rawResourceName),
           autoCancel: true,
           styleInformation: BigTextStyleInformation(body),
           visibility: NotificationVisibility.public,

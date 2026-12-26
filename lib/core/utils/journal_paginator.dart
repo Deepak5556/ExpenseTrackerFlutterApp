@@ -89,6 +89,8 @@ abstract final class JournalPaginator {
     required int pageIndex,
     int pageSizeDays = defaultPageDays,
     bool newestFirst = true,
+    DateTime? customStartDate,
+    DateTime? customEndDate,
     DateTime? today,
   }) {
     final int clampedSize = pageSizeDays.clamp(minPageDays, maxPageDays);
@@ -97,7 +99,33 @@ abstract final class JournalPaginator {
     late final DateTime minBound;
     late final DateTime maxBound;
 
-    if (selectedMonth != null) {
+    if (customStartDate != null && customEndDate != null) {
+      final DateTime s = dateOnly(customStartDate);
+      final DateTime e = dateOnly(customEndDate);
+      minBound = s.isAfter(e) ? e : s;
+      maxBound = s.isAfter(e) ? s : e;
+    } else if (customStartDate != null) {
+      minBound = dateOnly(customStartDate);
+      DateTime? latest;
+      for (final ExpenseTransaction tx in filteredTransactions) {
+        final DateTime d = dateOnly(tx.occurredAt);
+        if (latest == null || d.isAfter(latest)) latest = d;
+      }
+      final DateTime fallbackMax = latest != null && latest.isAfter(todayDay)
+          ? latest
+          : todayDay;
+      maxBound = fallbackMax.isBefore(minBound) ? minBound : fallbackMax;
+    } else if (customEndDate != null) {
+      maxBound = dateOnly(customEndDate);
+      DateTime? earliest;
+      for (final ExpenseTransaction tx in filteredTransactions) {
+        final DateTime d = dateOnly(tx.occurredAt);
+        if (earliest == null || d.isBefore(earliest)) earliest = d;
+      }
+      minBound = (earliest != null && !earliest.isAfter(maxBound))
+          ? earliest
+          : maxBound;
+    } else if (selectedMonth != null) {
       final DateTime monthStart = DateTime(
         selectedMonth.year,
         selectedMonth.month,

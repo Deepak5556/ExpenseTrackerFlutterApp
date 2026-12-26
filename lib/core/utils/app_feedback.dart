@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_design_tokens.dart';
+import 'sound_effects.dart';
 
 /// Centralized UI feedback helpers for consistent SnackBars and confirmation dialogs.
 class AppFeedback {
@@ -191,5 +194,22 @@ class AppFeedback {
       ),
     );
     return result ?? false;
+  }
+
+  /// Displays confirmation snackbar and plays configured sound + haptic
+  /// feedback strictly AFTER a deletion succeeds in storage/Sheets.
+  static void showDeleteSuccess(
+    BuildContext context,
+    String message, {
+    required bool soundEnabled,
+    required bool vibrationEnabled,
+  }) {
+    unawaited(
+      SoundEffects.playDeleteFeedback(
+        soundEnabled: soundEnabled,
+        vibrationEnabled: vibrationEnabled,
+      ),
+    );
+    showSuccess(context, message);
   }
 }

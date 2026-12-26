@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,23 +7,20 @@ import 'package:printing/printing.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
-import '../../../core/theme/pdf_themes.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/utils/app_feedback.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/finance_calculator.dart';
 import '../../../core/utils/money_formatter.dart';
-import '../../../core/utils/monthly_report_builder.dart';
-import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
-import '../../../services/pdf_report_service.dart';
 import '../../../services/pdf_storage_service.dart';
+import '../../../services/single_page_pdf_service.dart';
 import '../../data/expense_data_provider.dart';
-import '../../settings/appearance_preferences_controller.dart';
 import 'pdf_reports_screen.dart';
 
-final Provider<PdfReportService> pdfReportServiceProvider =
-    Provider<PdfReportService>((Ref ref) => PdfReportService());
+final Provider<SinglePagePdfService> singlePagePdfServiceProvider =
+    Provider<SinglePagePdfService>((Ref ref) => SinglePagePdfService());
 
 final Provider<PdfStorageService> pdfStorageServiceProvider =
     Provider<PdfStorageService>((Ref ref) => PdfStorageService());
@@ -42,24 +39,14 @@ class MonthlyReportScreen extends ConsumerStatefulWidget {
 class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
   late int _year;
   late int _month;
-  MonthlyReportType _reportType = MonthlyReportType.complete;
+  PdfSummaryPeriod _period = PdfSummaryPeriod.selectMonthYear;
+  DateTime? _customStartDate;
+  DateTime? _customEndDate;
+  String? _dateRangeError;
   bool _busy = false;
   SavedPdfReport? _lastSavedReport;
 
-  static const List<String> _monthNames = <String>[
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
+  static const List<String> _monthNames = SinglePagePdfService.monthNames;
 
   @override
   void initState() {
@@ -67,53 +54,74 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
     final DateTime now = DateTime.now();
     _year = widget.initialYear ?? now.year;
     _month = widget.initialMonth ?? now.month;
+    _customStartDate = DateTime(_year, _month, 1);
+    _customEndDate = DateTime(_year, _month + 1, 0);
   }
 
-  Future<void> _openPdfThemeDialog(
-    BuildContext context,
-    AppearancePreferencesState currentPrefs,
-    String profileName,
-  ) async {
-    await showDialog<void>(
+  void _validateCustomDates() {
+    if (_period != PdfSummaryPeriod.customRange) {
+      _dateRangeError = null;
+      return;
+    }
+    if (_customStartDate != null &&
+        _customEndDate != null &&
+        _customStartDate!.isAfter(_customEndDate!)) {
+      _dateRangeError = 'Start date cannot be after end date.';
+    } else {
+      _dateRangeError = null;
+    }
+  }
+
+  Future<void> _pickCustomDate({required bool isStart}) async {
+    if (_busy) return;
+    final DateTime fallback = isStart
+        ? (_customStartDate ?? DateTime.now())
+        : (_customEndDate ?? DateTime.now());
+    final DateTime? picked = await showDatePicker(
       context: context,
-      builder: (_) => _PdfThemeCustomizationDialog(
-        initialThemeId: currentPrefs.pdfThemeId,
-        profileName: profileName,
-        reportService: ref.read(pdfReportServiceProvider),
-        onApply: ({required String themeId}) async {
-          final AppearancePreferencesController ctrl = ref.read(
-            appearancePreferencesProvider.notifier,
-          );
-          await ctrl.setPdfTheme(themeId);
-        },
-      ),
+      initialDate: fallback,
+      firstDate: DateTime(2015, 1, 1),
+      lastDate: DateTime(DateTime.now().year + 5, 12, 31),
     );
+    if (picked == null || !mounted) return;
+    setState(() {
+      final DateTime normalized = DateTime(
+        picked.year,
+        picked.month,
+        picked.day,
+      );
+      if (isStart) {
+        _customStartDate = normalized;
+      } else {
+        _customEndDate = normalized;
+      }
+      _validateCustomDates();
+    });
   }
 
-  Future<void> _previewPdf(MonthlyReportData report) async {
+  Future<void> _previewPdf(SinglePagePdfData summaryData) async {
+    if (_busy) return;
+    if (_dateRangeError != null) {
+      AppFeedback.showError(context, _dateRangeError!);
+      return;
+    }
     setState(() => _busy = true);
     try {
-      final AppearancePreferencesState prefs = ref.read(
-        appearancePreferencesProvider,
-      );
-      final PdfReportService service = ref.read(pdfReportServiceProvider);
-      final Uint8List bytes = await service.buildReportPdf(
-        report,
-        theme: prefs.resolvedPdfTheme,
-      );
+      final bytes = await ref
+          .read(singlePagePdfServiceProvider)
+          .buildSinglePageSummaryPdf(summaryData);
       if (!mounted) return;
       setState(() => _busy = false);
+      final String fileName = SinglePagePdfService.canonicalFileName(
+        summaryData,
+      );
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: Text('Preview · ${report.reportType.label}')),
+            appBar: AppBar(title: Text('Preview · ${summaryData.range.label}')),
             body: PdfPreview(
               build: (_) async => bytes,
-              pdfFileName: PdfStorageService.canonicalFileName(
-                year: report.year,
-                month: report.month,
-                reportType: report.reportType,
-              ),
+              pdfFileName: fileName,
               canChangePageFormat: false,
               canChangeOrientation: false,
             ),
@@ -128,13 +136,20 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
     }
   }
 
-  Future<void> _downloadPdf(MonthlyReportData report) async {
+  Future<void> _downloadPdf(SinglePagePdfData summaryData) async {
+    if (_busy) return;
+    if (_dateRangeError != null) {
+      AppFeedback.showError(context, _dateRangeError!);
+      return;
+    }
     final PdfStorageService storage = ref.read(pdfStorageServiceProvider);
+    final String fileName = SinglePagePdfService.canonicalFileName(summaryData);
+
     DuplicatePdfAction action = DuplicatePdfAction.rename;
     final bool exists = await storage.reportExists(
-      year: report.year,
-      month: report.month,
-      reportType: report.reportType,
+      year: summaryData.storageYear,
+      month: summaryData.storageMonth,
+      customFileName: fileName,
     );
     if (exists && mounted) {
       final DuplicatePdfAction? chosen = await showDialog<DuplicatePdfAction>(
@@ -142,7 +157,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
         builder: (BuildContext dialogContext) => AlertDialog(
           title: const Text('Report Already Exists'),
           content: Text(
-            '“${PdfStorageService.canonicalFileName(year: report.year, month: report.month, reportType: report.reportType)}” already exists in this year’s PDF Reports folder.',
+            '“$fileName” already exists in your Kanakupillai/PDF Reports/${summaryData.storageYear} folder.',
           ),
           actions: <Widget>[
             TextButton(
@@ -168,17 +183,14 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
 
     setState(() => _busy = true);
     try {
-      final AppearancePreferencesState prefs = ref.read(
-        appearancePreferencesProvider,
-      );
-      final Uint8List bytes = await ref
-          .read(pdfReportServiceProvider)
-          .buildReportPdf(report, theme: prefs.resolvedPdfTheme);
+      final bytes = await ref
+          .read(singlePagePdfServiceProvider)
+          .buildSinglePageSummaryPdf(summaryData);
       final SavedPdfReport saved = await storage.saveReportPdf(
         bytes: bytes,
-        year: report.year,
-        month: report.month,
-        reportType: report.reportType,
+        year: summaryData.storageYear,
+        month: summaryData.storageMonth,
+        customFileName: fileName,
         onDuplicate: action,
       );
       if (!mounted) return;
@@ -198,34 +210,37 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
     }
   }
 
-  Future<void> _sharePdf(MonthlyReportData report) async {
+  Future<void> _sharePdf(SinglePagePdfData summaryData) async {
+    if (_busy) return;
+    if (_dateRangeError != null) {
+      AppFeedback.showError(context, _dateRangeError!);
+      return;
+    }
     setState(() => _busy = true);
     try {
-      final AppearancePreferencesState prefs = ref.read(
-        appearancePreferencesProvider,
+      final SinglePagePdfService pdfService = ref.read(
+        singlePagePdfServiceProvider,
       );
-      final PdfReportService reportService = ref.read(pdfReportServiceProvider);
-      final Uint8List bytes = await reportService.buildReportPdf(
-        report,
-        theme: prefs.resolvedPdfTheme,
+      final PdfStorageService storage = ref.read(pdfStorageServiceProvider);
+      final bytes = await pdfService.buildSinglePageSummaryPdf(summaryData);
+      final String fileName = SinglePagePdfService.canonicalFileName(
+        summaryData,
       );
-      final SavedPdfReport saved = await ref
-          .read(pdfStorageServiceProvider)
-          .saveReportPdf(
-            bytes: bytes,
-            year: report.year,
-            month: report.month,
-            reportType: report.reportType,
-            onDuplicate: DuplicatePdfAction.rename,
-          );
+      final SavedPdfReport saved = await storage.saveReportPdf(
+        bytes: bytes,
+        year: summaryData.storageYear,
+        month: summaryData.storageMonth,
+        customFileName: fileName,
+        onDuplicate: DuplicatePdfAction.rename,
+      );
       if (!mounted) return;
       setState(() => _lastSavedReport = saved);
-      await reportService.shareExistingPdfFile(
+      await pdfService.shareExistingFile(
         saved.file.path,
-        subject:
-            'Kanakupillai Report - ${formatMonthLabel(DateTime(report.year, report.month, 1))}',
+        mimeType: 'application/pdf',
+        subject: 'Kanakupillai Summary - ${summaryData.range.label}',
         text:
-            'Kanakupillai ${report.reportType.label} (${report.profileName}).',
+            'Kanakupillai Single-Page Financial Summary (${summaryData.profileName}).',
       );
       if (mounted) {
         setState(() => _busy = false);
@@ -234,6 +249,32 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       if (mounted) {
         setState(() => _busy = false);
         AppFeedback.showError(context, 'Could not share PDF: $error');
+      }
+    }
+  }
+
+  Future<void> _exportCsv(SinglePagePdfData summaryData) async {
+    if (_busy || _dateRangeError != null) return;
+    setState(() => _busy = true);
+    try {
+      final SinglePagePdfService pdfService = ref.read(
+        singlePagePdfServiceProvider,
+      );
+      final File csvFile = await pdfService.saveTransactionsCsvToTemp(
+        summaryData,
+      );
+      await pdfService.shareExistingFile(
+        csvFile.path,
+        mimeType: 'text/csv',
+        subject: 'Kanakupillai Transactions CSV - ${summaryData.range.label}',
+        text:
+            'Complete transaction export (${summaryData.totalTransactions} records).',
+      );
+      if (mounted) setState(() => _busy = false);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _busy = false);
+        AppFeedback.showError(context, 'Could not export CSV: $error');
       }
     }
   }
@@ -253,24 +294,25 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
   Widget build(BuildContext context) {
     final AppThemeExtension colors = context.appColors;
     final ExpenseDataState data = ref.watch(expenseDataProvider);
-    final AppearancePreferencesState prefs = ref.watch(
-      appearancePreferencesProvider,
-    );
-    final PdfThemeSpec activePdfTheme = prefs.resolvedPdfTheme;
     final List<int> years = FinanceCalculator.availableYears(data.transactions);
     if (!years.contains(_year)) {
       years.add(_year);
       years.sort((int a, int b) => b.compareTo(a));
     }
 
-    final MonthlyReportData report = MonthlyReportBuilder.build(
+    final SinglePagePdfData summaryData = SinglePagePdfService.prepare(
       data: data,
-      year: _year,
-      month: _month,
-      reportType: _reportType,
+      period: _period,
+      selectedYear: _year,
+      selectedMonth: _month,
+      customStartDate: _customStartDate,
+      customEndDate: _customEndDate,
     );
-    final s = report.financialSummary;
     final bool narrowScreen = MediaQuery.sizeOf(context).width < 360;
+    final bool hasError = _dateRangeError != null;
+    final String previewFileName = SinglePagePdfService.canonicalFileName(
+      summaryData,
+    );
 
     final Widget monthDropdown = DropdownButtonFormField<int>(
       key: const Key('report-month-selector'),
@@ -291,9 +333,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       onChanged: _busy
           ? null
           : (int? value) {
-              if (value != null) {
-                setState(() => _month = value);
-              }
+              if (value != null) setState(() => _month = value);
             },
     );
 
@@ -312,16 +352,14 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
       onChanged: _busy
           ? null
           : (int? value) {
-              if (value != null) {
-                setState(() => _year = value);
-              }
+              if (value != null) setState(() => _year = value);
             },
     );
 
     return Scaffold(
       backgroundColor: colors.pageBackground,
       appBar: AppBar(
-        title: const Text('Monthly PDF Reports'),
+        title: const Text('Export PDF'),
         actions: <Widget>[
           TextButton.icon(
             key: const Key('report-open-saved-btn'),
@@ -338,40 +376,28 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 SectionHeader(
-                  title: 'Configure monthly report',
-                  subtitle:
-                      'Reports save locally into Kanakupillai/PDF Reports/$_year/.',
+                  title: 'Export Financial Summary PDF',
+                  subtitle: 'Compact single-page A4 financial statement with official Kanakupillai branding.',
                   leading: Icon(
-                    Icons.picture_as_pdf_outlined,
+                    Icons.picture_as_pdf_rounded,
                     color: colors.brandStart,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.x4),
-                if (narrowScreen) ...<Widget>[
-                  monthDropdown,
-                  const SizedBox(height: AppSpacing.x3),
-                  yearDropdown,
-                ] else
-                  Row(
-                    children: <Widget>[
-                      Expanded(flex: 3, child: monthDropdown),
-                      const SizedBox(width: AppSpacing.x2),
-                      Expanded(flex: 2, child: yearDropdown),
-                    ],
-                  ),
                 const SizedBox(height: AppSpacing.x3),
-                DropdownButtonFormField<MonthlyReportType>(
-                  key: const Key('report-type-selector'),
-                  initialValue: _reportType,
+                DropdownButtonFormField<PdfSummaryPeriod>(
+                  key: const Key('report-period-selector'),
+                  initialValue: _period,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Report type'),
-                  items: <DropdownMenuItem<MonthlyReportType>>[
-                    for (final MonthlyReportType type
-                        in MonthlyReportType.values)
-                      DropdownMenuItem<MonthlyReportType>(
-                        value: type,
+                  decoration: const InputDecoration(
+                    labelText: 'Reporting period',
+                  ),
+                  items: <DropdownMenuItem<PdfSummaryPeriod>>[
+                    for (final PdfSummaryPeriod period
+                        in PdfSummaryPeriod.values)
+                      DropdownMenuItem<PdfSummaryPeriod>(
+                        value: period,
                         child: Text(
-                          type.label,
+                          period.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -379,128 +405,101 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                   ],
                   onChanged: _busy
                       ? null
-                      : (MonthlyReportType? value) {
+                      : (PdfSummaryPeriod? value) {
                           if (value != null) {
-                            setState(() => _reportType = value);
+                            setState(() {
+                              _period = value;
+                              _validateCustomDates();
+                            });
                           }
                         },
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.x3),
-          SurfaceCard(
-            key: const Key('pdf-theme-section'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                SectionHeader(
-                  title: 'PDF Theme',
-                  subtitle: activePdfTheme.description,
-                  leading: Icon(Icons.style_outlined, color: colors.brandStart),
-                ),
-                const SizedBox(height: AppSpacing.x3),
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.x3),
-                  decoration: BoxDecoration(
-                    color: activePdfTheme.uiSurface,
-                    borderRadius: BorderRadius.circular(AppRadius.tile),
-                    border: Border.all(
-                      color: activePdfTheme.uiPrimary.withValues(alpha: 0.4),
+                if (_period == PdfSummaryPeriod.selectMonthYear) ...<Widget>[
+                  const SizedBox(height: AppSpacing.x3),
+                  if (narrowScreen) ...<Widget>[
+                    monthDropdown,
+                    const SizedBox(height: AppSpacing.x3),
+                    yearDropdown,
+                  ] else
+                    Row(
+                      children: <Widget>[
+                        Expanded(flex: 3, child: monthDropdown),
+                        const SizedBox(width: AppSpacing.x2),
+                        Expanded(flex: 2, child: yearDropdown),
+                      ],
                     ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                ] else if (_period == PdfSummaryPeriod.customRange) ...<Widget>[
+                  const SizedBox(height: AppSpacing.x3),
+                  Row(
                     children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: activePdfTheme.uiPrimary,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              Icons.description_outlined,
-                              size: 18,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.x3),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  activePdfTheme.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                                const Text(
-                                  'Pure white layout · Official Kanakupillai App Logo',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF475569),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (!narrowScreen) ...<Widget>[
-                            const SizedBox(width: AppSpacing.x2),
-                            FilledButton.tonal(
-                              key: const Key('pdf-choose-theme-btn'),
-                              onPressed: _busy
-                                  ? null
-                                  : () => _openPdfThemeDialog(
-                                      context,
-                                      prefs,
-                                      report.profileName,
-                                    ),
-                              child: const Text('Customize'),
-                            ),
-                          ],
-                        ],
-                      ),
-                      if (narrowScreen) ...<Widget>[
-                        const SizedBox(height: AppSpacing.x2),
-                        FilledButton.tonal(
-                          key: const Key('pdf-choose-theme-btn'),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const Key('report-custom-start-btn'),
                           onPressed: _busy
                               ? null
-                              : () => _openPdfThemeDialog(
-                                  context,
-                                  prefs,
-                                  report.profileName,
-                                ),
-                          child: const Text('Customize PDF Theme'),
+                              : () => _pickCustomDate(isStart: true),
+                          icon: const Icon(AppIcons.calendar, size: 16),
+                          label: Text(
+                            _customStartDate == null
+                                ? 'Start Date'
+                                : formatDate(_customStartDate!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: AppSpacing.x2),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const Key('report-custom-end-btn'),
+                          onPressed: _busy
+                              ? null
+                              : () => _pickCustomDate(isStart: false),
+                          icon: const Icon(AppIcons.calendar, size: 16),
+                          label: Text(
+                            _customEndDate == null
+                                ? 'End Date'
+                                : formatDate(_customEndDate!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
-                ),
+                  if (_dateRangeError != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.x2),
+                    Text(
+                      _dateRangeError!,
+                      key: const Key('report-date-range-error'),
+                      style: TextStyle(
+                        color: colors.error,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),
           const SizedBox(height: AppSpacing.x3),
           SurfaceCard(
+            key: const Key('report-preview-summary-card'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 SectionHeader(
-                  title:
-                      '${formatMonthLabel(DateTime(_year, _month, 1))} Overview',
-                  subtitle: 'Profile: ${report.profileName}',
-                  leading: Icon(
-                    Icons.analytics_outlined,
-                    color: colors.brandStart,
-                  ),
+                  title: summaryData.range.label,
+                  subtitle: 'Profile: ${summaryData.profileName}',
+                  leading: Icon(AppIcons.analytics, color: colors.brandStart),
+                ),
+                const SizedBox(height: AppSpacing.x2),
+                Text(
+                  '${summaryData.totalTransactions} transaction${summaryData.totalTransactions == 1 ? '' : 's'} '
+                  '(${summaryData.incomeCount} income · ${summaryData.expenseCount} expense)',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: colors.textSecondary),
                 ),
                 const SizedBox(height: AppSpacing.x3),
                 Wrap(
@@ -508,49 +507,79 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                   runSpacing: AppSpacing.x2,
                   children: <Widget>[
                     _SummaryChip(
-                      label: 'Income',
+                      label: 'Total Income',
                       value: formatMoney(
-                        s.totalIncomeMinor,
-                        currency: report.currency,
+                        summaryData.totalIncomeMinor,
+                        currency: summaryData.currency,
                       ),
                       color: colors.income,
                     ),
                     _SummaryChip(
-                      label: 'Expenses',
+                      label: 'Total Expenses',
                       value: formatMoney(
-                        s.expensesMinor,
-                        currency: report.currency,
+                        summaryData.totalExpensesMinor,
+                        currency: summaryData.currency,
                       ),
                       color: colors.brandStart,
                     ),
                     _SummaryChip(
-                      label: 'Net balance',
+                      label: 'Total Savings',
                       value: formatMoney(
-                        s.remainingBalanceMinor,
-                        currency: report.currency,
+                        summaryData.totalSavingsMinor,
+                        currency: summaryData.currency,
                       ),
+                      color: summaryData.totalSavingsMinor >= 0
+                          ? colors.income
+                          : colors.error,
+                    ),
+                    _SummaryChip(
+                      label: 'Total Transactions',
+                      value: '${summaryData.totalTransactions}',
                       color: colors.textPrimary,
-                    ),
-                    _SummaryChip(
-                      label: 'Savings rate',
-                      value: '${s.savingsRatePercent}%',
-                      color: colors.brandStart,
                     ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.x3),
-                if (report.transactions.isEmpty)
-                  Text(
-                    'No matching transactions recorded in ${formatMonthLabel(DateTime(_year, _month, 1))}. You can still preview or download the summary PDF.',
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: colors.textSecondary),
-                  )
-                else
-                  Text(
-                    '${report.transactions.length} transaction${report.transactions.length == 1 ? '' : 's'} included · Highest category: ${report.highestExpenseCategory != null ? TextCapitalizer.label(report.highestExpenseCategory!.categoryName) : 'None'}',
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: colors.textSecondary),
+                Text(
+                  'PDF file: $previewFileName (1 A4 page)',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: colors.textSecondary),
+                ),
+                if (summaryData.isPartialTransactionList) ...<Widget>[
+                  const SizedBox(height: AppSpacing.x2),
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.x2),
+                    decoration: BoxDecoration(
+                      color: colors.amberPillSurface,
+                      borderRadius: BorderRadius.circular(AppRadius.tile),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '1-page PDF shows the latest ${summaryData.displayedTransactionCount} of '
+                          '${summaryData.totalTransactions} transactions (${summaryData.omittedTransactionCount} older omitted).',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: colors.amberPillText,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                        const SizedBox(height: 4),
+                        TextButton.icon(
+                          key: const Key('report-export-csv-btn'),
+                          onPressed: _busy
+                              ? null
+                              : () => _exportCsv(summaryData),
+                          icon: const Icon(Icons.table_view_rounded, size: 16),
+                          label: const Text('Export Complete Transactions CSV'),
+                        ),
+                      ],
+                    ),
                   ),
+                ],
                 if (_lastSavedReport != null) ...<Widget>[
                   const SizedBox(height: AppSpacing.x2),
                   Text(
@@ -567,16 +596,20 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                     Expanded(
                       child: OutlinedButton.icon(
                         key: const Key('report-preview-btn'),
-                        onPressed: _busy ? null : () => _previewPdf(report),
+                        onPressed: (_busy || hasError)
+                            ? null
+                            : () => _previewPdf(summaryData),
                         icon: const Icon(Icons.visibility_outlined, size: 18),
-                        label: const Text('Preview'),
+                        label: const Text('Preview PDF'),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.x2),
                     Expanded(
                       child: FilledButton.icon(
                         key: const Key('report-download-btn'),
-                        onPressed: _busy ? null : () => _downloadPdf(report),
+                        onPressed: (_busy || hasError)
+                            ? null
+                            : () => _downloadPdf(summaryData),
                         icon: _busy
                             ? const SizedBox.square(
                                 dimension: 16,
@@ -586,7 +619,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                                 ),
                               )
                             : const Icon(Icons.save_alt_rounded, size: 18),
-                        label: const Text('Save PDF'),
+                        label: const Text('Download PDF'),
                       ),
                     ),
                   ],
@@ -597,7 +630,9 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                     Expanded(
                       child: OutlinedButton.icon(
                         key: const Key('report-share-btn'),
-                        onPressed: _busy ? null : () => _sharePdf(report),
+                        onPressed: (_busy || hasError)
+                            ? null
+                            : () => _sharePdf(summaryData),
                         icon: const Icon(Icons.share_outlined, size: 18),
                         label: const Text('Share PDF'),
                       ),
@@ -612,6 +647,17 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: AppSpacing.x2),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    key: const Key('report-cancel-btn'),
+                    onPressed: _busy
+                        ? null
+                        : () => Navigator.of(context).maybePop(),
+                    child: const Text('Cancel'),
+                  ),
                 ),
               ],
             ),
@@ -663,234 +709,6 @@ class _SummaryChip extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _PdfThemeCustomizationDialog extends StatefulWidget {
-  const _PdfThemeCustomizationDialog({
-    required this.initialThemeId,
-    required this.profileName,
-    required this.reportService,
-    required this.onApply,
-  });
-
-  final String initialThemeId;
-  final String profileName;
-  final PdfReportService reportService;
-  final Future<void> Function({required String themeId}) onApply;
-
-  @override
-  State<_PdfThemeCustomizationDialog> createState() =>
-      _PdfThemeCustomizationDialogState();
-}
-
-class _PdfThemeCustomizationDialogState
-    extends State<_PdfThemeCustomizationDialog> {
-  late String _selectedThemeId;
-  bool _generatingPreview = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedThemeId = widget.initialThemeId;
-  }
-
-  Future<void> _previewSamplePdf() async {
-    setState(() => _generatingPreview = true);
-    try {
-      final PdfThemeSpec theme = PdfThemes.byId(_selectedThemeId);
-      final Uint8List pdfBytes = await widget.reportService.buildThemeSamplePdf(
-        theme,
-        profileName: widget.profileName,
-      );
-      if (!mounted) return;
-      setState(() => _generatingPreview = false);
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => Scaffold(
-            appBar: AppBar(title: Text('${theme.name} Sample')),
-            body: PdfPreview(
-              build: (_) async => pdfBytes,
-              canChangePageFormat: false,
-              canChangeOrientation: false,
-            ),
-          ),
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        setState(() => _generatingPreview = false);
-        AppFeedback.showError(context, 'Preview error: $e');
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final AppThemeExtension colors = context.appColors;
-    return AlertDialog(
-      title: const Text('PDF Accent Theme'),
-      content: SizedBox(
-        width: 440,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (final PdfThemeSpec theme in PdfThemes.all)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.x2),
-                  child: InkWell(
-                    key: Key('pdf-theme-card-${theme.id}'),
-                    onTap: () => setState(() => _selectedThemeId = theme.id),
-                    borderRadius: BorderRadius.circular(AppRadius.tile),
-                    child: Container(
-                      padding: const EdgeInsets.all(AppSpacing.x2),
-                      decoration: BoxDecoration(
-                        color: theme.uiSurface,
-                        borderRadius: BorderRadius.circular(AppRadius.tile),
-                        border: Border.all(
-                          color: _selectedThemeId == theme.id
-                              ? colors.brandStart
-                              : colors.border,
-                          width: _selectedThemeId == theme.id ? 2 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: <Color>[
-                                  theme.uiPrimary,
-                                  theme.uiSecondary,
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.x2),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  theme.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                                Text(
-                                  theme.description,
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    color: Color(0xFF475569),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_selectedThemeId == theme.id)
-                            Icon(
-                              Icons.check_circle_rounded,
-                              color: colors.brandStart,
-                              size: 20,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              const SizedBox(height: AppSpacing.x2),
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.x2),
-                decoration: BoxDecoration(
-                  color: colors.mutedSurface,
-                  borderRadius: BorderRadius.circular(AppRadius.tile),
-                  border: Border.all(color: colors.border),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.asset(
-                        'assets/logo/AppLogo.png',
-                        width: 44,
-                        height: 44,
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.x3),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          const Text(
-                            'Official Kanakupillai App Logo',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
-                          Text(
-                            'Permanent default header logo for clean white PDF statements.',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: colors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.x2),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: const Key('pdf-restore-default-theme-btn'),
-                  onPressed: () =>
-                      setState(() => _selectedThemeId = PdfThemes.defaultId),
-                  icon: const Icon(Icons.restart_alt_rounded, size: 16),
-                  label: const Text('Restore Default Theme'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          key: const Key('pdf-theme-cancel-btn'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        OutlinedButton.icon(
-          key: const Key('pdf-theme-preview-btn'),
-          onPressed: _generatingPreview ? null : _previewSamplePdf,
-          icon: const Icon(Icons.visibility_outlined, size: 16),
-          label: const Text('Preview'),
-        ),
-        FilledButton(
-          key: const Key('pdf-theme-apply-btn'),
-          onPressed: () async {
-            await widget.onApply(themeId: _selectedThemeId);
-            if (context.mounted) {
-              Navigator.of(context).pop();
-              AppFeedback.showSuccess(
-                context,
-                'Applied ${PdfThemes.byId(_selectedThemeId).name} PDF theme',
-              );
-            }
-          },
-          child: const Text('Apply Theme'),
-        ),
-      ],
     );
   }
 }

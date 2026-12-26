@@ -5,8 +5,6 @@ import 'dart:typed_data';
 import 'package:expense_journal_budget/core/storage/cache_manager.dart';
 import 'package:expense_journal_budget/core/theme/app_palettes.dart';
 import 'package:expense_journal_budget/core/theme/app_theme.dart';
-import 'package:expense_journal_budget/core/theme/pdf_themes.dart';
-import 'package:expense_journal_budget/core/utils/monthly_report_builder.dart';
 import 'package:expense_journal_budget/core/widgets/new_year_dialog.dart';
 import 'package:expense_journal_budget/features/authentication/presentation/auth_screens.dart';
 import 'package:expense_journal_budget/features/data/expense_data_provider.dart';
@@ -23,8 +21,8 @@ import 'package:expense_journal_budget/services/google_auth_service.dart';
 import 'package:expense_journal_budget/services/google_drive_service.dart';
 import 'package:expense_journal_budget/services/google_sheets_service.dart';
 import 'package:expense_journal_budget/services/offline_sync_queue.dart';
-import 'package:expense_journal_budget/services/pdf_report_service.dart';
 import 'package:expense_journal_budget/services/pdf_storage_service.dart';
+import 'package:expense_journal_budget/services/single_page_pdf_service.dart';
 import 'package:expense_journal_budget/services/year_workspace_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -484,7 +482,7 @@ void main() {
       );
 
       final List<Object?> sheetRow = tx.toFullSheetRow();
-      expect(sheetRow.length, 20);
+      expect(sheetRow.length, 22);
       expect(sheetRow[17], 'Mom');
       expect(sheetRow[18], 'p-mom');
       expect(sheetRow[19], 'me');
@@ -582,9 +580,9 @@ void main() {
     );
   });
 
-  group('4. Professional PDF Reports with Vector Charts & Year Storage', () {
-    test('PdfReportService generates valid PDF with all 5 vector chart sections in both light and dark PDF themes and handles empty state without divide-by-zero', () async {
-      final PdfReportService pdfService = PdfReportService();
+  group('4. Single-Page Financial Summary PDF & Year Storage', () {
+    test('SinglePagePdfService generates valid single-page PDF and handles empty state without divide-by-zero', () async {
+      final SinglePagePdfService pdfService = SinglePagePdfService();
       final ExpenseDataState richState = ExpenseDataState(
         spreadsheetId: 'sheet-1',
         settings: const <String, String>{
@@ -629,37 +627,33 @@ void main() {
         ],
       );
 
-      final MonthlyReportData report = MonthlyReportBuilder.build(
+      final SinglePagePdfData report = SinglePagePdfService.prepare(
         data: richState,
-        year: 2027,
-        month: 1,
+        period: PdfSummaryPeriod.selectMonthYear,
+        selectedYear: 2027,
+        selectedMonth: 1,
       );
-      expect(report.yearlyTrend.length, 12);
-      expect(report.incomeSources.first.categoryName, 'Company');
+      expect(report.categories.length, 2);
       expect(
-        pdfService.suggestedFileName(report),
-        'Expense_Report_2027_January.pdf',
+        SinglePagePdfService.canonicalFileName(report),
+        'Kanakupillai_Summary_January_2027.pdf',
       );
 
-      final Uint8List classicBytes = await pdfService.buildReportPdf(
+      final Uint8List pdfBytes = await pdfService.buildSinglePageSummaryPdf(
         report,
-        theme: PdfThemes.byId('kanakupillai_classic'),
       );
-      expect(classicBytes.length, greaterThan(1500));
-
-      final Uint8List tealBytes = await pdfService.buildReportPdf(
-        report,
-        theme: PdfThemes.byId('executive_teal'),
-      );
-      expect(tealBytes.length, greaterThan(1500));
+      expect(pdfBytes.length, greaterThan(1500));
 
       // Empty-data edge case must not divide by zero.
-      final MonthlyReportData emptyReport = MonthlyReportBuilder.build(
+      final SinglePagePdfData emptyReport = SinglePagePdfService.prepare(
         data: const ExpenseDataState(spreadsheetId: 'sheet-1'),
-        year: 2027,
-        month: 2,
+        period: PdfSummaryPeriod.selectMonthYear,
+        selectedYear: 2027,
+        selectedMonth: 2,
       );
-      final Uint8List emptyBytes = await pdfService.buildReportPdf(emptyReport);
+      final Uint8List emptyBytes = await pdfService.buildSinglePageSummaryPdf(
+        emptyReport,
+      );
       expect(emptyBytes.length, greaterThan(800));
     });
   });

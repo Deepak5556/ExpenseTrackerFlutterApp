@@ -7,6 +7,8 @@ import '../../models/expense_allocation_model.dart';
 import '../../models/expense_category.dart';
 import '../../models/expense_transaction.dart';
 import '../../models/person_model.dart';
+import '../../models/repayment_model.dart';
+import '../../models/repayment_payment_model.dart';
 import '../../models/settlement_model.dart';
 import '../utils/transaction_deduplicator.dart';
 import 'cache_config.dart';
@@ -116,6 +118,8 @@ class CachedFinancialSnapshot {
     this.people = const <PersonModel>[],
     this.allocations = const <ExpenseAllocationModel>[],
     this.settlements = const <SettlementModel>[],
+    this.repayments = const <RepaymentModel>[],
+    this.repaymentPayments = const <RepaymentPaymentModel>[],
     this.transactionsSyncedAt,
     this.categoriesSyncedAt,
     this.summarySyncedAt,
@@ -131,6 +135,8 @@ class CachedFinancialSnapshot {
   final List<PersonModel> people;
   final List<ExpenseAllocationModel> allocations;
   final List<SettlementModel> settlements;
+  final List<RepaymentModel> repayments;
+  final List<RepaymentPaymentModel> repaymentPayments;
   final DateTime cachedAt;
   final DateTime? transactionsSyncedAt;
   final DateTime? categoriesSyncedAt;
@@ -189,6 +195,8 @@ class CachedFinancialSnapshot {
           'incomeFrom': tx.incomeFrom,
           'incomeById': tx.incomeById,
           'receivedById': tx.receivedById,
+          'incomeRelationshipType': tx.incomeRelationshipType.name,
+          'relatedSettlementId': tx.relatedSettlementId,
         },
     ],
     'categories': <Map<String, Object?>>[
@@ -209,6 +217,12 @@ class CachedFinancialSnapshot {
     ],
     'settlements': <Map<String, Object?>>[
       for (final SettlementModel s in settlements) s.toJson(),
+    ],
+    'repayments': <Map<String, Object?>>[
+      for (final RepaymentModel r in repayments) r.toJson(),
+    ],
+    'repaymentPayments': <Map<String, Object?>>[
+      for (final RepaymentPaymentModel p in repaymentPayments) p.toJson(),
     ],
   };
 
@@ -235,6 +249,10 @@ class CachedFinancialSnapshot {
           decoded['allocations'] as List<dynamic>? ?? const <dynamic>[];
       final List<dynamic> settleRaw =
           decoded['settlements'] as List<dynamic>? ?? const <dynamic>[];
+      final List<dynamic> repayRaw =
+          decoded['repayments'] as List<dynamic>? ?? const <dynamic>[];
+      final List<dynamic> repayPayRaw =
+          decoded['repaymentPayments'] as List<dynamic>? ?? const <dynamic>[];
       final Map<String, dynamic> settingsRaw =
           decoded['settings'] as Map<String, dynamic>? ??
           const <String, dynamic>{};
@@ -269,6 +287,15 @@ class CachedFinancialSnapshot {
         settlements: <SettlementModel>[
           for (final dynamic item in settleRaw)
             if (item is Map<String, dynamic>) SettlementModel.fromJson(item),
+        ],
+        repayments: <RepaymentModel>[
+          for (final dynamic item in repayRaw)
+            if (item is Map<String, dynamic>) RepaymentModel.fromJson(item),
+        ],
+        repaymentPayments: <RepaymentPaymentModel>[
+          for (final dynamic item in repayPayRaw)
+            if (item is Map<String, dynamic>)
+              RepaymentPaymentModel.fromJson(item),
         ],
         transactions: deduplicateExpenseTransactions(<ExpenseTransaction>[
           for (final dynamic item in txRaw)
@@ -307,6 +334,11 @@ class CachedFinancialSnapshot {
                 incomeFrom: '${item['incomeFrom'] ?? ''}'.trim(),
                 incomeById: '${item['incomeById'] ?? ''}'.trim(),
                 receivedById: '${item['receivedById'] ?? ''}'.trim(),
+                incomeRelationshipType: IncomeRelationshipType.fromStorage(
+                  '${item['incomeRelationshipType'] ?? ''}',
+                ),
+                relatedSettlementId: '${item['relatedSettlementId'] ?? ''}'
+                    .trim(),
               ),
         ]),
         categories: <ExpenseCategory>[
@@ -350,6 +382,7 @@ abstract interface class CacheManager {
   DateTime? get lastSyncTime;
   int get schemaVersion;
   String? get lastDashboardFilterMonth;
+  String? get lastRestorableTab;
   bool get onboardingComplete;
   bool get notificationsEnabled;
 
@@ -374,6 +407,8 @@ abstract interface class CacheManager {
   Future<void> setLastSyncTime(DateTime time);
   Future<void> setSchemaVersion(int version);
   Future<void> setLastDashboardFilterMonth(String? month);
+  Future<void> setLastRestorableTab(String? route);
+  Future<void> clearTemporaryScreenState();
   Future<void> setOnboardingComplete(bool complete);
   Future<void> setNotificationsEnabled(bool enabled);
   Future<void> clearConnection();
@@ -425,6 +460,14 @@ class SharedPreferencesCacheManager implements CacheManager {
   static const String _keyLastSyncMillis = 'last_successful_sync_time_millis';
   static const String _keySchemaVersion = 'cached_schema_version';
   static const String _keyDashboardFilterMonth = 'last_dashboard_filter_month';
+  static const String _keyRestorableTab = 'nav_pref_last_restorable_tab';
+  static const String _tempScreenStatePrefix = 'temp_screen_';
+  static const Set<String> allowedRestorableTabs = <String>{
+    '/home',
+    '/journal',
+    '/analytics',
+    '/settings',
+  };
   static const String _keyOnboardingComplete = 'onboarding_complete';
   static const String _keyNotificationsEnabled = 'notifications_enabled';
 
@@ -509,6 +552,15 @@ class SharedPreferencesCacheManager implements CacheManager {
   @override
   String? get lastDashboardFilterMonth =>
       _prefs.getString(_keyDashboardFilterMonth);
+
+  @override
+  String? get lastRestorableTab {
+    final String? saved = _prefs.getString(_keyRestorableTab)?.trim();
+    if (saved == null || !allowedRestorableTabs.contains(saved)) {
+      return null;
+    }
+    return saved;
+  }
 
   @override
   bool get onboardingComplete =>
@@ -670,6 +722,8 @@ class SharedPreferencesCacheManager implements CacheManager {
     await _prefs.remove(_keyLastActiveTimestamp);
     await _prefs.remove(_keyLoginTimestamp);
     await _prefs.remove(_keySelectedFinancialYear);
+    await _prefs.remove(_keyRestorableTab);
+    await clearTemporaryScreenState();
     if (_prefs.getString(_keySessionStatus) != status) {
       await _prefs.setString(_keySessionStatus, status);
     }
@@ -700,6 +754,33 @@ class SharedPreferencesCacheManager implements CacheManager {
       }
     } else if (_prefs.getString(_keyDashboardFilterMonth) != month) {
       await _prefs.setString(_keyDashboardFilterMonth, month);
+    }
+  }
+
+  @override
+  Future<void> setLastRestorableTab(String? route) async {
+    if (route == null) {
+      if (_prefs.containsKey(_keyRestorableTab)) {
+        await _prefs.remove(_keyRestorableTab);
+      }
+      return;
+    }
+    final String clean = route.trim();
+    if (!allowedRestorableTabs.contains(clean)) {
+      return;
+    }
+    if (_prefs.getString(_keyRestorableTab) != clean) {
+      await _prefs.setString(_keyRestorableTab, clean);
+    }
+  }
+
+  @override
+  Future<void> clearTemporaryScreenState() async {
+    final List<String> keys = _prefs.getKeys().toList(growable: false);
+    for (final String key in keys) {
+      if (key.startsWith(_tempScreenStatePrefix)) {
+        await _prefs.remove(key);
+      }
     }
   }
 
@@ -896,6 +977,7 @@ class InMemoryCacheManager implements CacheManager {
   DateTime? _lastSyncTime;
   int _schemaVersion = 1;
   String? _dashboardFilterMonth;
+  String? _lastRestorableTab;
   bool _onboardingComplete = false;
   bool _notificationsEnabled = true;
 
@@ -952,6 +1034,39 @@ class InMemoryCacheManager implements CacheManager {
 
   @override
   String? get lastDashboardFilterMonth => _dashboardFilterMonth;
+
+  @override
+  String? get lastRestorableTab =>
+      SharedPreferencesCacheManager.allowedRestorableTabs.contains(
+        _lastRestorableTab,
+      )
+      ? _lastRestorableTab
+      : null;
+
+  @override
+  Future<void> setLastDashboardFilterMonth(String? month) async {
+    _dashboardFilterMonth = month;
+  }
+
+  @override
+  Future<void> setLastRestorableTab(String? route) async {
+    if (route == null) {
+      _lastRestorableTab = null;
+      return;
+    }
+    final String clean = route.trim();
+    if (SharedPreferencesCacheManager.allowedRestorableTabs.contains(clean)) {
+      _lastRestorableTab = clean;
+    }
+  }
+
+  @override
+  Future<void> clearTemporaryScreenState() async {
+    _customValues.removeWhere(
+      (String k, _) =>
+          k.startsWith(SharedPreferencesCacheManager._tempScreenStatePrefix),
+    );
+  }
 
   @override
   bool get onboardingComplete => _onboardingComplete;
@@ -1072,11 +1187,6 @@ class InMemoryCacheManager implements CacheManager {
   @override
   Future<void> setSchemaVersion(int version) async {
     _schemaVersion = version;
-  }
-
-  @override
-  Future<void> setLastDashboardFilterMonth(String? month) async {
-    _dashboardFilterMonth = month;
   }
 
   @override

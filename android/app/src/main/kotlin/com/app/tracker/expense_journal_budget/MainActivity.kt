@@ -3,11 +3,15 @@ package com.app.tracker.expense_journal_budget
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.HapticFeedbackConstants
 import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -18,10 +22,36 @@ class MainActivity : FlutterActivity() {
     private val soundChannelName = "com.app.tracker.expense_journal_budget/sound"
     private val storageChannelName = "com.app.tracker.expense_journal_budget/storage"
     private var pendingImagePickResult: MethodChannel.Result? = null
+    private var activeMediaPlayer: MediaPlayer? = null
 
     companion object {
         private const val REQ_PICK_IMAGE = 4109
         private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Guard against Android spawning a duplicate launcher root on top of an
+        // existing task when reopened from launchers/shortcuts/Recents.
+        if (!isTaskRoot &&
+            intent != null &&
+            intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
+            intent.action == Intent.ACTION_MAIN
+        ) {
+            super.onCreate(null)
+            finish()
+            return
+        }
+        // Discard stale OS Activity savedInstanceState across process death so
+        // previously pushed modals/detail routes never resurrect as duplicates.
+        super.onCreate(null)
+    }
+
+    override fun onDestroy() {
+        activeMediaPlayer?.let { mp ->
+            runCatching { mp.release() }
+        }
+        activeMediaPlayer = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -35,32 +65,76 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, soundChannelName)
             .setMethodCallHandler { call, result ->
-                if (call.method == "playAsset") {
-                    val assetPath = call.argument<String>("asset")
-                    if (assetPath.isNullOrBlank()) {
-                        result.error("INVALID_ARG", "Asset path missing", null)
-                        return@setMethodCallHandler
-                    }
-                    try {
-                        val lookupKey = FlutterInjector.instance().flutterLoader()
-                            .getLookupKeyForAsset(assetPath)
-                        val afd = assets.openFd(lookupKey)
-                        val player = MediaPlayer()
-                        player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                        afd.close()
-                        player.setOnCompletionListener { mp -> mp.release() }
-                        player.setOnErrorListener { mp, _, _ ->
-                            mp.release()
-                            true
+                when (call.method) {
+                    "playAsset" -> {
+                        val assetPath = call.argument<String>("asset")
+                        val category = call.argument<String>("category") ?: "ui"
+                        if (assetPath.isNullOrBlank()) {
+                            result.error("INVALID_ARG", "Asset path missing", null)
+                            return@setMethodCallHandler
                         }
-                        player.prepare()
-                        player.start()
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.error("AUDIO_ERROR", e.message, null)
+                        try {
+                            val audioManager = getSystemService(AUDIO_SERVICE) as? AudioManager
+                            if (audioManager != null &&
+                                audioManager.ringerMode == AudioManager.RINGER_MODE_SILENT
+                            ) {
+                                result.success(false)
+                                return@setMethodCallHandler
+                            }
+                            activeMediaPlayer?.let { existing ->
+                                runCatching {
+                                    if (existing.isPlaying) existing.stop()
+                                    existing.release()
+                                }
+                                activeMediaPlayer = null
+                            }
+                            val lookupKey = FlutterInjector.instance().flutterLoader()
+                                .getLookupKeyForAsset(assetPath)
+                            val afd = assets.openFd(lookupKey)
+                            val player = MediaPlayer()
+                            val usage = if (category == "notification") {
+                                AudioAttributes.USAGE_NOTIFICATION
+                            } else {
+                                AudioAttributes.USAGE_ASSISTANCE_SONIFICATION
+                            }
+                            player.setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(usage)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                    .build()
+                            )
+                            player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                            afd.close()
+                            player.setOnCompletionListener { mp ->
+                                if (activeMediaPlayer === mp) {
+                                    activeMediaPlayer = null
+                                }
+                                runCatching { mp.release() }
+                            }
+                            player.setOnErrorListener { mp, _, _ ->
+                                if (activeMediaPlayer === mp) {
+                                    activeMediaPlayer = null
+                                }
+                                runCatching { mp.release() }
+                                true
+                            }
+                            player.prepare()
+                            activeMediaPlayer = player
+                            player.start()
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("AUDIO_ERROR", e.message, null)
+                        }
                     }
-                } else {
-                    result.notImplemented()
+                    "triggerHaptic" -> {
+                        val performed = runCatching {
+                            window?.decorView?.performHapticFeedback(
+                                HapticFeedbackConstants.LONG_PRESS
+                            ) ?: false
+                        }.getOrDefault(false)
+                        result.success(performed)
+                    }
+                    else -> result.notImplemented()
                 }
             }
 

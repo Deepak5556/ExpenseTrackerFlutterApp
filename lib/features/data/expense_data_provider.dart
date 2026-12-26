@@ -16,6 +16,8 @@ import '../../models/expense_allocation_model.dart';
 import '../../models/expense_category.dart';
 import '../../models/expense_transaction.dart' as exp;
 import '../../models/person_model.dart';
+import '../../models/repayment_model.dart';
+import '../../models/repayment_payment_model.dart';
 import '../../models/settlement_model.dart';
 import '../../models/transaction_model.dart' as v4;
 import '../../repositories/category_repository.dart';
@@ -133,6 +135,8 @@ class ExpenseDataState {
     this.people = const <PersonModel>[],
     this.allocations = const <ExpenseAllocationModel>[],
     this.settlements = const <SettlementModel>[],
+    this.repayments = const <RepaymentModel>[],
+    this.repaymentPayments = const <RepaymentPaymentModel>[],
     this.recentCategoryIds = const <String>[],
     this.recentPersonIds = const <String>[],
     this.lastSyncTime,
@@ -163,6 +167,8 @@ class ExpenseDataState {
   final List<PersonModel> people;
   final List<ExpenseAllocationModel> allocations;
   final List<SettlementModel> settlements;
+  final List<RepaymentModel> repayments;
+  final List<RepaymentPaymentModel> repaymentPayments;
   final List<String> recentCategoryIds;
   final List<String> recentPersonIds;
   final DateTime? lastSyncTime;
@@ -309,6 +315,8 @@ class ExpenseDataState {
     List<PersonModel>? people,
     List<ExpenseAllocationModel>? allocations,
     List<SettlementModel>? settlements,
+    List<RepaymentModel>? repayments,
+    List<RepaymentPaymentModel>? repaymentPayments,
     List<String>? recentCategoryIds,
     List<String>? recentPersonIds,
     DateTime? lastSyncTime,
@@ -349,6 +357,8 @@ class ExpenseDataState {
     people: people ?? this.people,
     allocations: allocations ?? this.allocations,
     settlements: settlements ?? this.settlements,
+    repayments: repayments ?? this.repayments,
+    repaymentPayments: repaymentPayments ?? this.repaymentPayments,
     recentCategoryIds: recentCategoryIds ?? this.recentCategoryIds,
     recentPersonIds: recentPersonIds ?? this.recentPersonIds,
     lastSyncTime: clearLastSync ? null : lastSyncTime ?? this.lastSyncTime,
@@ -374,6 +384,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       <String, exp.ExpenseTransaction>{};
   final Set<String> _pendingDeletedIds = <String>{};
   final Set<String> _deletingTransactionIds = <String>{};
+  final Set<String> _inFlightRepaymentIds = <String>{};
   final Set<String> _seededProfileKeys = <String>{};
   bool _needsFollowUpRefresh = false;
 
@@ -430,6 +441,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         ),
         allocations: cachedSnapshot.allocations,
         settlements: cachedSnapshot.settlements,
+        repayments: cachedSnapshot.repayments,
+        repaymentPayments: cachedSnapshot.repaymentPayments,
         recentCategoryIds: _deriveRecentCategoryIds(
           cachedSnapshot.transactions,
         ),
@@ -547,6 +560,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
             : null,
         allocations: cachedSnapshot?.allocations,
         settlements: cachedSnapshot?.settlements,
+        repayments: cachedSnapshot?.repayments,
+        repaymentPayments: cachedSnapshot?.repaymentPayments,
         recentCategoryIds: cachedSnapshot != null
             ? _deriveRecentCategoryIds(cachedSnapshot.transactions)
             : null,
@@ -676,6 +691,9 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       allocations:
           cachedSnapshot?.allocations ?? const <ExpenseAllocationModel>[],
       settlements: cachedSnapshot?.settlements ?? const <SettlementModel>[],
+      repayments: cachedSnapshot?.repayments ?? const <RepaymentModel>[],
+      repaymentPayments:
+          cachedSnapshot?.repaymentPayments ?? const <RepaymentPaymentModel>[],
       recentCategoryIds: cachedSnapshot != null
           ? _deriveRecentCategoryIds(cachedSnapshot.transactions)
           : const <String>[],
@@ -864,6 +882,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         people: mergedPeople,
         allocations: snapshot.allocations,
         settlements: snapshot.settlements,
+        repayments: snapshot.repayments,
+        repaymentPayments: snapshot.repaymentPayments,
         recentCategoryIds: _deriveRecentCategoryIds(syncedTransactions),
         cachedCurrency: currencyFromSheet ?? _cacheManager.selectedCurrency,
         lastSyncTime: now,
@@ -957,6 +977,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         people: state.people,
         allocations: state.allocations,
         settlements: state.settlements,
+        repayments: state.repayments,
+        repaymentPayments: state.repaymentPayments,
         cachedAt: stamp,
         transactionsSyncedAt: stamp,
         categoriesSyncedAt: stamp,
@@ -1147,6 +1169,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       incomeFrom: item.incomeFrom,
       incomeById: item.incomeById,
       receivedById: item.receivedById,
+      incomeRelationshipType: item.incomeRelationshipType,
+      relatedSettlementId: item.relatedSettlementId,
     );
   }
 
@@ -1167,6 +1191,9 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     String incomeFrom = '',
     String incomeById = '',
     String receivedById = '',
+    exp.IncomeRelationshipType incomeRelationshipType =
+        exp.IncomeRelationshipType.ordinary,
+    String relatedSettlementId = '',
   }) async {
     await _runSaving(() async {
       _mutationSeq++;
@@ -1187,6 +1214,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         incomeFrom: incomeFrom,
         incomeById: incomeById,
         receivedById: receivedById,
+        incomeRelationshipType: incomeRelationshipType,
+        relatedSettlementId: relatedSettlementId,
       );
       final List<exp.ExpenseTransaction> updatedTx = upsertExpenseTransaction(
         state.transactions,
@@ -1251,6 +1280,54 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
             );
           } catch (_) {}
         }
+        final List<SettlementModel> linkedSettlements = state.settlements
+            .where(
+              (SettlementModel s) =>
+                  s.relatedTransactionId.trim() == cleanId ||
+                  (item != null &&
+                      item.relatedSettlementId.trim().isNotEmpty &&
+                      s.settlementId.trim() == item.relatedSettlementId.trim()),
+            )
+            .toList(growable: false);
+        for (final SettlementModel linked in linkedSettlements) {
+          try {
+            await _repository.deleteSettlementRecord(linked.settlementId);
+          } catch (_) {}
+        }
+        final Set<String> removedSettlementIds = linkedSettlements
+            .map((SettlementModel s) => s.settlementId)
+            .toSet();
+        final List<RepaymentModel> linkedRepayments = state.repayments
+            .where(
+              (RepaymentModel r) =>
+                  r.sourceIncomeTransactionId.trim() == cleanId,
+            )
+            .toList(growable: false);
+        final Set<String> removedRepaymentIds = linkedRepayments
+            .map((RepaymentModel r) => r.repaymentId)
+            .toSet();
+        final List<RepaymentPaymentModel> linkedRepaymentPayments = state
+            .repaymentPayments
+            .where(
+              (RepaymentPaymentModel p) =>
+                  removedRepaymentIds.contains(p.repaymentId),
+            )
+            .toList(growable: false);
+        final Set<String> removedRepaymentPaymentIds = linkedRepaymentPayments
+            .map((RepaymentPaymentModel p) => p.repaymentPaymentId)
+            .toSet();
+        for (final RepaymentPaymentModel pay in linkedRepaymentPayments) {
+          try {
+            await _repository.deleteRepaymentPaymentRecord(
+              pay.repaymentPaymentId,
+            );
+          } catch (_) {}
+        }
+        for (final RepaymentModel rep in linkedRepayments) {
+          try {
+            await _repository.deleteRepaymentRecord(rep.repaymentId);
+          } catch (_) {}
+        }
         state = state.copyWith(
           transactions: state.transactions
               .where((transaction) => transaction.id.trim() != cleanId)
@@ -1260,6 +1337,30 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
                 (ExpenseAllocationModel a) => a.transactionId.trim() != cleanId,
               )
               .toList(growable: false),
+          settlements: removedSettlementIds.isEmpty
+              ? state.settlements
+              : state.settlements
+                    .where(
+                      (SettlementModel s) =>
+                          !removedSettlementIds.contains(s.settlementId),
+                    )
+                    .toList(growable: false),
+          repayments: removedRepaymentIds.isEmpty
+              ? state.repayments
+              : state.repayments
+                    .where(
+                      (RepaymentModel r) =>
+                          !removedRepaymentIds.contains(r.repaymentId),
+                    )
+                    .toList(growable: false),
+          repaymentPayments: removedRepaymentPaymentIds.isEmpty
+              ? state.repaymentPayments
+              : state.repaymentPayments
+                    .where(
+                      (RepaymentPaymentModel p) => !removedRepaymentPaymentIds
+                          .contains(p.repaymentPaymentId),
+                    )
+                    .toList(growable: false),
           syncStatus: SyncStatus.synced,
         );
         await _persistFinancialCache();
@@ -1770,6 +1871,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     required DateTime settlementDate,
     String note = '',
     String relatedTransactionId = '',
+    String? settlementIdOverride,
   }) async {
     if (personId.trim().isEmpty || personId == PersonModel.selfId) {
       throw const FormatException('Choose a valid person for settlement.');
@@ -1778,6 +1880,18 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       throw const FormatException(
         'Settlement amount must be greater than zero.',
       );
+    }
+    // Prevent duplicate settlements for the same linked transaction.
+    if (relatedTransactionId.trim().isNotEmpty) {
+      final SettlementModel? dup = state.settlements
+          .where(
+            (SettlementModel s) =>
+                s.relatedTransactionId.trim() == relatedTransactionId.trim(),
+          )
+          .firstOrNull;
+      if (dup != null) {
+        return dup;
+      }
     }
     final SharingDashboardSummary currentSummary =
         SharingCalculator.calculateBalances(
@@ -1799,7 +1913,9 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     }
 
     final SettlementModel created = SettlementModel(
-      settlementId: 'set-${const Uuid().v4().substring(0, 12)}',
+      settlementId: (settlementIdOverride?.trim().isNotEmpty ?? false)
+          ? settlementIdOverride!.trim()
+          : 'set-${const Uuid().v4().substring(0, 12)}',
       personId: personId,
       amountMinor: amountMinor,
       direction: direction,
@@ -1876,6 +1992,69 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
     }
   }
 
+  /// Synchronizes an explicit income repayment settlement without duplicating
+  /// settlements or leaving orphaned records when edited back to ordinary income.
+  Future<String> syncLinkedIncomeSettlement({
+    required String transactionId,
+    required exp.IncomeRelationshipType relationshipType,
+    required String existingSettlementId,
+    required String personId,
+    required int amountMinor,
+    required SettlementDirection direction,
+    required DateTime date,
+    required String title,
+  }) async {
+    final String cleanTxId = transactionId.trim();
+    final SettlementModel? existing = state.settlements
+        .where(
+          (SettlementModel s) =>
+              (existingSettlementId.trim().isNotEmpty &&
+                  s.settlementId.trim() == existingSettlementId.trim()) ||
+              s.relatedTransactionId.trim() == cleanTxId,
+        )
+        .firstOrNull;
+
+    if (relationshipType != exp.IncomeRelationshipType.settlementRepayment ||
+        personId.trim().isEmpty ||
+        personId == PersonModel.selfId) {
+      if (existing != null) {
+        await deleteSettlement(existing.settlementId);
+      }
+      return '';
+    }
+
+    final String note = title.trim().isNotEmpty
+        ? 'Linked to income: ${title.trim()}'
+        : 'Linked income repayment';
+
+    if (existing != null) {
+      await updateSettlement(
+        existing.copyWith(
+          personId: personId,
+          amountMinor: amountMinor,
+          direction: direction,
+          settlementDate: date,
+          note: note,
+          relatedTransactionId: cleanTxId,
+        ),
+      );
+      return existing.settlementId;
+    }
+
+    final SettlementModel created = await recordSettlement(
+      personId: personId,
+      amountMinor: amountMinor,
+      direction: direction,
+      settlementDate: date,
+      note: note,
+      relatedTransactionId: cleanTxId,
+      settlementIdOverride: existingSettlementId.trim().isNotEmpty
+          ? existingSettlementId.trim()
+          : null,
+    );
+    return created.settlementId;
+  }
+
   Future<void> deleteSettlement(String settlementId) async {
     final List<SettlementModel> next = state.settlements
         .where((SettlementModel s) => s.settlementId != settlementId)
@@ -1891,6 +2070,347 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       });
     } else {
       state = state.copyWith(settlements: next);
+    }
+  }
+
+  /// Creates, updates, or cleanly removes a linked Money-to-Return obligation
+  /// when an Income transaction involves another person and is marked repayable.
+  Future<RepaymentModel?> syncLinkedRepaymentForIncome({
+    required exp.ExpenseTransaction incomeTransaction,
+    required bool isRepayable,
+  }) async {
+    final String cleanTxId = incomeTransaction.id.trim();
+    if (cleanTxId.isEmpty) return null;
+
+    final String candidatePersonId =
+        incomeTransaction.incomeById.trim().isNotEmpty &&
+            incomeTransaction.incomeById.trim() != PersonModel.selfId
+        ? incomeTransaction.incomeById.trim()
+        : (incomeTransaction.receivedById.trim().isNotEmpty &&
+                  incomeTransaction.receivedById.trim() != PersonModel.selfId
+              ? incomeTransaction.receivedById.trim()
+              : '');
+
+    final RepaymentModel? existing = state.repayments
+        .where(
+          (RepaymentModel r) => r.sourceIncomeTransactionId.trim() == cleanTxId,
+        )
+        .firstOrNull;
+
+    if (!isRepayable || candidatePersonId.isEmpty) {
+      if (existing != null) {
+        await deleteRepayment(existing.repaymentId);
+      }
+      return null;
+    }
+
+    final int returnedSum = state.repaymentPayments
+        .where(
+          (RepaymentPaymentModel p) => p.repaymentId == existing?.repaymentId,
+        )
+        .fold<int>(
+          0,
+          (int s, RepaymentPaymentModel p) => s + p.paymentAmountMinor,
+        );
+
+    final String nowIso = DateTime.now().toUtc().toIso8601String();
+    final RepaymentModel nextModel = existing != null
+        ? existing.recalculated(
+            returnedTotalMinor: returnedSum,
+            originalAmountOverrideMinor: incomeTransaction.amountMinor,
+            personIdOverride: candidatePersonId,
+            updatedAtIso: nowIso,
+          )
+        : RepaymentModel(
+            repaymentId: 'rep-$cleanTxId',
+            sourceIncomeTransactionId: cleanTxId,
+            personId: candidatePersonId,
+            originalAmountMinor: incomeTransaction.amountMinor,
+            returnedAmountMinor: 0,
+            remainingAmountMinor: incomeTransaction.amountMinor,
+            status: RepaymentStatus.pending,
+            createdAt: incomeTransaction.occurredAt.toUtc().toIso8601String(),
+            updatedAt: nowIso,
+          );
+
+    if (state.isConnected) {
+      await _runSaving(() async {
+        await _repository.upsertRepaymentRecord(nextModel);
+        final List<RepaymentModel> nextList = existing == null
+            ? <RepaymentModel>[...state.repayments, nextModel]
+            : state.repayments
+                  .map(
+                    (RepaymentModel r) =>
+                        r.repaymentId == nextModel.repaymentId ? nextModel : r,
+                  )
+                  .toList(growable: false);
+        state = state.copyWith(
+          repayments: nextList,
+          syncStatus: SyncStatus.synced,
+        );
+        await _persistFinancialCache();
+      });
+    } else {
+      final List<RepaymentModel> nextList = existing == null
+          ? <RepaymentModel>[...state.repayments, nextModel]
+          : state.repayments
+                .map(
+                  (RepaymentModel r) =>
+                      r.repaymentId == nextModel.repaymentId ? nextModel : r,
+                )
+                .toList(growable: false);
+      state = state.copyWith(repayments: nextList);
+    }
+    return nextModel;
+  }
+
+  /// Records a return payment against [repaymentId] after writing both the
+  /// payment row and updated repayment balance to Google Sheets.
+  Future<RepaymentPaymentModel> recordRepaymentPayment({
+    required String repaymentId,
+    required int amountMinor,
+    required DateTime paymentDate,
+    String paymentMethod = '',
+    String notes = '',
+  }) async {
+    final String cleanId = repaymentId.trim();
+    if (_inFlightRepaymentIds.contains(cleanId)) {
+      throw const FormatException(
+        'A return payment is already being recorded. Please wait.',
+      );
+    }
+    final RepaymentModel? target = state.repayments
+        .where((RepaymentModel r) => r.repaymentId == cleanId)
+        .firstOrNull;
+    if (target == null) {
+      throw const FormatException('Repayment record not found.');
+    }
+    if (amountMinor <= 0) {
+      throw const FormatException(
+        'Return payment amount must be greater than zero.',
+      );
+    }
+    if (amountMinor > target.remainingAmountMinor) {
+      throw const FormatException(
+        'Return payment cannot exceed the remaining amount to return.',
+      );
+    }
+
+    _inFlightRepaymentIds.add(cleanId);
+    try {
+      final String nowIso = DateTime.now().toUtc().toIso8601String();
+      final RepaymentPaymentModel payment = RepaymentPaymentModel(
+        repaymentPaymentId: 'rpay-${const Uuid().v4().substring(0, 8)}',
+        repaymentId: target.repaymentId,
+        personId: target.personId,
+        paymentAmountMinor: amountMinor,
+        paymentDate: paymentDate,
+        paymentMethod: paymentMethod.trim(),
+        notes: notes.trim(),
+        createdAt: nowIso,
+      );
+      final List<RepaymentPaymentModel> nextPayments = <RepaymentPaymentModel>[
+        ...state.repaymentPayments,
+        payment,
+      ];
+      final int returnedTotal = nextPayments
+          .where((RepaymentPaymentModel p) => p.repaymentId == cleanId)
+          .fold<int>(
+            0,
+            (int sum, RepaymentPaymentModel p) => sum + p.paymentAmountMinor,
+          );
+      final RepaymentModel updatedRepayment = target.recalculated(
+        returnedTotalMinor: returnedTotal,
+        updatedAtIso: nowIso,
+      );
+
+      if (state.isConnected) {
+        await _runSaving(() async {
+          await _repository.addRepaymentPaymentRecord(payment);
+          await _repository.upsertRepaymentRecord(updatedRepayment);
+          state = state.copyWith(
+            repaymentPayments: nextPayments,
+            repayments: state.repayments
+                .map(
+                  (RepaymentModel r) =>
+                      r.repaymentId == cleanId ? updatedRepayment : r,
+                )
+                .toList(growable: false),
+            syncStatus: SyncStatus.synced,
+          );
+          await _persistFinancialCache();
+        });
+      } else {
+        state = state.copyWith(
+          repaymentPayments: nextPayments,
+          repayments: state.repayments
+              .map(
+                (RepaymentModel r) =>
+                    r.repaymentId == cleanId ? updatedRepayment : r,
+              )
+              .toList(growable: false),
+        );
+      }
+      return payment;
+    } finally {
+      _inFlightRepaymentIds.remove(cleanId);
+    }
+  }
+
+  Future<void> updateRepaymentPayment(RepaymentPaymentModel updated) async {
+    final RepaymentModel? target = state.repayments
+        .where((RepaymentModel r) => r.repaymentId == updated.repaymentId)
+        .firstOrNull;
+    if (target == null) {
+      throw const FormatException('Parent repayment record not found.');
+    }
+    if (updated.paymentAmountMinor <= 0) {
+      throw const FormatException('Payment amount must be greater than zero.');
+    }
+    final int otherReturned = state.repaymentPayments
+        .where(
+          (RepaymentPaymentModel p) =>
+              p.repaymentId == target.repaymentId &&
+              p.repaymentPaymentId != updated.repaymentPaymentId,
+        )
+        .fold<int>(
+          0,
+          (int s, RepaymentPaymentModel p) => s + p.paymentAmountMinor,
+        );
+    final int maxForThis = (target.originalAmountMinor - otherReturned).clamp(
+      0,
+      target.originalAmountMinor,
+    );
+    if (updated.paymentAmountMinor > maxForThis) {
+      throw const FormatException(
+        'Updated payment exceeds the original repayable amount.',
+      );
+    }
+
+    final RepaymentModel nextRepayment = target.recalculated(
+      returnedTotalMinor: otherReturned + updated.paymentAmountMinor,
+    );
+    final List<RepaymentPaymentModel> nextPayments = state.repaymentPayments
+        .map(
+          (RepaymentPaymentModel p) =>
+              p.repaymentPaymentId == updated.repaymentPaymentId ? updated : p,
+        )
+        .toList(growable: false);
+    final List<RepaymentModel> nextRepayments = state.repayments
+        .map(
+          (RepaymentModel r) =>
+              r.repaymentId == nextRepayment.repaymentId ? nextRepayment : r,
+        )
+        .toList(growable: false);
+
+    if (state.isConnected) {
+      await _runSaving(() async {
+        await _repository.updateRepaymentPaymentRecord(updated);
+        await _repository.upsertRepaymentRecord(nextRepayment);
+        state = state.copyWith(
+          repaymentPayments: nextPayments,
+          repayments: nextRepayments,
+          syncStatus: SyncStatus.synced,
+        );
+        await _persistFinancialCache();
+      });
+    } else {
+      state = state.copyWith(
+        repaymentPayments: nextPayments,
+        repayments: nextRepayments,
+      );
+    }
+  }
+
+  Future<void> deleteRepaymentPayment(String repaymentPaymentId) async {
+    final RepaymentPaymentModel? existing = state.repaymentPayments
+        .where(
+          (RepaymentPaymentModel p) =>
+              p.repaymentPaymentId == repaymentPaymentId,
+        )
+        .firstOrNull;
+    if (existing == null) return;
+    final List<RepaymentPaymentModel> nextPayments = state.repaymentPayments
+        .where(
+          (RepaymentPaymentModel p) =>
+              p.repaymentPaymentId != repaymentPaymentId,
+        )
+        .toList(growable: false);
+    final RepaymentModel? parent = state.repayments
+        .where((RepaymentModel r) => r.repaymentId == existing.repaymentId)
+        .firstOrNull;
+    final RepaymentModel? updatedParent = parent?.recalculated(
+      returnedTotalMinor: nextPayments
+          .where(
+            (RepaymentPaymentModel p) => p.repaymentId == parent.repaymentId,
+          )
+          .fold<int>(
+            0,
+            (int s, RepaymentPaymentModel p) => s + p.paymentAmountMinor,
+          ),
+    );
+    final List<RepaymentModel> nextRepayments = updatedParent == null
+        ? state.repayments
+        : state.repayments
+              .map(
+                (RepaymentModel r) => r.repaymentId == updatedParent.repaymentId
+                    ? updatedParent
+                    : r,
+              )
+              .toList(growable: false);
+
+    if (state.isConnected) {
+      await _runSaving(() async {
+        await _repository.deleteRepaymentPaymentRecord(repaymentPaymentId);
+        if (updatedParent != null) {
+          await _repository.upsertRepaymentRecord(updatedParent);
+        }
+        state = state.copyWith(
+          repaymentPayments: nextPayments,
+          repayments: nextRepayments,
+          syncStatus: SyncStatus.synced,
+        );
+        await _persistFinancialCache();
+      });
+    } else {
+      state = state.copyWith(
+        repaymentPayments: nextPayments,
+        repayments: nextRepayments,
+      );
+    }
+  }
+
+  Future<void> deleteRepayment(String repaymentId) async {
+    final List<RepaymentPaymentModel> childPayments = state.repaymentPayments
+        .where((RepaymentPaymentModel p) => p.repaymentId == repaymentId)
+        .toList(growable: false);
+    final List<RepaymentModel> nextRepayments = state.repayments
+        .where((RepaymentModel r) => r.repaymentId != repaymentId)
+        .toList(growable: false);
+    final List<RepaymentPaymentModel> nextPayments = state.repaymentPayments
+        .where((RepaymentPaymentModel p) => p.repaymentId != repaymentId)
+        .toList(growable: false);
+
+    if (state.isConnected) {
+      await _runSaving(() async {
+        for (final RepaymentPaymentModel pay in childPayments) {
+          await _repository.deleteRepaymentPaymentRecord(
+            pay.repaymentPaymentId,
+          );
+        }
+        await _repository.deleteRepaymentRecord(repaymentId);
+        state = state.copyWith(
+          repayments: nextRepayments,
+          repaymentPayments: nextPayments,
+          syncStatus: SyncStatus.synced,
+        );
+        await _persistFinancialCache();
+      });
+    } else {
+      state = state.copyWith(
+        repayments: nextRepayments,
+        repaymentPayments: nextPayments,
+      );
     }
   }
 

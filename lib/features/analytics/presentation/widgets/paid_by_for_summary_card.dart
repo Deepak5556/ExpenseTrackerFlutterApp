@@ -10,6 +10,7 @@ import '../../../../core/utils/money_formatter.dart';
 import '../../../../core/utils/text_capitalizer.dart';
 import '../../../../core/widgets/design_system_widgets.dart';
 import '../../../../models/expense_transaction.dart';
+import '../paid_by_for_detail_screen.dart';
 
 /// Displays centralized, non-settlement Paid By and Paid For expense totals
 /// with period filters and per-person transaction drill-down.
@@ -310,6 +311,19 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
                 isPaidBy: true,
                 allMatching: summary.transactions,
               ),
+              onViewMore: () {
+                final GoRouter? router = GoRouter.maybeOf(context);
+                if (router != null) {
+                  router.push('/paid-by');
+                } else {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          const PaidByForDetailScreen(isPaidBy: true),
+                    ),
+                  );
+                }
+              },
             ),
             const SizedBox(height: AppSpacing.x4),
             _SummaryGroup(
@@ -323,6 +337,19 @@ class _PaidByForSummaryCardState extends State<PaidByForSummaryCard> {
                 isPaidBy: false,
                 allMatching: summary.transactions,
               ),
+              onViewMore: () {
+                final GoRouter? router = GoRouter.maybeOf(context);
+                if (router != null) {
+                  router.push('/paid-for');
+                } else {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          const PaidByForDetailScreen(isPaidBy: false),
+                    ),
+                  );
+                }
+              },
             ),
           ],
         ],
@@ -338,6 +365,7 @@ class _SummaryGroup extends StatelessWidget {
     required this.currency,
     required this.isPaidBy,
     required this.onTapPerson,
+    required this.onViewMore,
   });
 
   final String title;
@@ -345,30 +373,62 @@ class _SummaryGroup extends StatelessWidget {
   final String currency;
   final bool isPaidBy;
   final ValueChanged<PersonSpendTotal> onTapPerson;
+  final VoidCallback onViewMore;
 
   @override
   Widget build(BuildContext context) {
     final AppThemeColors colors = context.appColors;
+    final List<PersonSpendTotal> previewRows = rows.take(3).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: colors.labels,
-            letterSpacing: 0.8,
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: colors.labels,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ),
+            if (rows.isNotEmpty)
+              TextButton(
+                key: Key(
+                  isPaidBy ? 'paid-by-view-more-btn' : 'paid-for-view-more-btn',
+                ),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x2,
+                    vertical: 2,
+                  ),
+                ),
+                onPressed: onViewMore,
+                child: Text(
+                  rows.length > 3 ? 'View More (${rows.length})' : 'View More',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+          ],
         ),
-        const SizedBox(height: AppSpacing.x2),
-        for (int i = 0; i < rows.length; i++) ...<Widget>[
+        const SizedBox(height: AppSpacing.x1),
+        for (int i = 0; i < previewRows.length; i++) ...<Widget>[
           InkWell(
             key: Key(
-              '${isPaidBy ? 'paid-by' : 'paid-for'}-row-${rows[i].personName}',
+              '${isPaidBy ? 'paid-by' : 'paid-for'}-row-${previewRows[i].personName}',
             ),
             borderRadius: BorderRadius.circular(AppRadius.tile),
-            onTap: () => onTapPerson(rows[i]),
+            onTap: () => onTapPerson(previewRows[i]),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.x1,
@@ -380,9 +440,10 @@ class _SummaryGroup extends StatelessWidget {
                     radius: 16,
                     backgroundColor: colors.orangePillSurface,
                     child: Text(
-                      rows[i].personName.isEmpty
+                      previewRows[i].personName.isEmpty
                           ? 'M'
-                          : rows[i].personName.characters.first.toUpperCase(),
+                          : previewRows[i].personName.characters.first
+                                .toUpperCase(),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -396,7 +457,7 @@ class _SummaryGroup extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          rows[i].personName,
+                          previewRows[i].personName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -405,7 +466,7 @@ class _SummaryGroup extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '${rows[i].transactionCount} expense${rows[i].transactionCount == 1 ? '' : 's'}',
+                          '${previewRows[i].transactionCount} expense${previewRows[i].transactionCount == 1 ? '' : 's'}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -418,7 +479,7 @@ class _SummaryGroup extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.x2),
                   Text(
-                    formatMoney(rows[i].totalMinor, currency: currency),
+                    formatMoney(previewRows[i].totalMinor, currency: currency),
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       color: colors.textPrimary,
@@ -434,7 +495,8 @@ class _SummaryGroup extends StatelessWidget {
               ),
             ),
           ),
-          if (i < rows.length - 1) Divider(height: 1, color: colors.divider),
+          if (i < previewRows.length - 1)
+            Divider(height: 1, color: colors.divider),
         ],
       ],
     );

@@ -5,6 +5,73 @@ import 'reminder_message_repository.dart';
 
 enum NotificationPermissionState { unknown, granted, denied, permanentlyDenied }
 
+/// Five built-in original notification audio options stored both as Flutter
+/// preview assets (`assets/sounds/`) and Android raw resources (`res/raw/`).
+enum AppNotificationSound {
+  coinDrop,
+  cashChime,
+  softBell,
+  digitalTink,
+  classicAlert;
+
+  static const AppNotificationSound defaultSound =
+      AppNotificationSound.cashChime;
+
+  String get id => switch (this) {
+    AppNotificationSound.coinDrop => 'coin_drop',
+    AppNotificationSound.cashChime => 'cash_chime',
+    AppNotificationSound.softBell => 'soft_bell',
+    AppNotificationSound.digitalTink => 'digital_tink',
+    AppNotificationSound.classicAlert => 'classic_alert',
+  };
+
+  String get displayName => switch (this) {
+    AppNotificationSound.coinDrop => 'Coin Drop',
+    AppNotificationSound.cashChime => 'Cash Chime',
+    AppNotificationSound.softBell => 'Soft Bell',
+    AppNotificationSound.digitalTink => 'Digital Tink',
+    AppNotificationSound.classicAlert => 'Classic Alert',
+  };
+
+  String get description => switch (this) {
+    AppNotificationSound.coinDrop => 'Short, pleasant coin-drop ping',
+    AppNotificationSound.cashChime => 'Clean financial confirmation chime',
+    AppNotificationSound.softBell => 'Gentle soft notification bell',
+    AppNotificationSound.digitalTink => 'Modern short crisp digital tone',
+    AppNotificationSound.classicAlert => 'Clear traditional notification tone',
+  };
+
+  String get assetPath => 'assets/sounds/$id.wav';
+
+  String get rawResourceName => id;
+
+  bool get isDefault => this == defaultSound;
+
+  static AppNotificationSound fromId(String? raw) {
+    final String clean = (raw ?? '').trim().toLowerCase();
+    for (final AppNotificationSound s in AppNotificationSound.values) {
+      if (s.id == clean || s.name.toLowerCase() == clean) {
+        return s;
+      }
+    }
+    return defaultSound;
+  }
+}
+
+enum NotificationAudioType {
+  expenseReminders,
+  incomeReminders,
+  repaymentReminders,
+  generalNotifications;
+
+  String get label => switch (this) {
+    NotificationAudioType.expenseReminders => 'Expense Reminders',
+    NotificationAudioType.incomeReminders => 'Income Reminders',
+    NotificationAudioType.repaymentReminders => 'Repayment Reminders',
+    NotificationAudioType.generalNotifications => 'General Notifications',
+  };
+}
+
 @immutable
 class NotificationPreferences {
   const NotificationPreferences({
@@ -23,6 +90,11 @@ class NotificationPreferences {
     this.cycleStartDate,
     this.lastScheduledTimezone,
     this.budgetAlerts = true,
+    this.selectedSound = AppNotificationSound.defaultSound,
+    this.expenseReminderSound,
+    this.incomeReminderSound,
+    this.repaymentReminderSound,
+    this.generalNotificationSound,
   });
 
   final bool masterEnabled;
@@ -40,6 +112,23 @@ class NotificationPreferences {
   final DateTime? cycleStartDate;
   final String? lastScheduledTimezone;
   final bool budgetAlerts;
+  final AppNotificationSound selectedSound;
+  final AppNotificationSound? expenseReminderSound;
+  final AppNotificationSound? incomeReminderSound;
+  final AppNotificationSound? repaymentReminderSound;
+  final AppNotificationSound? generalNotificationSound;
+
+  AppNotificationSound soundForType(NotificationAudioType type) =>
+      switch (type) {
+        NotificationAudioType.expenseReminders =>
+          expenseReminderSound ?? selectedSound,
+        NotificationAudioType.incomeReminders =>
+          incomeReminderSound ?? selectedSound,
+        NotificationAudioType.repaymentReminders =>
+          repaymentReminderSound ?? selectedSound,
+        NotificationAudioType.generalNotifications =>
+          generalNotificationSound ?? selectedSound,
+      };
 
   TimeOfDay get morningTime =>
       TimeOfDay(hour: morningHour, minute: morningMinute);
@@ -84,6 +173,12 @@ class NotificationPreferences {
     DateTime? cycleStartDate,
     String? lastScheduledTimezone,
     bool? budgetAlerts,
+    AppNotificationSound? selectedSound,
+    AppNotificationSound? expenseReminderSound,
+    AppNotificationSound? incomeReminderSound,
+    AppNotificationSound? repaymentReminderSound,
+    AppNotificationSound? generalNotificationSound,
+    bool clearPerTypeSounds = false,
   }) {
     return NotificationPreferences(
       masterEnabled: masterEnabled ?? this.masterEnabled,
@@ -102,6 +197,19 @@ class NotificationPreferences {
       lastScheduledTimezone:
           lastScheduledTimezone ?? this.lastScheduledTimezone,
       budgetAlerts: budgetAlerts ?? this.budgetAlerts,
+      selectedSound: selectedSound ?? this.selectedSound,
+      expenseReminderSound: clearPerTypeSounds
+          ? null
+          : (expenseReminderSound ?? this.expenseReminderSound),
+      incomeReminderSound: clearPerTypeSounds
+          ? null
+          : (incomeReminderSound ?? this.incomeReminderSound),
+      repaymentReminderSound: clearPerTypeSounds
+          ? null
+          : (repaymentReminderSound ?? this.repaymentReminderSound),
+      generalNotificationSound: clearPerTypeSounds
+          ? null
+          : (generalNotificationSound ?? this.generalNotificationSound),
     );
   }
 }
@@ -125,6 +233,11 @@ class NotificationSettingsRepository {
   static const String keyCycleStartDate = 'notifications_cycle_start_date';
   static const String keyLastTimezone = 'notifications_last_scheduled_timezone';
   static const String keyBudgetProgress = 'notifications_budget_progress';
+  static const String keySelectedSound = 'notifications_selected_sound_v1';
+  static const String keyExpenseSound = 'notifications_expense_sound_v1';
+  static const String keyIncomeSound = 'notifications_income_sound_v1';
+  static const String keyRepaymentSound = 'notifications_repayment_sound_v1';
+  static const String keyGeneralSound = 'notifications_general_sound_v1';
   static const String _legacyWeeklySummaryKey = 'notifications_weekly_summary';
 
   Future<SharedPreferences> _getPrefs() async =>
@@ -142,6 +255,11 @@ class NotificationSettingsRepository {
 
     final DateTime cycleStart = _readOrInitializeCycleStart(prefs, fallbackNow);
 
+    final String? expRaw = prefs.getString(keyExpenseSound);
+    final String? incRaw = prefs.getString(keyIncomeSound);
+    final String? repRaw = prefs.getString(keyRepaymentSound);
+    final String? genRaw = prefs.getString(keyGeneralSound);
+
     return NotificationPreferences(
       masterEnabled: prefs.getBool(keyMasterEnabled) ?? false,
       morningEnabled: prefs.getBool(keyMorningEnabled) ?? true,
@@ -158,6 +276,21 @@ class NotificationSettingsRepository {
       cycleStartDate: cycleStart,
       lastScheduledTimezone: prefs.getString(keyLastTimezone),
       budgetAlerts: prefs.getBool(keyBudgetProgress) ?? true,
+      selectedSound: AppNotificationSound.fromId(
+        prefs.getString(keySelectedSound),
+      ),
+      expenseReminderSound: expRaw != null && expRaw.isNotEmpty
+          ? AppNotificationSound.fromId(expRaw)
+          : null,
+      incomeReminderSound: incRaw != null && incRaw.isNotEmpty
+          ? AppNotificationSound.fromId(incRaw)
+          : null,
+      repaymentReminderSound: repRaw != null && repRaw.isNotEmpty
+          ? AppNotificationSound.fromId(repRaw)
+          : null,
+      generalNotificationSound: genRaw != null && genRaw.isNotEmpty
+          ? AppNotificationSound.fromId(genRaw)
+          : null,
     );
   }
 
@@ -193,8 +326,6 @@ class NotificationSettingsRepository {
     final DateTime cycleStart =
         value.cycleStartDate ?? _readOrInitializeCycleStart(prefs, now);
 
-    // Preserve existing cycle_start_date if already set so disabling/enabling or
-    // editing times never restarts the 30-day message rotation.
     if (!prefs.containsKey(keyCycleStartDate) ||
         _parseDateOnly(prefs.getString(keyCycleStartDate) ?? '') == null) {
       await prefs.setString(keyCycleStartDate, _formatDateOnly(cycleStart));
@@ -219,6 +350,24 @@ class NotificationSettingsRepository {
     await prefs.setBool(keyPermissionPrompted, value.permissionPrompted);
     await prefs.setBool(keyPermanentlyDenied, value.permanentlyDenied);
     await prefs.setBool(keyBudgetProgress, value.budgetAlerts);
+    await prefs.setString(keySelectedSound, value.selectedSound.id);
+
+    Future<void> saveOptionalSound(
+      String key,
+      AppNotificationSound? sound,
+    ) async {
+      if (sound == null) {
+        await prefs.remove(key);
+      } else {
+        await prefs.setString(key, sound.id);
+      }
+    }
+
+    await saveOptionalSound(keyExpenseSound, value.expenseReminderSound);
+    await saveOptionalSound(keyIncomeSound, value.incomeReminderSound);
+    await saveOptionalSound(keyRepaymentSound, value.repaymentReminderSound);
+    await saveOptionalSound(keyGeneralSound, value.generalNotificationSound);
+
     if (prefs.containsKey(_legacyWeeklySummaryKey)) {
       await prefs.remove(_legacyWeeklySummaryKey);
     }

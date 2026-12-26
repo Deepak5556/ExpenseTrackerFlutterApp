@@ -95,6 +95,9 @@ class _FakeNotificationBackend implements NotificationBackend {
   }
 
   @override
+  Future<void> syncSoundChannels(AppNotificationSound activeSound) async {}
+
+  @override
   Future<void> scheduleNotification({
     required int id,
     required ReminderSlot slot,
@@ -102,6 +105,7 @@ class _FakeNotificationBackend implements NotificationBackend {
     required String title,
     required String body,
     String? payload,
+    AppNotificationSound sound = AppNotificationSound.defaultSound,
   }) async {
     scheduledById[id] = _ScheduledRecord(
       id: id,

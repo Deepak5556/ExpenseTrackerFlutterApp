@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/storage/cache_config.dart';
+import '../core/storage/cache_manager.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/ad_slot.dart';
 import '../core/widgets/design_system_widgets.dart';
@@ -256,6 +257,23 @@ class AppShellState extends ConsumerState<AppShell> {
       final bool canLeave = await _canLeaveBranch(current);
       if (!canLeave || !mounted) return;
       widget.navigationShell.goBranch(targetBranch);
+      const List<String> branchPaths = <String>[
+        '/home',
+        '/journal',
+        '/add',
+        '/analytics',
+        '/settings',
+      ];
+      if (targetBranch >= 0 && targetBranch < branchPaths.length) {
+        final String targetPath = branchPaths[targetBranch];
+        if (SharedPreferencesCacheManager.allowedRestorableTabs.contains(
+          targetPath,
+        )) {
+          unawaited(
+            ref.read(cacheManagerProvider).setLastRestorableTab(targetPath),
+          );
+        }
+      }
     } finally {
       _handlingBack = false;
     }

@@ -124,11 +124,12 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
         return;
       }
       await ref
-          .read(pdfReportServiceProvider)
-          .shareExistingPdfFile(
+          .read(singlePagePdfServiceProvider)
+          .shareExistingFile(
             report.file.path,
-            subject: 'Kanakupillai Report - ${report.fileName}',
-            text: 'Saved Kanakupillai monthly report (${report.fileName}).',
+            mimeType: 'application/pdf',
+            subject: 'Kanakupillai Summary - ${report.fileName}',
+            text: 'Saved Kanakupillai financial summary (${report.fileName}).',
           );
     } catch (e) {
       if (mounted) {
@@ -226,7 +227,7 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
                 );
               }
             },
-            icon: const Icon(Icons.note_add_outlined),
+            icon: const Icon(Icons.note_add_rounded),
           ),
         ],
       ),
@@ -329,7 +330,7 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
             else if (filtered.isEmpty)
               SurfaceCard(
                 child: EmptyState(
-                  icon: Icons.folder_open_outlined,
+                  icon: Icons.folder_open_rounded,
                   title: _reports.isEmpty
                       ? 'No saved PDF reports yet'
                       : 'No reports match your filter',

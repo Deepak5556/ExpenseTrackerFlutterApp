@@ -121,7 +121,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       'account settings profile google sign out reconnect switch $displayName $email',
     );
     final bool showAppearance = _matches(
-      'appearance theme color palette dark light custom ember blue teal purple green pink',
+      'appearance feedback theme color palette dark light custom ember blue teal purple green pink delete sound vibration',
     );
     final bool showExpenseManagement = _matches(
       'expense management salary monthly budget goal categories people contacts splits settlements',
@@ -250,7 +250,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                   title: const Text(
-                    'Color Palettes & Theme Mode',
+                    'Appearance & Feedback',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
@@ -374,7 +374,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 1),
                     SettingsNavigationTile(
                       key: const Key('settings-workbook-tile'),
-                      icon: Icons.table_chart_outlined,
+                      icon: Icons.table_chart_rounded,
                       title: 'Connected workbook',
                       subtitle: data.isConnected
                           ? '${data.spreadsheetName ?? 'Kanakupillai'} (${SpreadsheetUrlParser.maskId(data.spreadsheetId)})'
@@ -395,7 +395,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: <Widget>[
                     SettingsNavigationTile(
                       key: const Key('settings-notification-center-tile'),
-                      icon: Icons.notifications_outlined,
+                      icon: Icons.notifications_rounded,
                       title: 'Notification Center',
                       subtitle: unreadNotifications > 0
                           ? '$unreadNotifications unread alert${unreadNotifications == 1 ? '' : 's'} · Reminders & sync history'
@@ -422,7 +422,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 title: 'Security & Privacy',
                 child: SettingsNavigationTile(
                   key: const Key('settings-privacy-tile'),
-                  icon: Icons.privacy_tip_outlined,
+                  icon: Icons.privacy_tip_rounded,
                   title: 'Privacy Policy & Data Storage',
                   subtitle: 'Zero app server · Data stays in your personal Google Sheet',
                   onTap: () => _pushOrNavigate(
@@ -439,9 +439,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: <Widget>[
                     SettingsNavigationTile(
                       key: const Key('settings-monthly-reports-tile'),
-                      icon: Icons.picture_as_pdf_outlined,
-                      title: 'Monthly PDF Expense Report',
-                      subtitle: 'Customize PDF themes, preview, save & share A4 reports',
+                      icon: Icons.picture_as_pdf_rounded,
+                      title: 'Export Financial Summary PDF',
+                      subtitle: 'Single-page A4 financial summary · Preview, download & share',
                       onTap: () => _pushOrNavigate(
                         context,
                         '/reports',
@@ -451,7 +451,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 1),
                     SettingsNavigationTile(
                       key: const Key('settings-pdf-reports-manager-tile'),
-                      icon: Icons.folder_copy_outlined,
+                      icon: Icons.folder_copy_rounded,
                       title: 'PDF Reports',
                       subtitle: 'View, search, open, share, export & delete saved PDFs',
                       onTap: () => _pushOrNavigate(

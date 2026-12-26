@@ -6,6 +6,34 @@ import 'expense_allocation_model.dart';
 
 enum TransactionType { expense, income }
 
+enum IncomeRelationshipType {
+  ordinary,
+  repayable,
+  settlementRepayment;
+
+  String get label => switch (this) {
+    IncomeRelationshipType.ordinary => 'Ordinary Income',
+    IncomeRelationshipType.repayable => 'Repayable (Money to Return)',
+    IncomeRelationshipType.settlementRepayment => 'Debt Repayment / Settlement',
+  };
+
+  static IncomeRelationshipType fromStorage(String? raw) {
+    switch ((raw ?? '').trim().toLowerCase()) {
+      case 'repayable':
+      case 'repayable_loan':
+      case 'loan':
+        return IncomeRelationshipType.repayable;
+      case 'settlementrepayment':
+      case 'settlement_repayment':
+      case 'repayment':
+      case 'settlement':
+        return IncomeRelationshipType.settlementRepayment;
+      default:
+        return IncomeRelationshipType.ordinary;
+    }
+  }
+}
+
 class ExpenseTransaction {
   const ExpenseTransaction({
     required this.id,
@@ -27,6 +55,8 @@ class ExpenseTransaction {
     this.incomeFrom = '',
     this.incomeById = '',
     this.receivedById = '',
+    this.incomeRelationshipType = IncomeRelationshipType.ordinary,
+    this.relatedSettlementId = '',
   });
 
   final String id;
@@ -48,6 +78,8 @@ class ExpenseTransaction {
   final String incomeFrom;
   final String incomeById;
   final String receivedById;
+  final IncomeRelationshipType incomeRelationshipType;
+  final String relatedSettlementId;
 
   List<Object?> toSheetRow() => <Object?>[
     id,
@@ -77,6 +109,8 @@ class ExpenseTransaction {
     sanitizeSheetText(incomeFrom),
     sanitizeSheetText(incomeById),
     sanitizeSheetText(receivedById),
+    type == TransactionType.income ? incomeRelationshipType.name : '',
+    sanitizeSheetText(relatedSettlementId),
   ];
 
   factory ExpenseTransaction.fromSheetRow(List<Object?> row) {
@@ -90,6 +124,9 @@ class ExpenseTransaction {
     final String rawIncomeFrom = restoreSheetText(text(17)).trim();
     final String rawIncomeById = restoreSheetText(text(18)).trim();
     final String rawReceivedById = restoreSheetText(text(19)).trim();
+    final IncomeRelationshipType rawRelType =
+        IncomeRelationshipType.fromStorage(text(20));
+    final String rawRelSetId = restoreSheetText(text(21)).trim();
     return ExpenseTransaction(
       id: text(0).trim(),
       type: text(1).trim().toLowerCase() == 'income'
@@ -112,6 +149,8 @@ class ExpenseTransaction {
       incomeFrom: rawIncomeFrom,
       incomeById: rawIncomeById,
       receivedById: rawReceivedById,
+      incomeRelationshipType: rawRelType,
+      relatedSettlementId: rawRelSetId,
     );
   }
 
@@ -134,6 +173,8 @@ class ExpenseTransaction {
     String? incomeFrom,
     String? incomeById,
     String? receivedById,
+    IncomeRelationshipType? incomeRelationshipType,
+    String? relatedSettlementId,
   }) => ExpenseTransaction(
     id: id,
     type: type ?? this.type,
@@ -154,6 +195,9 @@ class ExpenseTransaction {
     incomeFrom: incomeFrom ?? this.incomeFrom,
     incomeById: incomeById ?? this.incomeById,
     receivedById: receivedById ?? this.receivedById,
+    incomeRelationshipType:
+        incomeRelationshipType ?? this.incomeRelationshipType,
+    relatedSettlementId: relatedSettlementId ?? this.relatedSettlementId,
   );
 
   String get monthKey => DateFormat('yyyy-MM').format(occurredAt);
@@ -179,7 +223,7 @@ String restoreSheetText(String value) =>
 String sheetRowVersion(List<Object?> row) {
   final stored = row.length > 10 ? '${row[10] ?? ''}' : '';
   final List<Object?> tail = row.length > 11
-      ? row.skip(11).take(9).toList()
+      ? row.skip(11).take(11).toList()
       : <Object?>[];
   while (tail.length > 7 && '${tail.last ?? ''}'.trim().isEmpty) {
     tail.removeLast();

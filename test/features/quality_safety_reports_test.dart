@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:expense_journal_budget/core/storage/cache_manager.dart';
 import 'package:expense_journal_budget/core/theme/app_design_tokens.dart';
-import 'package:expense_journal_budget/core/utils/monthly_report_builder.dart';
 import 'package:expense_journal_budget/features/analytics/presentation/analytics_screen.dart';
 import 'package:expense_journal_budget/features/data/expense_data_provider.dart';
 import 'package:expense_journal_budget/features/notifications/notification_center_controller.dart';
@@ -18,11 +17,12 @@ import 'package:expense_journal_budget/models/expense_transaction.dart';
 import 'package:expense_journal_budget/models/transaction_model.dart' as v4;
 import 'package:expense_journal_budget/repositories/category_repository.dart';
 import 'package:expense_journal_budget/repositories/expense_repository_v4.dart';
+import 'package:expense_journal_budget/repositories/notification_settings_repository.dart';
 import 'package:expense_journal_budget/repositories/reminder_message_repository.dart';
 import 'package:expense_journal_budget/routing/app_router.dart';
 import 'package:expense_journal_budget/services/google_sheets_service.dart';
 import 'package:expense_journal_budget/services/notification_service.dart';
-import 'package:expense_journal_budget/services/pdf_report_service.dart';
+import 'package:expense_journal_budget/services/single_page_pdf_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -135,6 +135,9 @@ class _NoopNotificationBackend implements NotificationBackend {
   Future<void> cancelNotification(int id) async {}
 
   @override
+  Future<void> syncSoundChannels(AppNotificationSound activeSound) async {}
+
+  @override
   Future<void> scheduleNotification({
     required int id,
     required ReminderSlot slot,
@@ -142,6 +145,7 @@ class _NoopNotificationBackend implements NotificationBackend {
     required String title,
     required String body,
     String? payload,
+    AppNotificationSound sound = AppNotificationSound.defaultSound,
   }) async {}
 }
 
@@ -368,75 +372,83 @@ void main() {
     );
   });
 
-  group('Phase 4 — Monthly PDF Expense Report', () {
-    test('MonthlyReportBuilder and PdfReportService build valid multi-page & empty PDFs', () async {
-      final ExpenseDataState richState = ExpenseDataState(
-        spreadsheetId: 'sheet-pdf',
-        initialized: true,
-        hasLoadedOnce: true,
-        accountName: 'Google Account Name',
-        settings: const <String, String>{
-          'profile_name': 'Deepak K',
-          'salaryMinor': '6000000',
-          'monthlyBudgetMinor': '2500000',
-          'currency': 'INR',
-          'setupMonth': '2026-01',
-        },
-        categories: const <ExpenseCategory>[
-          ExpenseCategory(id: 'food', name: 'Food & Dining', type: 'expense'),
-          ExpenseCategory(id: 'rent', name: 'Rent', type: 'expense'),
-          ExpenseCategory(id: 'bonus', name: 'Freelance', type: 'income'),
-        ],
-        transactions: <ExpenseTransaction>[
-          for (int i = 0; i < 45; i++)
+  group('Phase 4 — Single-Page Financial Summary PDF Report', () {
+    test(
+      'SinglePagePdfService builds valid single-page & empty PDFs',
+      () async {
+        final ExpenseDataState richState = ExpenseDataState(
+          spreadsheetId: 'sheet-pdf',
+          initialized: true,
+          hasLoadedOnce: true,
+          accountName: 'Google Account Name',
+          settings: const <String, String>{
+            'profile_name': 'Deepak K',
+            'salaryMinor': '6000000',
+            'monthlyBudgetMinor': '2500000',
+            'currency': 'INR',
+            'setupMonth': '2026-01',
+          },
+          categories: const <ExpenseCategory>[
+            ExpenseCategory(id: 'food', name: 'Food & Dining', type: 'expense'),
+            ExpenseCategory(id: 'rent', name: 'Rent', type: 'expense'),
+            ExpenseCategory(id: 'bonus', name: 'Freelance', type: 'income'),
+          ],
+          transactions: <ExpenseTransaction>[
+            for (int i = 0; i < 45; i++)
+              ExpenseTransaction(
+                id: 'e-$i',
+                type: TransactionType.expense,
+                title: 'Expense Row ${i + 1}',
+                amountMinor: 15000 + (i * 100),
+                categoryId: i.isEven ? 'food' : 'rent',
+                categoryName: i.isEven ? 'Food & Dining' : 'Rent',
+                occurredAt: DateTime(2026, 11, (i % 28) + 1),
+              ),
             ExpenseTransaction(
-              id: 'e-$i',
-              type: TransactionType.expense,
-              title: 'Expense Row ${i + 1}',
-              amountMinor: 15000 + (i * 100),
-              categoryId: i.isEven ? 'food' : 'rent',
-              categoryName: i.isEven ? 'Food & Dining' : 'Rent',
-              occurredAt: DateTime(2026, 11, (i % 28) + 1),
+              id: 'inc-1',
+              type: TransactionType.income,
+              title: 'Design Bonus',
+              amountMinor: 1000000,
+              categoryId: 'bonus',
+              categoryName: 'Freelance',
+              occurredAt: DateTime(2026, 11, 12),
             ),
-          ExpenseTransaction(
-            id: 'inc-1',
-            type: TransactionType.income,
-            title: 'Design Bonus',
-            amountMinor: 1000000,
-            categoryId: 'bonus',
-            categoryName: 'Freelance',
-            occurredAt: DateTime(2026, 11, 12),
-          ),
-        ],
-      );
+          ],
+        );
 
-      final MonthlyReportData complete = MonthlyReportBuilder.build(
-        data: richState,
-        year: 2026,
-        month: 11,
-        reportType: MonthlyReportType.complete,
-        generatedAt: DateTime(2026, 11, 30, 18, 0),
-      );
-      expect(complete.profileName, 'Deepak K');
-      expect(complete.financialSummary.totalIncomeMinor, 7000000);
-      expect(complete.transactions.length, 46);
+        final SinglePagePdfService pdfService = SinglePagePdfService();
+        final SinglePagePdfData complete = SinglePagePdfService.prepare(
+          data: richState,
+          period: PdfSummaryPeriod.selectMonthYear,
+          selectedYear: 2026,
+          selectedMonth: 11,
+          now: DateTime(2026, 11, 30, 18, 0),
+        );
+        expect(complete.profileName, 'Deepak K');
+        expect(complete.totalIncomeMinor, 1000000);
+        expect(complete.totalTransactions, 46);
+        expect(complete.isPartialTransactionList, isTrue);
 
-      final PdfReportService pdfService = PdfReportService();
-      final Uint8List pdfBytes = await pdfService.buildReportPdf(complete);
-      expect(pdfBytes.length, greaterThan(1000));
-      expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
+        final Uint8List pdfBytes = await pdfService.buildSinglePageSummaryPdf(
+          complete,
+        );
+        expect(pdfBytes.length, greaterThan(1000));
+        expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
 
-      // Empty month renders safely without divide-by-zero errors.
-      final MonthlyReportData emptyMonth = MonthlyReportBuilder.build(
-        data: richState,
-        year: 2026,
-        month: 4,
-        reportType: MonthlyReportType.expenseSummary,
-      );
-      expect(emptyMonth.transactions, isEmpty);
-      final Uint8List emptyPdf = await pdfService.buildReportPdf(emptyMonth);
-      expect(String.fromCharCodes(emptyPdf.take(4)), '%PDF');
-    });
+        // Empty month renders safely without divide-by-zero errors.
+        final SinglePagePdfData emptyMonth = SinglePagePdfService.prepare(
+          data: richState,
+          period: PdfSummaryPeriod.selectMonthYear,
+          selectedYear: 2026,
+          selectedMonth: 4,
+        );
+        expect(emptyMonth.totalTransactions, 0);
+        final Uint8List emptyPdf = await pdfService.buildSinglePageSummaryPdf(
+          emptyMonth,
+        );
+        expect(String.fromCharCodes(emptyPdf.take(4)), '%PDF');
+      },
+    );
 
     testWidgets(
       'MonthlyReportScreen renders controls across 320dp viewport at 1.3 text scale',
@@ -469,9 +481,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(find.byKey(const Key('report-period-selector')), findsOneWidget);
         expect(find.byKey(const Key('report-month-selector')), findsOneWidget);
         expect(find.byKey(const Key('report-year-selector')), findsOneWidget);
-        expect(find.byKey(const Key('report-type-selector')), findsOneWidget);
 
         await tester.drag(find.byType(ListView), const Offset(0, -400));
         await tester.pumpAndSettle();
@@ -518,7 +530,7 @@ void main() {
           'PDF',
         );
         await tester.pumpAndSettle();
-        expect(find.text('Monthly PDF Expense Report'), findsOneWidget);
+        expect(find.text('Export Financial Summary PDF'), findsOneWidget);
         expect(find.text('Expense Management'), findsNothing);
 
         await tester.enterText(

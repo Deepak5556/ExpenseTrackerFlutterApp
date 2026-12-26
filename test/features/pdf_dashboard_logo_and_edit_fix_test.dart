@@ -1,8 +1,6 @@
 import 'package:expense_journal_budget/core/errors/conflict_failure.dart';
 import 'package:expense_journal_budget/core/storage/cache_manager.dart';
 import 'package:expense_journal_budget/core/theme/app_theme.dart';
-import 'package:expense_journal_budget/core/theme/pdf_themes.dart';
-import 'package:expense_journal_budget/core/utils/monthly_report_builder.dart';
 import 'package:expense_journal_budget/features/data/expense_data_provider.dart';
 import 'package:expense_journal_budget/features/expenses/presentation/add_transaction_screen.dart';
 import 'package:expense_journal_budget/features/reports/presentation/monthly_report_screen.dart';
@@ -18,7 +16,7 @@ import 'package:expense_journal_budget/repositories/expense_repository.dart';
 import 'package:expense_journal_budget/repositories/sheets_repositories.dart';
 import 'package:expense_journal_budget/services/google_auth_service.dart';
 import 'package:expense_journal_budget/services/google_sheets_service.dart';
-import 'package:expense_journal_budget/services/pdf_report_service.dart';
+import 'package:expense_journal_budget/services/single_page_pdf_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -289,45 +287,30 @@ void main() {
         ],
       );
 
-      final MonthlyReportData report = MonthlyReportBuilder.build(
+      final SinglePagePdfData summary = SinglePagePdfService.prepare(
         data: richState,
-        year: 2026,
-        month: 12,
+        period: PdfSummaryPeriod.selectMonthYear,
+        selectedYear: 2026,
+        selectedMonth: 12,
       );
 
-      expect(report.fixedExpensesMinor, 1000000);
-      expect(report.variableExpensesMinor, 770000);
-      expect(report.dailyActivity[12]?.expenseMinor, 420000);
-      expect(report.dailyActivity[1]?.incomeMinor, 7500000);
-      expect(report.highestSpendDay, 5);
-      expect(report.upcomingBills.length, 1);
-      expect(report.upcomingBills.single.amountMinor, 210000);
+      expect(summary.totalIncomeMinor, 7500000);
+      expect(summary.totalExpensesMinor, 1770000);
+      expect(summary.totalSavingsMinor, 5730000);
+      expect(summary.totalTransactions, 4);
+      expect(summary.highestExpense?.amountMinor, 1000000);
+      expect(summary.lowestExpense?.amountMinor, 350000);
 
-      final MonthlyPdfBudgetRow travelBudget = report.budgetRows.firstWhere(
-        (MonthlyPdfBudgetRow r) => r.categoryName == 'Travel',
+      final SinglePagePdfService pdfService = SinglePagePdfService();
+      final Uint8List pdfBytes = await pdfService.buildSinglePageSummaryPdf(
+        summary,
       );
-      expect(travelBudget.status, 'Over Budget');
-      expect(travelBudget.differenceMinor, -150000);
-
-      final MonthlyPdfBudgetRow rentBudget = report.budgetRows.firstWhere(
-        (MonthlyPdfBudgetRow r) => r.categoryName == 'Rent',
-      );
-      expect(rentBudget.isFixed, isTrue);
-      expect(rentBudget.status, 'On Track');
-
-      final PdfReportService pdfService = PdfReportService();
-      for (final PdfThemeSpec theme in PdfThemes.all) {
-        final Uint8List pdfBytes = await pdfService.buildReportPdf(
-          report,
-          theme: theme,
-        );
-        expect(pdfBytes.length, greaterThan(4000));
-        expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
-      }
+      expect(pdfBytes.length, greaterThan(1500));
+      expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
     });
 
     testWidgets(
-      'MonthlyReportScreen PDF theme dialog shows official app logo by default & Restore Default App Logo works',
+      'MonthlyReportScreen renders Export Financial Summary PDF without obsolete theme or custom logo controls',
       (WidgetTester tester) async {
         final _FakeAuthService auth = _FakeAuthService();
         await tester.pumpWidget(
@@ -350,15 +333,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(
-          find.text('Pure white layout · Official Kanakupillai App Logo'),
-          findsOneWidget,
-        );
-
-        await tester.tap(find.byKey(const Key('pdf-choose-theme-btn')));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Official Kanakupillai App Logo'), findsOneWidget);
+        expect(find.text('Export Financial Summary PDF'), findsOneWidget);
+        expect(find.byKey(const Key('pdf-choose-theme-btn')), findsNothing);
         expect(
           find.byKey(const Key('pdf-custom-image-url-field')),
           findsNothing,
@@ -367,9 +343,6 @@ void main() {
           find.byKey(const Key('pdf-restore-default-logo-btn')),
           findsNothing,
         );
-
-        await tester.tap(find.byKey(const Key('pdf-theme-cancel-btn')));
-        await tester.pumpAndSettle();
       },
     );
   });

@@ -16,6 +16,7 @@ import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/person_picker_sheets.dart';
 import '../../../models/person_model.dart';
 import '../../data/expense_data_provider.dart';
+import '../../settings/appearance_preferences_controller.dart';
 
 /// Dedicated screen for creating, searching, editing, archiving, and safely
 /// deleting contacts (optimized for 100-200+ people).
@@ -127,7 +128,15 @@ class _PeopleManagementScreenState
     try {
       await controller.deleteOrArchivePerson(person.id);
       if (mounted) {
-        AppFeedback.showSuccess(context, '${person.name} deleted');
+        final AppearancePreferencesState prefs = ref.read(
+          appearancePreferencesProvider,
+        );
+        AppFeedback.showDeleteSuccess(
+          context,
+          '${person.name} deleted',
+          soundEnabled: prefs.deleteSoundEnabled,
+          vibrationEnabled: prefs.deleteVibrationEnabled,
+        );
       }
     } catch (error) {
       if (mounted) AppFeedback.showError(context, '$error');

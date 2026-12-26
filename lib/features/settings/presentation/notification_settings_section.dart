@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/utils/sound_effects.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../repositories/notification_settings_repository.dart';
 import '../../../repositories/reminder_message_repository.dart';
@@ -314,6 +315,184 @@ class _NotificationSettingsSectionState
               controller.setSlotEnabled(ReminderSlot.night, val),
           onPickTime: (TimeOfDay picked) =>
               controller.setSlotTime(ReminderSlot.night, picked),
+        ),
+        const Divider(),
+        const SizedBox(height: AppSpacing.x1),
+        Row(
+          children: <Widget>[
+            Icon(
+              Icons.music_note_rounded,
+              size: 18,
+              color: context.appColors.brandStart,
+            ),
+            const SizedBox(width: AppSpacing.x2),
+            Text(
+              'Notification Sound',
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.x1),
+        Text(
+          'Select your built-in notification tone or preview each sound.',
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: context.appColors.textSecondary),
+        ),
+        const SizedBox(height: AppSpacing.x2),
+        for (final AppNotificationSound sound
+            in AppNotificationSound.values) ...<Widget>[
+          InkWell(
+            key: Key('notif-sound-option-${sound.id}'),
+            borderRadius: BorderRadius.circular(AppRadius.tile),
+            onTap: state.saving
+                ? null
+                : () => controller.setNotificationSound(sound),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: AppSpacing.x1),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.x3,
+                vertical: AppSpacing.x2,
+              ),
+              decoration: BoxDecoration(
+                color: prefs.selectedSound == sound
+                    ? context.appColors.orangePillSurface
+                    : context.appColors.mutedSurface,
+                borderRadius: BorderRadius.circular(AppRadius.tile),
+                border: Border.all(
+                  color: prefs.selectedSound == sound
+                      ? context.appColors.brandStart
+                      : context.appColors.border,
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    prefs.selectedSound == sound
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 20,
+                    color: prefs.selectedSound == sound
+                        ? context.appColors.brandStart
+                        : context.appColors.textSecondary,
+                  ),
+                  const SizedBox(width: AppSpacing.x2),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Flexible(
+                              child: Text(
+                                sound.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (sound.isDefault) ...<Widget>[
+                              const SizedBox(width: AppSpacing.x2),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: context.appColors.incomeSurface,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.pill,
+                                  ),
+                                ),
+                                child: Text(
+                                  'Default',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: context.appColors.income,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        Text(
+                          sound.description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: context.appColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    key: Key('notif-sound-preview-${sound.id}'),
+                    tooltip: 'Play ${sound.displayName} preview',
+                    onPressed: () => SoundEffects.playNotificationSoundPreview(
+                      sound.assetPath,
+                    ),
+                    icon: Icon(
+                      Icons.play_circle_outline_rounded,
+                      color: context.appColors.brandStart,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.x2),
+        ExpansionTile(
+          key: const Key('notif-type-sounds-expansion'),
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: AppSpacing.x2),
+          title: const Text(
+            'Per-type notification sounds',
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            'Optional custom tone per alert category',
+            style: TextStyle(
+              fontSize: 12,
+              color: context.appColors.textSecondary,
+            ),
+          ),
+          children: <Widget>[
+            for (final NotificationAudioType audioType
+                in NotificationAudioType.values)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.x2),
+                child: DropdownButtonFormField<AppNotificationSound>(
+                  key: Key('notif-type-sound-${audioType.name}'),
+                  initialValue: prefs.soundForType(audioType),
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: audioType.label,
+                    isDense: true,
+                  ),
+                  items: <DropdownMenuItem<AppNotificationSound>>[
+                    for (final AppNotificationSound s
+                        in AppNotificationSound.values)
+                      DropdownMenuItem<AppNotificationSound>(
+                        value: s,
+                        child: Text(s.displayName),
+                      ),
+                  ],
+                  onChanged: state.saving
+                      ? null
+                      : (AppNotificationSound? chosen) {
+                          if (chosen != null) {
+                            controller.setSoundForType(audioType, chosen);
+                          }
+                        },
+                ),
+              ),
+          ],
         ),
         if (state.saving) ...<Widget>[
           const SizedBox(height: AppSpacing.x2),

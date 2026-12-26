@@ -352,15 +352,39 @@ void main() {
         expect(find.text('Older Dinner'), findsNothing);
 
         // Navigate Next -> shows empty gap page, then Next -> shows Older Dinner, zero network refetches
+        await tester.ensureVisible(
+          find.byKey(const Key('journal-next-page-btn')),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('journal-next-page-btn')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('journal-next-page-btn')));
         await tester.pumpAndSettle();
         expect(find.text('Recent Lunch'), findsNothing);
         expect(controller.refreshCalls, 0);
 
         // Switch to 10-day window -> resets to page 0 and reaches Older Dinner on page 1
+        await tester.ensureVisible(
+          find.byKey(const Key('journal-page-size-btn')),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('journal-page-size-btn')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('journal-page-size-btn')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('10 days per page'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('journal-next-page-btn')),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('journal-next-page-btn')),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('journal-next-page-btn')));
         await tester.pumpAndSettle();
@@ -368,6 +392,14 @@ void main() {
         expect(controller.refreshCalls, 0);
 
         // Previous returns to page 0 with Recent Lunch
+        await tester.ensureVisible(
+          find.byKey(const Key('journal-prev-page-btn')),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('journal-prev-page-btn')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('journal-prev-page-btn')));
         await tester.pumpAndSettle();
         expect(find.text('Recent Lunch'), findsOneWidget);

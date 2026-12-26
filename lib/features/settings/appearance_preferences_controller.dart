@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/theme/app_palettes.dart';
-import '../../core/theme/pdf_themes.dart';
 import '../../core/storage/cache_manager.dart';
 import '../authentication/auth_controller.dart';
 import '../authentication/auth_state.dart';
@@ -18,21 +17,21 @@ class AppearancePreferencesState {
     this.paletteId = AppPalettes.defaultPaletteId,
     this.themeMode = AppThemeModePreference.light,
     this.customPalette,
-    this.pdfThemeId = PdfThemes.defaultId,
+    this.deleteSoundEnabled = true,
+    this.deleteVibrationEnabled = true,
     this.loaded = false,
   });
 
   final String paletteId;
   final AppThemeModePreference themeMode;
   final CustomPaletteData? customPalette;
-  final String pdfThemeId;
+  final bool deleteSoundEnabled;
+  final bool deleteVibrationEnabled;
   final bool loaded;
 
   bool get hasCustomPalette => customPalette != null;
   bool get isUsingCustomPalette =>
       paletteId == AppPalettes.customPaletteId && customPalette != null;
-
-  PdfThemeSpec get resolvedPdfTheme => PdfThemes.byId(pdfThemeId);
 
   ResolvedAppPalette resolvePalette(Brightness brightness) =>
       AppPalettes.resolve(
@@ -46,7 +45,8 @@ class AppearancePreferencesState {
     AppThemeModePreference? themeMode,
     CustomPaletteData? customPalette,
     bool clearCustomPalette = false,
-    String? pdfThemeId,
+    bool? deleteSoundEnabled,
+    bool? deleteVibrationEnabled,
     bool? loaded,
   }) => AppearancePreferencesState(
     paletteId: paletteId ?? this.paletteId,
@@ -54,7 +54,9 @@ class AppearancePreferencesState {
     customPalette: clearCustomPalette
         ? null
         : (customPalette ?? this.customPalette),
-    pdfThemeId: pdfThemeId ?? this.pdfThemeId,
+    deleteSoundEnabled: deleteSoundEnabled ?? this.deleteSoundEnabled,
+    deleteVibrationEnabled:
+        deleteVibrationEnabled ?? this.deleteVibrationEnabled,
     loaded: loaded ?? this.loaded,
   );
 
@@ -62,7 +64,8 @@ class AppearancePreferencesState {
     'paletteId': paletteId,
     'themeMode': themeMode.name,
     if (customPalette != null) 'customPalette': customPalette!.toJson(),
-    'pdfThemeId': pdfThemeId,
+    'deleteSoundEnabled': deleteSoundEnabled,
+    'deleteVibrationEnabled': deleteVibrationEnabled,
   };
 
   static AppearancePreferencesState fromJson(String? raw) {
@@ -95,18 +98,13 @@ class AppearancePreferencesState {
               .firstOrNull ??
           AppThemeModePreference.light;
 
-      final String pdfIdRaw =
-          (decoded['pdfThemeId'] as String?) ?? PdfThemes.defaultId;
-      final String pdfThemeId =
-          PdfThemes.all.any((PdfThemeSpec t) => t.id == pdfIdRaw)
-          ? pdfIdRaw
-          : PdfThemes.defaultId;
-
       return AppearancePreferencesState(
         paletteId: paletteId,
         themeMode: themeMode,
         customPalette: custom,
-        pdfThemeId: pdfThemeId,
+        deleteSoundEnabled: (decoded['deleteSoundEnabled'] as bool?) ?? true,
+        deleteVibrationEnabled:
+            (decoded['deleteVibrationEnabled'] as bool?) ?? true,
         loaded: true,
       );
     } catch (_) {
@@ -259,22 +257,18 @@ class AppearancePreferencesController
     return true;
   }
 
-  Future<void> setPdfTheme(String pdfThemeId) async {
-    final String safeId =
-        PdfThemes.all.any((PdfThemeSpec t) => t.id == pdfThemeId)
-        ? pdfThemeId
-        : PdfThemes.defaultId;
+  Future<void> setDeleteSoundEnabled(bool enabled) async {
     final AppearancePreferencesState next = state.copyWith(
-      pdfThemeId: safeId,
+      deleteSoundEnabled: enabled,
       loaded: true,
     );
     state = next;
     await _persist(next);
   }
 
-  Future<void> restoreDefaultPdfTheme() async {
+  Future<void> setDeleteVibrationEnabled(bool enabled) async {
     final AppearancePreferencesState next = state.copyWith(
-      pdfThemeId: PdfThemes.defaultId,
+      deleteVibrationEnabled: enabled,
       loaded: true,
     );
     state = next;

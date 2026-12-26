@@ -28,11 +28,15 @@ class JournalScreen extends ConsumerStatefulWidget {
 
 class _JournalScreenState extends ConsumerState<JournalScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   String _query = '';
   String _type = 'all';
   String? _categoryId;
   String? _paymentMethod;
   DateTime? _month = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime? _customStartDate;
+  DateTime? _customEndDate;
+  String? _dateRangeError;
   String _sort = 'newest';
   int _pageIndex = 0;
   int _pageSizeDays = JournalPaginator.defaultPageDays;
@@ -43,6 +47,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
   String? _cachedCategoryId;
   String? _cachedPaymentMethod;
   DateTime? _cachedMonth;
+  DateTime? _cachedCustomStartDate;
+  DateTime? _cachedCustomEndDate;
   String? _cachedSort;
   String? _cachedCurrency;
   int? _cachedPageIndex;
@@ -51,8 +57,35 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _scrollToTop() {
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  String _activePeriodLabel() {
+    if (_customStartDate != null && _customEndDate != null) {
+      return '${formatDate(_customStartDate!)} – ${formatDate(_customEndDate!)}';
+    }
+    if (_customStartDate != null) {
+      return 'From ${formatDate(_customStartDate!)}';
+    }
+    if (_customEndDate != null) {
+      return 'Until ${formatDate(_customEndDate!)}';
+    }
+    if (_month != null) {
+      return formatMonthLabel(_month!);
+    }
+    return 'All dates';
   }
 
   _JournalViewData _getViewData(ExpenseDataState data) {
@@ -64,6 +97,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
         _cachedCategoryId == _categoryId &&
         _cachedPaymentMethod == _paymentMethod &&
         _cachedMonth == _month &&
+        _cachedCustomStartDate == _customStartDate &&
+        _cachedCustomEndDate == _customEndDate &&
         _cachedSort == _sort &&
         _cachedCurrency == data.currency &&
         _cachedPageIndex == _pageIndex &&
@@ -93,7 +128,17 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
           item.paymentMethod.trim().toLowerCase() != methodLower) {
         continue;
       }
-      if (_month != null &&
+      if (_customStartDate != null || _customEndDate != null) {
+        final DateTime localDay = JournalPaginator.dateOnly(item.occurredAt);
+        if (_customStartDate != null &&
+            localDay.isBefore(JournalPaginator.dateOnly(_customStartDate!))) {
+          continue;
+        }
+        if (_customEndDate != null &&
+            localDay.isAfter(JournalPaginator.dateOnly(_customEndDate!))) {
+          continue;
+        }
+      } else if (_month != null &&
           (item.occurredAt.year != _month!.year ||
               item.occurredAt.month != _month!.month)) {
         continue;
@@ -135,7 +180,11 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
 
     final JournalPageSlice pageSlice = JournalPaginator.paginate(
       filteredTransactions: items,
-      selectedMonth: _month,
+      selectedMonth: (_customStartDate != null || _customEndDate != null)
+          ? null
+          : _month,
+      customStartDate: _customStartDate,
+      customEndDate: _customEndDate,
       pageIndex: _pageIndex,
       pageSizeDays: _pageSizeDays,
       newestFirst: _sort != 'oldest',
@@ -195,6 +244,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     _cachedCategoryId = _categoryId;
     _cachedPaymentMethod = _paymentMethod;
     _cachedMonth = _month;
+    _cachedCustomStartDate = _customStartDate;
+    _cachedCustomEndDate = _customEndDate;
     _cachedSort = _sort;
     _cachedCurrency = data.currency;
     _cachedPageIndex = _pageIndex;
@@ -245,6 +296,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
         },
         child: CustomScrollView(
           key: const PageStorageKey<String>('journal-scroll'),
+          controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: <Widget>[
             SliverPadding(
@@ -252,7 +304,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                 hPad,
                 AppSpacing.x4,
                 hPad,
-                view.rows.isEmpty ? AppSpacing.x8 : 0,
+                view.totalFilteredCount == 0 ? AppSpacing.x8 : AppSpacing.x2,
               ),
               sliver: SliverToBoxAdapter(
                 child: Center(
@@ -342,18 +394,94 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                             children: <Widget>[
                               _GPayFilterPill(
                                 icon: Icons.calendar_month_outlined,
-                                label: _month == null
-                                    ? 'All dates'
-                                    : formatMonthLabel(_month!),
-                                selected: _month != null,
+                                label: _activePeriodLabel(),
+                                selected:
+                                    _month != null ||
+                                    _customStartDate != null ||
+                                    _customEndDate != null,
                                 hasDropdown: true,
                                 onTap: _chooseMonth,
-                                onLongPress: _month != null
+                                onLongPress:
+                                    (_month != null ||
+                                        _customStartDate != null ||
+                                        _customEndDate != null)
                                     ? () => setState(() {
                                         _month = null;
+                                        _customStartDate = null;
+                                        _customEndDate = null;
+                                        _dateRangeError = null;
                                         _pageIndex = 0;
                                       })
                                     : null,
+                              ),
+                              const SizedBox(width: AppSpacing.x2),
+                              PopupMenuButton<String>(
+                                key: const Key('journal-quick-date-menu'),
+                                tooltip: 'Quick date range',
+                                onSelected: _applyQuickDatePreset,
+                                itemBuilder: (BuildContext context) =>
+                                    const <PopupMenuEntry<String>>[
+                                      PopupMenuItem<String>(
+                                        value: 'today',
+                                        child: Text('Today'),
+                                      ),
+                                      PopupMenuItem<String>(
+                                        value: 'yesterday',
+                                        child: Text('Yesterday'),
+                                      ),
+                                      PopupMenuItem<String>(
+                                        value: 'this_week',
+                                        child: Text('This Week'),
+                                      ),
+                                      PopupMenuItem<String>(
+                                        value: 'this_month',
+                                        child: Text('This Month'),
+                                      ),
+                                      PopupMenuItem<String>(
+                                        value: 'last_month',
+                                        child: Text('Last Month'),
+                                      ),
+                                      PopupMenuItem<String>(
+                                        value: 'this_year',
+                                        child: Text('This Year'),
+                                      ),
+                                      PopupMenuItem<String>(
+                                        value: 'all_dates',
+                                        child: Text('All Dates'),
+                                      ),
+                                    ],
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: context.appColors.card,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: context.appColors.border,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Icon(
+                                        Icons.date_range_outlined,
+                                        size: 15,
+                                        color: context.appColors.textSecondary,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        'Range',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: context.appColors.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                               const SizedBox(width: AppSpacing.x2),
                               _GPayFilterPill(
@@ -438,7 +566,92 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.x3),
+                        const SizedBox(height: AppSpacing.x2),
+                        // Compact Start Date & End Date calendar filter row
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                key: const Key('journal-start-date-btn'),
+                                onPressed: _pickCustomStartDate,
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.event_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  _customStartDate == null
+                                      ? 'Start date'
+                                      : formatDate(_customStartDate!),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.x2),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                key: const Key('journal-end-date-btn'),
+                                onPressed: _pickCustomEndDate,
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.event_available_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  _customEndDate == null
+                                      ? 'End date'
+                                      : formatDate(_customEndDate!),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            if (_customStartDate != null ||
+                                _customEndDate != null ||
+                                _month != null) ...<Widget>[
+                              const SizedBox(width: AppSpacing.x1),
+                              IconButton(
+                                key: const Key('journal-clear-date-range-btn'),
+                                tooltip: 'Show all dates',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => setState(() {
+                                  _customStartDate = null;
+                                  _customEndDate = null;
+                                  _month = null;
+                                  _dateRangeError = null;
+                                  _pageIndex = 0;
+                                }),
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (_dateRangeError != null) ...<Widget>[
+                          const SizedBox(height: AppSpacing.x1),
+                          Text(
+                            _dateRangeError!,
+                            key: const Key('journal-date-range-error'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: context.appColors.danger,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.x2),
                         if (data.error != null)
                           Padding(
                             padding: const EdgeInsets.only(
@@ -454,9 +667,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                           ),
                         if (data.isConnected)
                           _GPaySummaryHeader(
-                            periodLabel: _month == null
-                                ? 'All dates'
-                                : formatMonthLabel(_month!),
+                            periodLabel: _activePeriodLabel(),
                             count: view.filteredCount,
                             totalFilteredCount: view.totalFilteredCount,
                             expenseTotalMinor: view.expenseTotalMinor,
@@ -464,42 +675,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                             currency: data.currency,
                             loading: data.isInitialLoading,
                           ),
-                        if (data.isConnected &&
-                            !data.isInitialLoading) ...<Widget>[
-                          const SizedBox(height: AppSpacing.x2),
-                          _JournalPaginationBar(
-                            window: view.window,
-                            onPageSelected: (int page) => setState(
-                              () => _pageIndex = page.clamp(
-                                0,
-                                view.window.totalPages - 1,
-                              ),
-                            ),
-                            onPrevious: view.window.hasPrevious
-                                ? () => setState(
-                                    () => _pageIndex =
-                                        (view.window.pageIndex - 1).clamp(
-                                          0,
-                                          view.window.totalPages - 1,
-                                        ),
-                                  )
-                                : null,
-                            onNext: view.window.hasNext
-                                ? () => setState(
-                                    () => _pageIndex =
-                                        (view.window.pageIndex + 1).clamp(
-                                          0,
-                                          view.window.totalPages - 1,
-                                        ),
-                                  )
-                                : null,
-                            onPageSizeChanged: (int days) => setState(() {
-                              _pageSizeDays = days;
-                              _pageIndex = 0;
-                            }),
-                          ),
-                        ],
-                        const SizedBox(height: AppSpacing.x3),
+                        const SizedBox(height: AppSpacing.x2),
                         if (!data.isConnected)
                           SurfaceCard(
                             child: EmptyState(
@@ -526,7 +702,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                               message: data.transactions.isEmpty
                                   ? 'Add your first expense or income.'
                                   : (view.totalFilteredCount > 0
-                                        ? '${view.totalFilteredCount} transaction${view.totalFilteredCount == 1 ? '' : 's'} exist in other dates. Use Previous or Next above, or clear filters.'
+                                        ? '${view.totalFilteredCount} transaction${view.totalFilteredCount == 1 ? '' : 's'} exist in other dates. Use Previous or Next below, or clear filters.'
                                         : 'Try changing the date, category or search filters.'),
                               actionLabel: data.transactions.isEmpty
                                   ? 'Add transaction'
@@ -540,6 +716,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                                       _categoryId = null;
                                       _paymentMethod = null;
                                       _month = null;
+                                      _customStartDate = null;
+                                      _customEndDate = null;
+                                      _dateRangeError = null;
                                       _pageIndex = 0;
                                     }),
                             ),
@@ -555,7 +734,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                 !(data.loading && data.transactions.isEmpty) &&
                 view.rows.isNotEmpty)
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(hPad, 0, hPad, AppSpacing.x8),
+                padding: EdgeInsets.fromLTRB(hPad, 0, hPad, AppSpacing.x3),
                 sliver: SliverList.builder(
                   itemCount: view.rows.length,
                   itemBuilder: (BuildContext context, int index) {
@@ -624,6 +803,64 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                   },
                 ),
               ),
+            if (data.isConnected &&
+                !data.isInitialLoading &&
+                view.totalFilteredCount > 0)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  hPad,
+                  AppSpacing.x2,
+                  hPad,
+                  AppSpacing.x8,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppSpacing.contentMaxWidth,
+                      ),
+                      child: _JournalPaginationBar(
+                        window: view.window,
+                        totalRecords: view.totalFilteredCount,
+                        onPageSelected: (int page) {
+                          setState(
+                            () => _pageIndex = page.clamp(
+                              0,
+                              view.window.totalPages - 1,
+                            ),
+                          );
+                          _scrollToTop();
+                        },
+                        onPrevious: view.window.hasPrevious
+                            ? () {
+                                setState(
+                                  () => _pageIndex = (view.window.pageIndex - 1)
+                                      .clamp(0, view.window.totalPages - 1),
+                                );
+                                _scrollToTop();
+                              }
+                            : null,
+                        onNext: view.window.hasNext
+                            ? () {
+                                setState(
+                                  () => _pageIndex = (view.window.pageIndex + 1)
+                                      .clamp(0, view.window.totalPages - 1),
+                                );
+                                _scrollToTop();
+                              }
+                            : null,
+                        onPageSizeChanged: (int days) {
+                          setState(() {
+                            _pageSizeDays = days;
+                            _pageIndex = 0;
+                          });
+                          _scrollToTop();
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -666,6 +903,105 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
         .toList(growable: false);
   }
 
+  Future<void> _pickCustomStartDate() async {
+    final DateTime now = DateTime.now();
+    final DateTime initial = _customStartDate ?? _customEndDate ?? now;
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year + 2),
+      helpText: 'Select start date',
+    );
+    if (picked == null || !mounted) return;
+    final DateTime cleanStart = DateTime(picked.year, picked.month, picked.day);
+    if (_customEndDate != null && cleanStart.isAfter(_customEndDate!)) {
+      setState(() {
+        _dateRangeError = 'Start date cannot be after end date.';
+      });
+      return;
+    }
+    setState(() {
+      _customStartDate = cleanStart;
+      _customEndDate ??= DateTime(now.year, now.month, now.day);
+      if (_customEndDate!.isBefore(cleanStart)) {
+        _customEndDate = cleanStart;
+      }
+      _month = null;
+      _dateRangeError = null;
+      _pageIndex = 0;
+    });
+  }
+
+  Future<void> _pickCustomEndDate() async {
+    final DateTime now = DateTime.now();
+    final DateTime initial = _customEndDate ?? _customStartDate ?? now;
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year + 2),
+      helpText: 'Select end date',
+    );
+    if (picked == null || !mounted) return;
+    final DateTime cleanEnd = DateTime(picked.year, picked.month, picked.day);
+    if (_customStartDate != null && cleanEnd.isBefore(_customStartDate!)) {
+      setState(() {
+        _dateRangeError = 'Start date cannot be after end date.';
+      });
+      return;
+    }
+    setState(() {
+      _customEndDate = cleanEnd;
+      _month = null;
+      _dateRangeError = null;
+      _pageIndex = 0;
+    });
+  }
+
+  void _applyQuickDatePreset(String key) {
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    setState(() {
+      _dateRangeError = null;
+      _pageIndex = 0;
+      switch (key) {
+        case 'today':
+          _month = null;
+          _customStartDate = today;
+          _customEndDate = today;
+        case 'yesterday':
+          final DateTime yest = today.subtract(const Duration(days: 1));
+          _month = null;
+          _customStartDate = yest;
+          _customEndDate = yest;
+        case 'this_week':
+          final DateTime mon = today.subtract(
+            Duration(days: today.weekday - DateTime.monday),
+          );
+          _month = null;
+          _customStartDate = mon;
+          _customEndDate = today;
+        case 'this_month':
+          _customStartDate = null;
+          _customEndDate = null;
+          _month = DateTime(today.year, today.month);
+        case 'last_month':
+          _customStartDate = null;
+          _customEndDate = null;
+          _month = DateTime(today.year, today.month - 1);
+        case 'this_year':
+          _month = null;
+          _customStartDate = DateTime(today.year, 1, 1);
+          _customEndDate = DateTime(today.year, 12, 31);
+        case 'all_dates':
+          _month = null;
+          _customStartDate = null;
+          _customEndDate = null;
+      }
+    });
+  }
+
   Future<void> _chooseMonth() async {
     final DateTime now = DateTime.now();
     final DateTime? selected = await showDatePicker(
@@ -678,6 +1014,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     if (selected != null && mounted) {
       setState(() {
         _month = DateTime(selected.year, selected.month);
+        _customStartDate = null;
+        _customEndDate = null;
+        _dateRangeError = null;
         _pageIndex = 0;
       });
     }
@@ -1146,6 +1485,7 @@ class _GPayTransactionTile extends StatelessWidget {
 class _JournalPaginationBar extends StatelessWidget {
   const _JournalPaginationBar({
     required this.window,
+    required this.totalRecords,
     required this.onPageSelected,
     required this.onPrevious,
     required this.onNext,
@@ -1153,6 +1493,7 @@ class _JournalPaginationBar extends StatelessWidget {
   });
 
   final JournalDateWindow window;
+  final int totalRecords;
   final ValueChanged<int> onPageSelected;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
@@ -1221,9 +1562,9 @@ class _JournalPaginationBar extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    '${window.pageSizeDays}d · Pg ${window.pageIndex + 1}/${window.totalPages}',
+                    '${window.pageSizeDays}d · Page ${window.pageIndex + 1} of ${window.totalPages} · $totalRecords ${totalRecords == 1 ? 'record' : 'records'}',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                       color: colors.orangePillText,
                     ),

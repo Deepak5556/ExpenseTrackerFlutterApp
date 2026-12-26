@@ -16,6 +16,7 @@ import '../../../core/widgets/common_ui.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../features/data/expense_data_provider.dart';
+import '../../../features/settings/appearance_preferences_controller.dart';
 import '../../../models/category_model.dart';
 import '../../../models/expense_category.dart';
 import '../../../models/expense_transaction.dart';
@@ -446,7 +447,15 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             .read(expenseDataProvider.notifier)
             .deleteCategory(category.id);
         if (mounted) {
-          AppFeedback.showSuccess(context, 'Category deleted');
+          final AppearancePreferencesState prefs = ref.read(
+            appearancePreferencesProvider,
+          );
+          AppFeedback.showDeleteSuccess(
+            context,
+            'Category deleted',
+            soundEnabled: prefs.deleteSoundEnabled,
+            vibrationEnabled: prefs.deleteVibrationEnabled,
+          );
         }
         return true;
       } catch (error) {

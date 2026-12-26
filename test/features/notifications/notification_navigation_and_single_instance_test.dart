@@ -120,6 +120,9 @@ class _CaptureBackend implements NotificationBackend {
   Future<void> cancelNotification(int id) async {}
 
   @override
+  Future<void> syncSoundChannels(AppNotificationSound activeSound) async {}
+
+  @override
   Future<void> scheduleNotification({
     required int id,
     required ReminderSlot slot,
@@ -127,6 +130,7 @@ class _CaptureBackend implements NotificationBackend {
     required String title,
     required String body,
     String? payload,
+    AppNotificationSound sound = AppNotificationSound.defaultSound,
   }) async {
     payloads.add(payload);
   }
@@ -362,7 +366,13 @@ void main() {
               .matchedLocation,
           '/reports',
         );
-        expect(find.text('Monthly PDF Reports'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.text('Export PDF'),
+          ),
+          findsOneWidget,
+        );
 
         // Tapping another notification to /add?type=expense navigates cleanly.
         await navService.handleNotificationTap(

@@ -3,6 +3,7 @@ import 'package:expense_journal_budget/features/data/expense_data_provider.dart'
 import 'package:expense_journal_budget/features/settings/notification_settings_controller.dart';
 import 'package:expense_journal_budget/features/settings/presentation/navigation_settings_screen.dart';
 import 'package:expense_journal_budget/features/settings/presentation/settings_screen.dart';
+import 'package:expense_journal_budget/repositories/notification_settings_repository.dart';
 import 'package:expense_journal_budget/repositories/reminder_message_repository.dart';
 import 'package:expense_journal_budget/routing/app_router.dart';
 import 'package:expense_journal_budget/services/notification_service.dart';
@@ -55,6 +56,9 @@ class _TrackingNotificationBackend implements NotificationBackend {
   }
 
   @override
+  Future<void> syncSoundChannels(AppNotificationSound activeSound) async {}
+
+  @override
   Future<void> scheduleNotification({
     required int id,
     required ReminderSlot slot,
@@ -62,6 +66,7 @@ class _TrackingNotificationBackend implements NotificationBackend {
     required String title,
     required String body,
     String? payload,
+    AppNotificationSound sound = AppNotificationSound.defaultSound,
   }) async {
     scheduleCalls++;
     active[id] = slot;

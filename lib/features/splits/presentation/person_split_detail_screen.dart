@@ -13,8 +13,10 @@ import '../../../core/widgets/app_pagination_bar.dart';
 import '../../../core/widgets/common_ui.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../models/expense_allocation_model.dart';
+import '../../../models/repayment_model.dart';
 import '../../../models/settlement_model.dart';
 import '../../data/expense_data_provider.dart';
+import '../../settings/appearance_preferences_controller.dart';
 import 'record_settlement_sheet.dart';
 
 enum _LedgerFilter { all, pending, partiallyPaid, paid }
@@ -70,7 +72,15 @@ class _PersonSplitDetailScreenState
           .read(expenseDataProvider.notifier)
           .deleteSettlement(s.settlementId);
       if (mounted) {
-        AppFeedback.showSuccess(context, 'Settlement deleted');
+        final AppearancePreferencesState prefs = ref.read(
+          appearancePreferencesProvider,
+        );
+        AppFeedback.showDeleteSuccess(
+          context,
+          'Settlement deleted',
+          soundEnabled: prefs.deleteSoundEnabled,
+          vibrationEnabled: prefs.deleteVibrationEnabled,
+        );
       }
     } catch (error) {
       if (mounted) AppFeedback.showError(context, '$error');
@@ -140,6 +150,13 @@ class _PersonSplitDetailScreenState
           transactions: data.transactions,
           people: data.people,
           personId: widget.personId,
+        );
+    final PersonRepaymentSummary personRepayments =
+        SharingCalculator.summarizePersonRepayments(
+          personId: widget.personId,
+          people: data.people,
+          repayments: data.repayments,
+          payments: data.repaymentPayments,
         );
     final List<PersonIncomeEntry> combinedIncomeEntries =
         <PersonIncomeEntry>[
@@ -236,17 +253,32 @@ class _PersonSplitDetailScreenState
                 ),
                 const SizedBox(height: AppSpacing.x2),
                 _StatPairRow(
-                  leftLabel: 'They owe you',
+                  leftLabel: 'Money others owe you',
                   leftValue: formatMoney(
                     personSummary?.theyOweYouMinor ?? 0,
                     currency: data.currency,
                   ),
-                  rightLabel: 'You owe them',
+                  rightLabel: 'Expense split owed',
                   rightValue: formatMoney(
                     personSummary?.youOweThemMinor ?? 0,
                     currency: data.currency,
                   ),
                 ),
+                if (personRepayments.hasAnyActivity) ...<Widget>[
+                  const SizedBox(height: AppSpacing.x2),
+                  _StatPairRow(
+                    leftLabel: 'Income to return (pending)',
+                    leftValue: formatMoney(
+                      personRepayments.totalRemainingMinor,
+                      currency: data.currency,
+                    ),
+                    rightLabel: 'Already returned',
+                    rightValue: formatMoney(
+                      personRepayments.totalReturnedMinor,
+                      currency: data.currency,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.x4),
                 CommonPrimaryButton(
                   key: const Key('person-detail-settle-btn'),
@@ -366,10 +398,111 @@ class _PersonSplitDetailScreenState
               ),
             ],
           ],
+          if (personRepayments.repayments.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpacing.x4),
+            CommonSectionHeader(
+              title:
+                  'MONEY YOU NEED TO RETURN (${personRepayments.repayments.length})',
+            ),
+            const SizedBox(height: AppSpacing.x2),
+            SurfaceCard(
+              key: const Key('person-repayments-card'),
+              padding: const EdgeInsets.all(AppSpacing.x3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  for (
+                    int i = 0;
+                    i < personRepayments.repayments.length;
+                    i++
+                  ) ...<Widget>[
+                    if (i > 0)
+                      Divider(height: 1, color: context.appColors.divider),
+                    Builder(
+                      builder: (BuildContext context) {
+                        final RepaymentModel rep =
+                            personRepayments.repayments[i];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          onTap: () =>
+                              context.push('/repayment/${rep.repaymentId}'),
+                          leading: CircleAvatar(
+                            radius: 16,
+                            backgroundColor:
+                                context.appColors.orangePillSurface,
+                            child: Icon(
+                              AppIcons.settleUp,
+                              size: 16,
+                              color: context.appColors.brandStart,
+                            ),
+                          ),
+                          title: Text(
+                            'Remaining ${formatMoney(rep.remainingAmountMinor, currency: data.currency)} of ${formatMoney(rep.originalAmountMinor, currency: data.currency)}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            'Returned: ${formatMoney(rep.returnedAmountMinor, currency: data.currency)} · Status: ${rep.status.label}',
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            color: context.appColors.labels,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (personRepayments.payments.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpacing.x4),
+            CommonSectionHeader(
+              title: 'REPAYMENT HISTORY (${personRepayments.payments.length})',
+            ),
+            const SizedBox(height: AppSpacing.x2),
+            SurfaceCard(
+              key: const Key('person-repayment-history-card'),
+              padding: const EdgeInsets.all(AppSpacing.x3),
+              child: Column(
+                children: <Widget>[
+                  for (
+                    int i = 0;
+                    i < personRepayments.payments.length;
+                    i++
+                  ) ...<Widget>[
+                    if (i > 0)
+                      Divider(height: 1, color: context.appColors.divider),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      onTap: () => context.push(
+                        '/repayment/${personRepayments.payments[i].repaymentId}',
+                      ),
+                      title: Text(
+                        formatMoney(
+                          personRepayments.payments[i].paymentAmountMinor,
+                          currency: data.currency,
+                        ),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: context.appColors.income,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${formatDate(personRepayments.payments[i].paymentDate)}'
+                        '${personRepayments.payments[i].paymentMethod.isNotEmpty ? ' · ${personRepayments.payments[i].paymentMethod}' : ''}'
+                        '${personRepayments.payments[i].notes.isNotEmpty ? ' · ${personRepayments.payments[i].notes}' : ''}',
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
           if (combinedIncomeEntries.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpacing.x4),
             CommonSectionHeader(
-              title: 'INCOME RECEIVED (${combinedIncomeEntries.length})',
+              title: 'PERSON-WISE INCOME (${combinedIncomeEntries.length})',
             ),
             const SizedBox(height: AppSpacing.x2),
             SurfaceCard(
@@ -378,26 +511,21 @@ class _PersonSplitDetailScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Icon(
-                        AppIcons.income,
-                        size: 18,
-                        color: context.appColors.income,
-                      ),
-                      const SizedBox(width: AppSpacing.x2),
-                      Expanded(
-                        child: Text(
-                          'Money received from $personName: ${formatMoney(personIncome.totalReceivedFromPersonMinor, currency: data.currency)}',
-                          key: const Key('person-income-total-label'),
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: context.appColors.income,
-                              ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    'Total income from $personName: ${formatMoney(personIncome.totalReceivedFromPersonMinor, currency: data.currency)}',
+                    key: const Key('person-income-total-label'),
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: context.appColors.income,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Total income for $personName: ${formatMoney(personIncome.totalReceivedByPersonMinor, currency: data.currency)} · Linked settlements: ${formatMoney(personIncome.linkedSettlementMinor, currency: data.currency)}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: context.appColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.x2),
                   const Divider(height: 1),
@@ -429,7 +557,7 @@ class _PersonSplitDetailScreenState
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       subtitle: Text(
-                        '${formatDate(incomeSlice.items[i].transaction.occurredAt)} · Income by ${incomeSlice.items[i].incomeByName} → Received by ${incomeSlice.items[i].receivedByName}',
+                        '${formatDate(incomeSlice.items[i].transaction.occurredAt)} · Income by ${incomeSlice.items[i].incomeByName} · Income for ${incomeSlice.items[i].receivedByName} · ${incomeSlice.items[i].relationshipType.label}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),

@@ -9,6 +9,8 @@ import '../models/expense_allocation_model.dart';
 import '../models/expense_category.dart';
 import '../models/expense_transaction.dart';
 import '../models/person_model.dart';
+import '../models/repayment_model.dart';
+import '../models/repayment_payment_model.dart';
 import '../models/settlement_model.dart';
 import '../services/google_auth_service.dart';
 import '../services/google_drive_service.dart';
@@ -28,6 +30,8 @@ class ExpenseSnapshot {
     this.people = const <PersonModel>[],
     this.allocations = const <ExpenseAllocationModel>[],
     this.settlements = const <SettlementModel>[],
+    this.repayments = const <RepaymentModel>[],
+    this.repaymentPayments = const <RepaymentPaymentModel>[],
   });
 
   final List<ExpenseTransaction> transactions;
@@ -37,6 +41,8 @@ class ExpenseSnapshot {
   final List<PersonModel> people;
   final List<ExpenseAllocationModel> allocations;
   final List<SettlementModel> settlements;
+  final List<RepaymentModel> repayments;
+  final List<RepaymentPaymentModel> repaymentPayments;
 }
 
 /// Google Sheets is the system of record. SharedPreferences holds only the
@@ -114,7 +120,7 @@ class ExpenseRepository {
       final List<List<List<Object?>>> ranges = await _sheets.readMultipleRanges(
         client,
         id,
-        const <String>['Transactions!A:T', 'Categories!A:E', 'Settings!A:B'],
+        const <String>['Transactions!A:V', 'Categories!A:E', 'Settings!A:B'],
       );
       final List<List<Object?>> transactionRows = ranges[0];
       final List<List<Object?>> categoryRows = ranges[1];
@@ -134,6 +140,12 @@ class ExpenseRepository {
         client,
         id,
       );
+      final List<RepaymentModel> repayments = await _sheets.readRepayments(
+        client,
+        id,
+      );
+      final List<RepaymentPaymentModel> repaymentPayments = await _sheets
+          .readRepaymentPayments(client, id);
 
       final Map<String, String> settings = <String, String>{};
       for (final List<Object?> row in settingRows.skip(1)) {
@@ -155,6 +167,8 @@ class ExpenseRepository {
         people: people,
         allocations: allocations,
         settlements: settlements,
+        repayments: repayments,
+        repaymentPayments: repaymentPayments,
       );
     } finally {
       client.close();
@@ -178,6 +192,9 @@ class ExpenseRepository {
     String incomeFrom = '',
     String incomeById = '',
     String receivedById = '',
+    IncomeRelationshipType incomeRelationshipType =
+        IncomeRelationshipType.ordinary,
+    String relatedSettlementId = '',
   }) async {
     final String id = _requireSpreadsheet();
     final ExpenseTransaction item = ExpenseTransaction(
@@ -200,18 +217,20 @@ class ExpenseRepository {
       incomeFrom: incomeFrom.trim(),
       incomeById: incomeById.trim(),
       receivedById: receivedById.trim(),
+      incomeRelationshipType: incomeRelationshipType,
+      relatedSettlementId: relatedSettlementId.trim(),
     );
     final google_auth.AuthClient client = await _auth.authorizedClient();
     try {
       final List<Object?> row = item.toFullSheetRow();
       await appendWithIdempotencyCheck(
-        append: () => _sheets.appendRow(client, id, 'Transactions!A:T', row),
+        append: () => _sheets.appendRow(client, id, 'Transactions!A:V', row),
         alreadyExists: () async {
           final List<List<Object?>> existing = await _sheets.readRows(
             client,
             id,
             'Transactions',
-            'A:T',
+            'A:V',
           );
           return existing
               .skip(1)
@@ -235,7 +254,7 @@ class ExpenseRepository {
         client,
         id,
         'Transactions',
-        'A:T',
+        'A:V',
       );
       final String cleanId = item.id.trim();
       final int index = rows.indexWhere(
@@ -272,7 +291,7 @@ class ExpenseRepository {
       await _sheets.updateRow(
         client,
         id,
-        'Transactions!A${index + 1}:T${index + 1}',
+        'Transactions!A${index + 1}:V${index + 1}',
         row,
       );
       return ExpenseTransaction.fromSheetRow(row);
@@ -294,7 +313,7 @@ class ExpenseRepository {
         client,
         id,
         'Transactions',
-        'A:T',
+        'A:V',
       );
       final List<int> matchingIndices = <int>[];
       for (int i = 1; i < rows.length; i++) {
@@ -606,6 +625,58 @@ class ExpenseRepository {
     }
   }
 
+  Future<void> upsertRepaymentRecord(RepaymentModel repayment) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.upsertRepayment(client, id, repayment);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> deleteRepaymentRecord(String repaymentId) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.deleteRepayment(client, id, repaymentId);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> addRepaymentPaymentRecord(RepaymentPaymentModel payment) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.appendRepaymentPayment(client, id, payment);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> updateRepaymentPaymentRecord(
+    RepaymentPaymentModel payment,
+  ) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.updateRepaymentPayment(client, id, payment);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> deleteRepaymentPaymentRecord(String repaymentPaymentId) async {
+    final String id = _requireSpreadsheet();
+    final google_auth.AuthClient client = await _auth.authorizedClient();
+    try {
+      await _sheets.deleteRepaymentPayment(client, id, repaymentPaymentId);
+    } finally {
+      client.close();
+    }
+  }
+
   Future<void> _saveId(String id) async {
     final SharedPreferences preferences = await SharedPreferences.getInstance();
     await preferences.setString(_spreadsheetPreferenceKey, id);
@@ -655,5 +726,7 @@ phase4.TransactionModel _toPhase4(ExpenseTransaction transaction) {
     incomeFrom: transaction.incomeFrom,
     incomeById: transaction.incomeById,
     receivedById: transaction.receivedById,
+    incomeRelationshipType: transaction.incomeRelationshipType,
+    relatedSettlementId: transaction.relatedSettlementId,
   );
 }

@@ -3,8 +3,6 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../core/utils/monthly_report_builder.dart';
-
 enum DuplicatePdfAction { rename, replace }
 
 class SavedPdfReport {
@@ -33,8 +31,9 @@ class SavedPdfReport {
   }
 }
 
-/// Manages persistent local Kanakupillai PDF report folders (`Kanakupillai/PDF Reports/<Year>/`),
-/// duplicate-safe naming, listing, deletion, and MediaStore Downloads export.
+/// Manages persistent local Kanakupillai PDF report folders
+/// (`Kanakupillai/PDF Reports/<Year>/`), duplicate-safe naming, listing,
+/// deletion, and MediaStore Downloads export.
 class PdfStorageService {
   PdfStorageService({
     this.documentsDirectoryProvider,
@@ -90,34 +89,31 @@ class PdfStorageService {
 
   static String canonicalFileName({
     required int year,
-    required int month,
-    MonthlyReportType reportType = MonthlyReportType.complete,
+    int? month,
+    String? customFileName,
   }) {
-    final String monthName = (month >= 1 && month <= 12)
-        ? _monthNames[month - 1]
-        : 'Month_$month';
-    if (reportType == MonthlyReportType.complete) {
-      return 'Expense_Report_${year}_$monthName.pdf';
+    final String? cleanCustom = customFileName?.trim();
+    if (cleanCustom != null && cleanCustom.isNotEmpty) {
+      return cleanCustom.toLowerCase().endsWith('.pdf')
+          ? cleanCustom
+          : '$cleanCustom.pdf';
     }
-    final String suffix = switch (reportType) {
-      MonthlyReportType.complete => 'Report',
-      MonthlyReportType.expenseSummary => 'Expense_Summary',
-      MonthlyReportType.incomeSummary => 'Income_Summary',
-      MonthlyReportType.categoryWiseExpense => 'Category_Expense_Report',
-    };
-    return 'Expense_Report_${year}_${monthName}_$suffix.pdf';
+    if (month != null && month >= 1 && month <= 12) {
+      return 'Kanakupillai_Summary_${_monthNames[month - 1]}_$year.pdf';
+    }
+    return 'Kanakupillai_Summary_$year.pdf';
   }
 
   Future<bool> reportExists({
     required int year,
-    required int month,
-    MonthlyReportType reportType = MonthlyReportType.complete,
+    int? month,
+    String? customFileName,
   }) async {
     final Directory yearDir = await getYearDirectory(year);
     final String name = canonicalFileName(
       year: year,
       month: month,
-      reportType: reportType,
+      customFileName: customFileName,
     );
     return File('${yearDir.path}${Platform.pathSeparator}$name').exists();
   }
@@ -152,8 +148,8 @@ class PdfStorageService {
   Future<SavedPdfReport> saveReportPdf({
     required Uint8List bytes,
     required int year,
-    required int month,
-    MonthlyReportType reportType = MonthlyReportType.complete,
+    int? month,
+    String? customFileName,
     DuplicatePdfAction onDuplicate = DuplicatePdfAction.rename,
   }) async {
     if (bytes.isEmpty) {
@@ -163,7 +159,7 @@ class PdfStorageService {
     final String baseName = canonicalFileName(
       year: year,
       month: month,
-      reportType: reportType,
+      customFileName: customFileName,
     );
     final File targetFile = onDuplicate == DuplicatePdfAction.replace
         ? File('${yearDir.path}${Platform.pathSeparator}$baseName')
@@ -299,7 +295,6 @@ class PdfStorageService {
       }
       return exportedPath;
     } on MissingPluginException {
-      // Fallback on desktop/unsupported platforms: copy alongside temp Downloads.
       final Directory tempFallback = await getReportsRootDirectory();
       final File copy = File(
         '${tempFallback.path}${Platform.pathSeparator}${report.fileName}',

@@ -17,10 +17,12 @@ import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/utils/window_size_class.dart';
 import '../../data/expense_data_provider.dart';
+import '../../settings/appearance_preferences_controller.dart';
 import '../../splits/presentation/record_settlement_sheet.dart';
 import '../../../models/expense_allocation_model.dart';
 import '../../../models/expense_transaction.dart';
 import '../../../models/person_model.dart';
+import '../../../models/repayment_model.dart';
 import '../../../models/settlement_model.dart';
 import '../application/transactions_controller.dart';
 
@@ -413,7 +415,7 @@ class _TransactionDetailScreenState
                                 color: context.appColors.divider,
                               ),
                               _DetailRow(
-                                label: 'Received by',
+                                label: 'Income for',
                                 value: SharingCalculator.displayNameForId(
                                   personId: item.receivedById.trim().isNotEmpty
                                       ? item.receivedById
@@ -422,6 +424,55 @@ class _TransactionDetailScreenState
                                 ),
                                 icon: AppIcons.income,
                               ),
+                              if (item.incomeRelationshipType ==
+                                  IncomeRelationshipType
+                                      .settlementRepayment) ...<Widget>[
+                                Divider(
+                                  height: 1,
+                                  color: context.appColors.divider,
+                                ),
+                                const _DetailRow(
+                                  label: 'Classification',
+                                  value: 'Linked Settlement Repayment (updates split balance)',
+                                  icon: AppIcons.settleUp,
+                                ),
+                              ] else if (item.incomeRelationshipType ==
+                                  IncomeRelationshipType.repayable) ...<Widget>[
+                                Divider(
+                                  height: 1,
+                                  color: context.appColors.divider,
+                                ),
+                                Builder(
+                                  builder: (BuildContext context) {
+                                    final RepaymentModel? rep = data.repayments
+                                        .where(
+                                          (RepaymentModel r) =>
+                                              r.sourceIncomeTransactionId ==
+                                              item.id,
+                                        )
+                                        .firstOrNull;
+                                    final String repInfo = rep == null
+                                        ? 'Repayable (Money to Return)'
+                                        : '${rep.status.label} · Remaining ${formatMoney(rep.remainingAmountMinor, currency: data.currency)}';
+                                    return _DetailRow(
+                                      label: 'Repayment Status',
+                                      value: repInfo,
+                                      icon: AppIcons.settleUp,
+                                      trailing: rep == null
+                                          ? null
+                                          : TextButton(
+                                              key: const Key(
+                                                'tx-detail-view-repayment-btn',
+                                              ),
+                                              onPressed: () => context.push(
+                                                '/repayment/${rep.repaymentId}',
+                                              ),
+                                              child: const Text('Return'),
+                                            ),
+                                    );
+                                  },
+                                ),
+                              ],
                             ],
                             if (item.notes.isNotEmpty) ...<Widget>[
                               Divider(
@@ -593,12 +644,29 @@ class _TransactionDetailScreenState
 
   Future<void> _delete(BuildContext context, ExpenseTransaction item) async {
     if (_isDeleting) return;
-    final String currency = ref.read(expenseDataProvider).currency;
+    final ExpenseDataState currentData = ref.read(expenseDataProvider);
+    final String currency = currentData.currency;
+    final bool hasLinkedSettlement =
+        item.relatedSettlementId.trim().isNotEmpty ||
+        currentData.settlements.any(
+          (SettlementModel s) =>
+              s.relatedTransactionId.trim() == item.id.trim(),
+        );
+    final RepaymentModel? linkedRepayment = currentData.repayments
+        .where(
+          (RepaymentModel r) =>
+              r.sourceIncomeTransactionId.trim() == item.id.trim(),
+        )
+        .firstOrNull;
+    final String impactMessage = linkedRepayment != null
+        ? '“${item.title}” (${formatMoney(item.amountMinor, currency: currency)}) is linked to a Money-to-Return repayment (${linkedRepayment.status.label}, ${formatMoney(linkedRepayment.returnedAmountMinor, currency: currency)} returned). Deleting this transaction will also remove the linked repayment and payment history.'
+        : hasLinkedSettlement
+        ? '“${item.title}” (${formatMoney(item.amountMinor, currency: currency)}) is linked to a recorded settlement payment. Deleting this transaction will also remove the linked settlement and recalculate balances.'
+        : '“${item.title}” (${formatMoney(item.amountMinor, currency: currency)}) will be deleted from your Google Sheet.';
     final bool confirmed = await AppFeedback.showConfirmationDialog(
       context,
       title: 'Delete transaction?',
-      message:
-          '“${item.title}” (${formatMoney(item.amountMinor, currency: currency)}) will be deleted from your Google Sheet.',
+      message: impactMessage,
       confirmLabel: 'Delete',
       isDestructive: true,
     );
@@ -608,7 +676,15 @@ class _TransactionDetailScreenState
       await ref.read(expenseDataProvider.notifier).deleteTransaction(item.id);
       ref.invalidate(transactionsControllerProvider);
       if (context.mounted) {
-        AppFeedback.showSuccess(context, 'Transaction deleted');
+        final AppearancePreferencesState prefs = ref.read(
+          appearancePreferencesProvider,
+        );
+        AppFeedback.showDeleteSuccess(
+          context,
+          'Transaction deleted',
+          soundEnabled: prefs.deleteSoundEnabled,
+          vibrationEnabled: prefs.deleteVibrationEnabled,
+        );
         context.go('/journal');
       }
     } catch (error) {

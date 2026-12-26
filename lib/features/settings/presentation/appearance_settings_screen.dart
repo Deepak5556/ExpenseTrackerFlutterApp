@@ -74,7 +74,7 @@ class AppearanceSettingsScreen extends ConsumerWidget {
     final bool confirmed = await AppFeedback.showConfirmationDialog(
       context,
       title: 'Reset appearance to defaults?',
-      message: 'This restores Sunset Orange in Light Mode and resets your PDF theme preferences.',
+      message: 'This restores Sunset Orange in Light Mode.',
       confirmLabel: 'Reset',
       isDestructive: true,
     );
@@ -103,7 +103,7 @@ class AppearanceSettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: colors.pageBackground,
-      appBar: AppBar(title: const Text('Appearance & Themes')),
+      appBar: AppBar(title: const Text('Appearance & Feedback')),
       body: ResponsivePage(
         scrollable: true,
         child: Column(
@@ -271,6 +271,40 @@ class AppearanceSettingsScreen extends ConsumerWidget {
                       label: const Text('Create Custom Palette'),
                     ),
                   ],
+                ],
+              ),
+            ),
+            SettingsSectionCard(
+              title: 'Delete Feedback',
+              child: Column(
+                children: <Widget>[
+                  SwitchListTile.adaptive(
+                    key: const Key('delete-sound-switch'),
+                    contentPadding: EdgeInsets.zero,
+                    value: state.deleteSoundEnabled,
+                    onChanged: controller.setDeleteSoundEnabled,
+                    title: const Text(
+                      'Enable Delete Sound',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Play a short subtle sound after deleting a record',
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile.adaptive(
+                    key: const Key('delete-vibration-switch'),
+                    contentPadding: EdgeInsets.zero,
+                    value: state.deleteVibrationEnabled,
+                    onChanged: controller.setDeleteVibrationEnabled,
+                    title: const Text(
+                      'Enable Delete Vibration',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Trigger gentle haptic feedback when deletion succeeds',
+                    ),
+                  ),
                 ],
               ),
             ),

@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'expense_allocation_model.dart';
-import 'expense_transaction.dart' show parseSheetDateTime, sheetRowVersion;
+import 'expense_transaction.dart'
+    show IncomeRelationshipType, parseSheetDateTime, sheetRowVersion;
 
 enum TransactionType { expense, income }
 
@@ -30,6 +31,8 @@ class TransactionModel {
     this.incomeFrom = '',
     this.incomeById = '',
     this.receivedById = '',
+    this.incomeRelationshipType = IncomeRelationshipType.ordinary,
+    this.relatedSettlementId = '',
   });
 
   final String transactionId;
@@ -54,6 +57,8 @@ class TransactionModel {
   final String incomeFrom;
   final String incomeById;
   final String receivedById;
+  final IncomeRelationshipType incomeRelationshipType;
+  final String relatedSettlementId;
 
   TransactionModel copyWith({
     String? title,
@@ -74,6 +79,8 @@ class TransactionModel {
     String? incomeFrom,
     String? incomeById,
     String? receivedById,
+    IncomeRelationshipType? incomeRelationshipType,
+    String? relatedSettlementId,
   }) => TransactionModel(
     transactionId: transactionId,
     type: type,
@@ -95,6 +102,9 @@ class TransactionModel {
     incomeFrom: incomeFrom ?? this.incomeFrom,
     incomeById: incomeById ?? this.incomeById,
     receivedById: receivedById ?? this.receivedById,
+    incomeRelationshipType:
+        incomeRelationshipType ?? this.incomeRelationshipType,
+    relatedSettlementId: relatedSettlementId ?? this.relatedSettlementId,
   );
 
   List<Object?> toSheetRow() => <Object?>[
@@ -118,6 +128,8 @@ class TransactionModel {
     _safe(incomeFrom),
     _safe(incomeById),
     _safe(receivedById),
+    type == TransactionType.income ? incomeRelationshipType.name : '',
+    _safe(relatedSettlementId),
   ];
 
   factory TransactionModel.fromSheetRow(List<Object?> row) {
@@ -144,6 +156,9 @@ class TransactionModel {
     final String rawIncomeFrom = _unescape(cell(17)).trim();
     final String rawIncomeById = _unescape(cell(18)).trim();
     final String rawReceivedById = _unescape(cell(19)).trim();
+    final IncomeRelationshipType rawRelType =
+        IncomeRelationshipType.fromStorage(cell(20));
+    final String rawRelSetId = _unescape(cell(21)).trim();
     return TransactionModel(
       transactionId: cell(0),
       type: TransactionType.values.byName(normalizedType),
@@ -165,6 +180,8 @@ class TransactionModel {
       incomeFrom: rawIncomeFrom,
       incomeById: rawIncomeById,
       receivedById: rawReceivedById,
+      incomeRelationshipType: rawRelType,
+      relatedSettlementId: rawRelSetId,
     );
   }
 
@@ -190,7 +207,9 @@ class TransactionModel {
       allocationRef == other.allocationRef &&
       incomeFrom == other.incomeFrom &&
       incomeById == other.incomeById &&
-      receivedById == other.receivedById;
+      receivedById == other.receivedById &&
+      incomeRelationshipType == other.incomeRelationshipType &&
+      relatedSettlementId == other.relatedSettlementId;
   @override
   int get hashCode => Object.hash(
     transactionId,
@@ -212,7 +231,7 @@ class TransactionModel {
     allocationRef,
     incomeFrom,
     incomeById,
-    receivedById,
+    Object.hash(receivedById, incomeRelationshipType, relatedSettlementId),
   );
 }
 

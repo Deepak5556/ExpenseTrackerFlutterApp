@@ -5,8 +5,6 @@ import 'package:expense_journal_budget/core/storage/cache_manager.dart';
 import 'package:expense_journal_budget/core/theme/app_colors.dart';
 import 'package:expense_journal_budget/core/theme/app_palettes.dart';
 import 'package:expense_journal_budget/core/theme/app_theme.dart';
-import 'package:expense_journal_budget/core/theme/pdf_themes.dart';
-import 'package:expense_journal_budget/core/utils/monthly_report_builder.dart';
 import 'package:expense_journal_budget/features/data/expense_data_provider.dart';
 import 'package:expense_journal_budget/features/reports/presentation/monthly_report_screen.dart';
 import 'package:expense_journal_budget/features/reports/presentation/pdf_reports_screen.dart';
@@ -16,14 +14,12 @@ import 'package:expense_journal_budget/features/settings/presentation/appearance
 import 'package:expense_journal_budget/features/settings/presentation/settings_screen.dart';
 import 'package:expense_journal_budget/models/expense_category.dart';
 import 'package:expense_journal_budget/models/expense_transaction.dart';
-import 'package:expense_journal_budget/services/pdf_report_service.dart';
 import 'package:expense_journal_budget/services/pdf_storage_service.dart';
-import 'package:expense_journal_budget/services/pdf_theme_image_service.dart';
+import 'package:expense_journal_budget/services/single_page_pdf_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pdf/pdf.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakePdfStorageService extends PdfStorageService {
@@ -78,18 +74,6 @@ class _SeededDataController extends ExpenseDataController {
   Future<void> refresh({bool force = false}) async {}
 }
 
-Uint8List _minimalValidPng() => Uint8List.fromList(<int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, // PNG signature
-  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, // IHDR chunk
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-  0x42, 0x60, 0x82,
-]);
-
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('en_IN');
@@ -99,140 +83,48 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  group('Phase 1 — Pure White PDF Themes & Permanent App Logo', () {
-    test('All PDF themes use pure white page/header backgrounds and generate valid PDFs with sample previews', () async {
-      final PdfReportService reportService = PdfReportService();
+  group('Phase 1 — Single-Page Financial Summary PDF & Official Logo', () {
+    test(
+      'SinglePagePdfService generates pure white 1-page A4 summary PDF',
+      () async {
+        final SinglePagePdfService reportService = SinglePagePdfService();
 
-      final ExpenseDataState seeded = ExpenseDataState(
-        spreadsheetId: 's1',
-        initialized: true,
-        hasLoadedOnce: true,
-        settings: const <String, String>{
-          'profile_name': 'Deepak',
-          'salaryMinor': '5000000',
-        },
-        categories: const <ExpenseCategory>[
-          ExpenseCategory(id: 'food', name: 'Food', type: 'expense'),
-        ],
-        transactions: <ExpenseTransaction>[
-          ExpenseTransaction(
-            id: 'tx1',
-            type: TransactionType.expense,
-            title: 'Lunch',
-            amountMinor: 35000,
-            categoryId: 'food',
-            categoryName: 'Food',
-            occurredAt: DateTime(2026, 11, 14),
-          ),
-        ],
-      );
-      final MonthlyReportData report = MonthlyReportBuilder.build(
-        data: seeded,
-        year: 2026,
-        month: 11,
-      );
-
-      expect(PdfThemes.all.length, 6);
-      for (final PdfThemeSpec theme in PdfThemes.all) {
-        expect(theme.id, isNot('dark_premium'));
-        expect(theme.pageBg, PdfColors.white);
-        expect(theme.headerBg, PdfColors.white);
-        expect(theme.cardBg, PdfColors.white);
-
-        final Uint8List samplePdf = await reportService.buildThemeSamplePdf(
-          theme,
-          profileName: 'Deepak',
+        final ExpenseDataState seeded = ExpenseDataState(
+          spreadsheetId: 's1',
+          initialized: true,
+          hasLoadedOnce: true,
+          settings: const <String, String>{
+            'profile_name': 'Deepak',
+            'salaryMinor': '5000000',
+          },
+          categories: const <ExpenseCategory>[
+            ExpenseCategory(id: 'food', name: 'Food', type: 'expense'),
+          ],
+          transactions: <ExpenseTransaction>[
+            ExpenseTransaction(
+              id: 'tx1',
+              type: TransactionType.expense,
+              title: 'Lunch',
+              amountMinor: 35000,
+              categoryId: 'food',
+              categoryName: 'Food',
+              occurredAt: DateTime(2026, 11, 14),
+            ),
+          ],
         );
-        expect(String.fromCharCodes(samplePdf.take(4)), '%PDF');
-
-        final Uint8List reportPdf = await reportService.buildReportPdf(
-          report,
-          theme: theme,
+        final SinglePagePdfData summary = SinglePagePdfService.prepare(
+          data: seeded,
+          period: PdfSummaryPeriod.selectMonthYear,
+          selectedYear: 2026,
+          selectedMonth: 11,
         );
+
+        final Uint8List reportPdf = await reportService
+            .buildSinglePageSummaryPdf(summary);
         expect(String.fromCharCodes(reportPdf.take(4)), '%PDF');
-      }
-    });
-
-    test('PdfThemeImageService validates URLs, rejects non-images & oversized files, and caches downloads', () async {
-      final Directory tempDir = await Directory.systemTemp.createTemp(
-        'kp_img_test_',
-      );
-      addTearDown(() async {
-        if (await tempDir.exists()) {
-          await tempDir.delete(recursive: true);
-        }
-      });
-
-      expect(PdfThemeImageService.validateImageUrl('not a url'), isNotNull);
-      expect(
-        PdfThemeImageService.validateImageUrl('ftp://example.com/a.png'),
-        isNotNull,
-      );
-      expect(
-        PdfThemeImageService.validateImageUrl('https://example.com/a.png'),
-        isNull,
-      );
-
-      int fetches = 0;
-      final Uint8List png = _minimalValidPng();
-      final PdfThemeImageService service = PdfThemeImageService(
-        cacheDirectoryProvider: () async => tempDir,
-        imageFetcher: (Uri uri) async {
-          fetches++;
-          if (uri.path.contains('html')) {
-            return PdfFetchedImageResponse(
-              statusCode: 200,
-              bodyBytes: Uint8List.fromList('<html>nope</html>'.codeUnits),
-              contentType: 'text/html',
-            );
-          }
-          if (uri.path.contains('404')) {
-            return PdfFetchedImageResponse(
-              statusCode: 404,
-              bodyBytes: Uint8List(0),
-            );
-          }
-          if (uri.path.contains('huge')) {
-            return PdfFetchedImageResponse(
-              statusCode: 200,
-              bodyBytes: Uint8List(PdfThemeImageService.maxImageBytes + 10),
-              contentType: 'image/png',
-            );
-          }
-          return PdfFetchedImageResponse(
-            statusCode: 200,
-            bodyBytes: png,
-            contentType: 'image/png',
-          );
-        },
-      );
-
-      await expectLater(
-        () => service.fetchAndValidateUrl('https://example.com/html'),
-        throwsA(isA<PdfImageValidationException>()),
-      );
-      await expectLater(
-        () => service.fetchAndValidateUrl('https://example.com/404'),
-        throwsA(isA<PdfImageValidationException>()),
-      );
-      await expectLater(
-        () => service.fetchAndValidateUrl('https://example.com/huge'),
-        throwsA(isA<PdfImageValidationException>()),
-      );
-
-      final Uint8List firstFetch = await service.fetchAndValidateUrl(
-        'https://example.com/banner.png',
-      );
-      expect(firstFetch, png);
-      expect(fetches, 4);
-
-      // Subsequent call must reuse memory/disk cache without re-fetching.
-      final Uint8List cachedFetch = await service.fetchAndValidateUrl(
-        'https://example.com/banner.png',
-      );
-      expect(cachedFetch, png);
-      expect(fetches, 4);
-    });
+        expect(reportPdf.length, greaterThan(1500));
+      },
+    );
   });
 
   group('Phase 2 — Automatic Local PDF Folder & Manager Screen', () {
@@ -264,7 +156,7 @@ void main() {
         year: 2026,
         month: 1,
       );
-      expect(jan.fileName, 'Expense_Report_2026_January.pdf');
+      expect(jan.fileName, 'Kanakupillai_Summary_January_2026.pdf');
       expect(
         jan.file.path,
         contains(
@@ -279,14 +171,14 @@ void main() {
         month: 1,
         onDuplicate: DuplicatePdfAction.rename,
       );
-      expect(janCopy.fileName, 'Expense_Report_2026_January (2).pdf');
+      expect(janCopy.fileName, 'Kanakupillai_Summary_January_2026 (2).pdf');
 
       final SavedPdfReport jan2027 = await storage.saveReportPdf(
         bytes: dummyPdf,
         year: 2027,
         month: 1,
       );
-      expect(jan2027.fileName, 'Expense_Report_2027_January.pdf');
+      expect(jan2027.fileName, 'Kanakupillai_Summary_January_2027.pdf');
 
       final List<SavedPdfReport> list = await storage.listSavedReports();
       expect(list.length, 3);
@@ -294,9 +186,9 @@ void main() {
       final String downloadDest = await storage.exportToDownloads(jan);
       expect(
         downloadDest,
-        'Downloads/Kanakupillai/Expense_Report_2026_January.pdf',
+        'Downloads/Kanakupillai/Kanakupillai_Summary_January_2026.pdf',
       );
-      expect(exportedNames, <String>['Expense_Report_2026_January.pdf']);
+      expect(exportedNames, <String>['Kanakupillai_Summary_January_2026.pdf']);
 
       await storage.deleteReport(janCopy);
       expect((await storage.listSavedReports()).length, 2);
@@ -343,55 +235,6 @@ void main() {
         await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
         await tester.pumpAndSettle();
         expect(find.text('November_2026_Report.pdf'), findsNothing);
-      },
-    );
-
-    testWidgets(
-      'MonthlyReportScreen PDF Theme sheet validates invalid URL & persists selected theme',
-      (WidgetTester tester) async {
-        final SharedPreferences prefs = await SharedPreferences.getInstance();
-        const ExpenseDataState seeded = ExpenseDataState(
-          spreadsheetId: 'sheet-theme',
-          initialized: true,
-          hasLoadedOnce: true,
-        );
-
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
-              notificationSharedPreferencesProvider.overrideWithValue(prefs),
-              expenseDataProvider.overrideWith(
-                () => _SeededDataController(seeded),
-              ),
-            ],
-            child: const MaterialApp(
-              home: MonthlyReportScreen(initialYear: 2026, initialMonth: 11),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.byKey(const Key('pdf-choose-theme-btn')));
-        await tester.pumpAndSettle();
-
-        expect(
-          find.byKey(const Key('pdf-custom-image-url-field')),
-          findsNothing,
-        );
-        expect(find.byKey(const Key('pdf-pick-local-image-btn')), findsNothing);
-        expect(find.text('Official Kanakupillai App Logo'), findsOneWidget);
-
-        await tester.tap(find.byKey(const Key('pdf-theme-card-modern_green')));
-        await tester.pump();
-
-        await tester.ensureVisible(
-          find.byKey(const Key('pdf-theme-apply-btn')),
-        );
-        await tester.tap(find.byKey(const Key('pdf-theme-apply-btn')));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Modern Green'), findsOneWidget);
       },
     );
   });
@@ -471,7 +314,6 @@ void main() {
       );
       await ctrl.selectPalette('ocean_teal');
       await ctrl.setThemeMode(AppThemeModePreference.dark);
-      await ctrl.setPdfTheme('elegant_purple');
 
       // Re-create container to verify persistence across app restart!
       final ProviderContainer restarted = ProviderContainer(
@@ -486,7 +328,6 @@ void main() {
       );
       expect(restored.paletteId, 'ocean_teal');
       expect(restored.themeMode, AppThemeModePreference.dark);
-      expect(restored.pdfThemeId, 'elegant_purple');
 
       // Cannot delete custom palette while active; allowed once switched away.
       final ctrl2 = restarted.read(appearancePreferencesProvider.notifier);

@@ -30,6 +30,7 @@ import '../../../models/expense_allocation_model.dart';
 import '../../../models/expense_category.dart';
 import '../../../models/expense_transaction.dart' as exp;
 import '../../../models/person_model.dart';
+import '../../../models/settlement_model.dart';
 import '../../../models/transaction_model.dart';
 import '../../data/expense_data_provider.dart';
 import '../../transactions/application/transactions_controller.dart';
@@ -72,6 +73,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
   String _legacyIncomeFrom = '';
   String _receivedById = PersonModel.selfId;
   String _receivedByName = PersonModel.selfName;
+  exp.IncomeRelationshipType _incomeRelationshipType =
+      exp.IncomeRelationshipType.ordinary;
+  SettlementDirection _incomeSettlementDirection =
+      SettlementDirection.personPaidYou;
+  String _relatedSettlementId = '';
   List<String> _paidForIds = <String>[PersonModel.selfId];
   SplitMethod _splitMethod = SplitMethod.equally;
   final Map<String, TextEditingController> _customSplitControllers =
@@ -235,6 +241,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         incomeFrom: fallback.incomeFrom,
         incomeById: fallback.incomeById,
         receivedById: fallback.receivedById,
+        incomeRelationshipType: fallback.incomeRelationshipType,
+        relatedSettlementId: fallback.relatedSettlementId,
       );
     }
 
@@ -376,6 +384,29 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         personId: _receivedById,
         people: people,
       );
+      _incomeRelationshipType = item.incomeRelationshipType;
+      _relatedSettlementId = item.relatedSettlementId.trim();
+      final SettlementModel? existingSet = ref
+          .read(expenseDataProvider)
+          .settlements
+          .where(
+            (SettlementModel s) =>
+                (_relatedSettlementId.isNotEmpty &&
+                    s.settlementId.trim() == _relatedSettlementId) ||
+                s.relatedTransactionId.trim() == item.transactionId.trim(),
+          )
+          .firstOrNull;
+      if (existingSet != null) {
+        _incomeSettlementDirection = existingSet.direction;
+        if (_relatedSettlementId.isEmpty) {
+          _relatedSettlementId = existingSet.settlementId;
+        }
+      } else {
+        _incomeSettlementDirection =
+            (_incomeById.isNotEmpty && _incomeById != PersonModel.selfId)
+            ? SettlementDirection.personPaidYou
+            : SettlementDirection.youPaidPerson;
+      }
       _notesController.text = item.notes;
       _lastTitleText = _titleController.text;
       _lastAmountText = _amountController.text;
@@ -425,6 +456,9 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       _legacyIncomeFrom = '';
       _receivedById = PersonModel.selfId;
       _receivedByName = PersonModel.selfName;
+      _incomeRelationshipType = exp.IncomeRelationshipType.ordinary;
+      _incomeSettlementDirection = SettlementDirection.personPaidYou;
+      _relatedSettlementId = '';
       _paidForIds = <String>[PersonModel.selfId];
       _splitMethod = SplitMethod.equally;
       _splitErrorText = null;
@@ -1797,6 +1831,10 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 _incomeById = picked.id;
                 _incomeByName = picked.name;
                 _legacyIncomeFrom = picked.name;
+                if (picked.id != PersonModel.selfId) {
+                  _incomeSettlementDirection =
+                      SettlementDirection.personPaidYou;
+                }
                 _isDirty = true;
               });
             }
@@ -1813,6 +1851,11 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                   : () => setState(() {
                       _incomeById = '';
                       _incomeByName = '';
+                      if (_receivedById == PersonModel.selfId ||
+                          _receivedById.isEmpty) {
+                        _incomeRelationshipType =
+                            exp.IncomeRelationshipType.ordinary;
+                      }
                       _isDirty = true;
                     }),
               icon: const Icon(Icons.clear_rounded, size: 16),
@@ -1830,7 +1873,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         const SizedBox(height: AppSpacing.x3),
         CommonSelectorField(
           key: const Key('received-by-selector'),
-          label: 'RECEIVED BY',
+          label: 'INCOME FOR',
           leadingIcon: AppIcons.income,
           valueText: resolvedReceivedByName,
           enabled: !_isSaving,
@@ -1838,7 +1881,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             FocusScope.of(context).unfocus();
             final PersonModel? picked = await showSinglePersonPickerSheet(
               context: context,
-              title: 'Received by',
+              title: 'Income for',
               people: people,
               recentPersonIds: dataState.recentPersonIds,
               selectedPersonId: _receivedById,
@@ -1851,11 +1894,135 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
               setState(() {
                 _receivedById = picked.id;
                 _receivedByName = picked.name;
+                if ((_incomeById.isEmpty ||
+                        _incomeById == PersonModel.selfId) &&
+                    picked.id != PersonModel.selfId) {
+                  _incomeSettlementDirection =
+                      SettlementDirection.youPaidPerson;
+                }
                 _isDirty = true;
               });
             }
           },
         ),
+        if ((_incomeById.isNotEmpty && _incomeById != PersonModel.selfId) ||
+            (_receivedById.isNotEmpty &&
+                _receivedById != PersonModel.selfId)) ...<Widget>[
+          const SizedBox(height: AppSpacing.x3),
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.x3),
+            decoration: BoxDecoration(
+              color: colors.mutedSurface,
+              borderRadius: BorderRadius.circular(AppRadius.tile),
+              border: Border.all(color: colors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'IS THIS MONEY REPAYABLE?',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: colors.labels,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.x2),
+                SegmentedButton<exp.IncomeRelationshipType>(
+                  key: const Key('income-relationship-selector'),
+                  segments: const <ButtonSegment<exp.IncomeRelationshipType>>[
+                    ButtonSegment<exp.IncomeRelationshipType>(
+                      value: exp.IncomeRelationshipType.ordinary,
+                      label: Text('No, Ordinary'),
+                    ),
+                    ButtonSegment<exp.IncomeRelationshipType>(
+                      value: exp.IncomeRelationshipType.repayable,
+                      label: Text('Yes, Return'),
+                    ),
+                    ButtonSegment<exp.IncomeRelationshipType>(
+                      value: exp.IncomeRelationshipType.settlementRepayment,
+                      label: Text('Split Settle'),
+                    ),
+                  ],
+                  selected: <exp.IncomeRelationshipType>{
+                    _incomeRelationshipType,
+                  },
+                  onSelectionChanged: _isSaving
+                      ? null
+                      : (Set<exp.IncomeRelationshipType> val) => setState(() {
+                          _incomeRelationshipType = val.single;
+                          _isDirty = true;
+                        }),
+                ),
+                const SizedBox(height: AppSpacing.x2),
+                if (_incomeRelationshipType ==
+                    exp.IncomeRelationshipType.ordinary)
+                  Text(
+                    'No, this is ordinary income. Recorded strictly as income without creating a repayment obligation.',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.textSecondary),
+                  )
+                else if (_incomeRelationshipType ==
+                    exp.IncomeRelationshipType.repayable)
+                  Text(
+                    'Yes, I need to return this money. Creates a tracked Pending repayment under Money to Return without changing income totals.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.brandStart,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  )
+                else ...<Widget>[
+                  Text(
+                    'Also records a linked settlement payment cleanly without double counting income totals.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.income,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x2),
+                  DropdownButtonFormField<SettlementDirection>(
+                    key: const Key('income-settlement-direction-dropdown'),
+                    initialValue: _incomeSettlementDirection,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Settlement direction',
+                      isDense: true,
+                    ),
+                    items: <DropdownMenuItem<SettlementDirection>>[
+                      DropdownMenuItem<SettlementDirection>(
+                        value: SettlementDirection.personPaidYou,
+                        child: Text(
+                          '${(_incomeById.isNotEmpty && _incomeById != PersonModel.selfId) ? resolvedIncomeByName : resolvedReceivedByName} paid you (reduces what they owe you)',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      DropdownMenuItem<SettlementDirection>(
+                        value: SettlementDirection.youPaidPerson,
+                        child: Text(
+                          'You paid ${(_receivedById.isNotEmpty && _receivedById != PersonModel.selfId) ? resolvedReceivedByName : resolvedIncomeByName} (reduces what you owe them)',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                    onChanged: _isSaving
+                        ? null
+                        : (SettlementDirection? d) {
+                            if (d != null) {
+                              setState(() {
+                                _incomeSettlementDirection = d;
+                                _isDirty = true;
+                              });
+                            }
+                          },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -2161,6 +2328,23 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
               : _legacyIncomeFrom)
         : '';
 
+    final String externalIncomePersonId =
+        (_incomeById.isNotEmpty && _incomeById != PersonModel.selfId)
+        ? _incomeById
+        : ((_receivedById.isNotEmpty && _receivedById != PersonModel.selfId)
+              ? _receivedById
+              : '');
+    final exp.IncomeRelationshipType effectiveRelType =
+        (_type == TransactionType.income && externalIncomePersonId.isNotEmpty)
+        ? _incomeRelationshipType
+        : exp.IncomeRelationshipType.ordinary;
+    final String plannedSettlementId =
+        effectiveRelType == exp.IncomeRelationshipType.settlementRepayment
+        ? (_relatedSettlementId.isNotEmpty
+              ? _relatedSettlementId
+              : 'set-inc-$_transactionId')
+        : '';
+
     final TransactionModel model = TransactionModel(
       transactionId: _transactionId,
       type: _type,
@@ -2188,6 +2372,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       receivedById: _type == TransactionType.income
           ? (_receivedById.isNotEmpty ? _receivedById : PersonModel.selfId)
           : '',
+      incomeRelationshipType: effectiveRelType,
+      relatedSettlementId: plannedSettlementId,
     );
 
     final TransactionsController controller = ref.read(
@@ -2204,6 +2390,50 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         final ExpenseDataController dataNotifier = ref.read(
           expenseDataProvider.notifier,
         );
+        if (_type == TransactionType.income) {
+          try {
+            await dataNotifier.syncLinkedIncomeSettlement(
+              transactionId: _transactionId,
+              relationshipType: effectiveRelType,
+              existingSettlementId: plannedSettlementId.isNotEmpty
+                  ? plannedSettlementId
+                  : _relatedSettlementId,
+              personId: externalIncomePersonId,
+              amountMinor: amountMinor,
+              direction: _incomeSettlementDirection,
+              date: _occurredAt,
+              title: _titleController.text.trim(),
+            );
+            await dataNotifier.syncLinkedRepaymentForIncome(
+              incomeTransaction: exp.ExpenseTransaction(
+                id: _transactionId,
+                type: exp.TransactionType.income,
+                title: _titleController.text.trim(),
+                amountMinor: amountMinor,
+                categoryId: _categoryId!,
+                categoryName: _categoryName ?? 'Other',
+                occurredAt: _occurredAt,
+                paymentMethod: _paymentMethod,
+                notes: _notesController.text.trim(),
+                incomeFrom: resolvedIncomeFrom,
+                incomeById: _incomeById,
+                receivedById: _receivedById.isNotEmpty
+                    ? _receivedById
+                    : PersonModel.selfId,
+                incomeRelationshipType: effectiveRelType,
+              ),
+              isRepayable:
+                  effectiveRelType == exp.IncomeRelationshipType.repayable,
+            );
+          } catch (error) {
+            if (mounted) {
+              AppFeedback.showError(
+                context,
+                'Income saved, but linked repayment/settlement could not update: ${error.toString().replaceFirst('FormatException: ', '')}',
+              );
+            }
+          }
+        }
         if (_hasSharedSplit && splitResult != null) {
           final String nowIso = DateTime.now().toUtc().toIso8601String();
           final List<ExpenseAllocationModel> prevAllocations = ref

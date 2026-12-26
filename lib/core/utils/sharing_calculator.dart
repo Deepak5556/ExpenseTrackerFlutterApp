@@ -1,6 +1,8 @@
 import '../../models/expense_allocation_model.dart';
 import '../../models/expense_transaction.dart';
 import '../../models/person_model.dart';
+import '../../models/repayment_model.dart';
+import '../../models/repayment_payment_model.dart';
 import '../../models/settlement_model.dart';
 import 'transaction_deduplicator.dart';
 
@@ -65,6 +67,8 @@ class PersonIncomeEntry {
     required this.incomeByName,
     required this.receivedById,
     required this.receivedByName,
+    this.relationshipType = IncomeRelationshipType.ordinary,
+    this.relatedSettlementId = '',
   });
 
   final ExpenseTransaction transaction;
@@ -72,6 +76,8 @@ class PersonIncomeEntry {
   final String incomeByName;
   final String receivedById;
   final String receivedByName;
+  final IncomeRelationshipType relationshipType;
+  final String relatedSettlementId;
 }
 
 class PersonIncomeSummary {
@@ -80,6 +86,7 @@ class PersonIncomeSummary {
     required this.personName,
     required this.totalReceivedFromPersonMinor,
     required this.totalReceivedByPersonMinor,
+    required this.linkedSettlementMinor,
     required this.entriesFromPerson,
     required this.entriesReceivedByPerson,
   });
@@ -88,8 +95,12 @@ class PersonIncomeSummary {
   final String personName;
   final int totalReceivedFromPersonMinor;
   final int totalReceivedByPersonMinor;
+  final int linkedSettlementMinor;
   final List<PersonIncomeEntry> entriesFromPerson;
   final List<PersonIncomeEntry> entriesReceivedByPerson;
+
+  bool get hasAnyActivity =>
+      entriesFromPerson.isNotEmpty || entriesReceivedByPerson.isNotEmpty;
 }
 
 class PersonBalanceSummary {
@@ -728,6 +739,7 @@ abstract final class SharingCalculator {
     final List<PersonIncomeEntry> receivedByPerson = <PersonIncomeEntry>[];
     int totalFrom = 0;
     int totalReceivedBy = 0;
+    int linkedSettlementTotal = 0;
 
     for (final ExpenseTransaction tx in incomeTxs) {
       final String incById = tx.incomeById.trim();
@@ -754,7 +766,13 @@ abstract final class SharingCalculator {
               ),
         receivedById: recById,
         receivedByName: displayNameForId(personId: recById, people: people),
+        relationshipType: tx.incomeRelationshipType,
+        relatedSettlementId: tx.relatedSettlementId,
       );
+      if (tx.incomeRelationshipType ==
+          IncomeRelationshipType.settlementRepayment) {
+        linkedSettlementTotal += tx.amountMinor;
+      }
       if (isFromMatch) {
         totalFrom += tx.amountMinor;
         fromPerson.add(entry);
@@ -773,10 +791,94 @@ abstract final class SharingCalculator {
       personName: targetName,
       totalReceivedFromPersonMinor: totalFrom,
       totalReceivedByPersonMinor: totalReceivedBy,
+      linkedSettlementMinor: linkedSettlementTotal,
       entriesFromPerson: fromPerson,
       entriesReceivedByPerson: receivedByPerson,
     );
   }
+
+  static PersonRepaymentSummary summarizePersonRepayments({
+    required String personId,
+    required List<PersonModel> people,
+    required List<RepaymentModel> repayments,
+    required List<RepaymentPaymentModel> payments,
+  }) {
+    final String cleanId = personId.trim();
+    final String name = displayNameForId(personId: cleanId, people: people);
+    final List<RepaymentModel> list =
+        repayments
+            .where((RepaymentModel r) => r.personId.trim() == cleanId)
+            .toList(growable: false)
+          ..sort(
+            (RepaymentModel a, RepaymentModel b) =>
+                b.createdAt.compareTo(a.createdAt),
+          );
+    final List<RepaymentPaymentModel> payList =
+        payments
+            .where((RepaymentPaymentModel p) => p.personId.trim() == cleanId)
+            .toList(growable: false)
+          ..sort(
+            (RepaymentPaymentModel a, RepaymentPaymentModel b) =>
+                b.paymentDate.compareTo(a.paymentDate),
+          );
+
+    int pendingRemaining = 0;
+    int partialRemaining = 0;
+    int totalReturned = 0;
+    int totalOriginal = 0;
+
+    for (final RepaymentModel r in list) {
+      totalOriginal += r.originalAmountMinor;
+      totalReturned += r.returnedAmountMinor;
+      switch (r.status) {
+        case RepaymentStatus.pending:
+          pendingRemaining += r.remainingAmountMinor;
+          break;
+        case RepaymentStatus.partiallyPaid:
+          partialRemaining += r.remainingAmountMinor;
+          break;
+        case RepaymentStatus.paid:
+          break;
+      }
+    }
+
+    return PersonRepaymentSummary(
+      personId: cleanId,
+      personName: name,
+      totalOriginalMinor: totalOriginal,
+      totalReturnedMinor: totalReturned,
+      totalPendingRemainingMinor: pendingRemaining,
+      totalPartiallyPaidRemainingMinor: partialRemaining,
+      repayments: list,
+      payments: payList,
+    );
+  }
+}
+
+class PersonRepaymentSummary {
+  const PersonRepaymentSummary({
+    required this.personId,
+    required this.personName,
+    required this.totalOriginalMinor,
+    required this.totalReturnedMinor,
+    required this.totalPendingRemainingMinor,
+    required this.totalPartiallyPaidRemainingMinor,
+    required this.repayments,
+    required this.payments,
+  });
+
+  final String personId;
+  final String personName;
+  final int totalOriginalMinor;
+  final int totalReturnedMinor;
+  final int totalPendingRemainingMinor;
+  final int totalPartiallyPaidRemainingMinor;
+  final List<RepaymentModel> repayments;
+  final List<RepaymentPaymentModel> payments;
+
+  int get totalRemainingMinor =>
+      totalPendingRemainingMinor + totalPartiallyPaidRemainingMinor;
+  bool get hasAnyActivity => repayments.isNotEmpty || payments.isNotEmpty;
 }
 
 class _RawShareItem {

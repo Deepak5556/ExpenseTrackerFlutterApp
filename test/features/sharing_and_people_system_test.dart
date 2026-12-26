@@ -121,6 +121,7 @@ class _InMemorySharingController extends ExpenseDataController {
     required DateTime settlementDate,
     String note = '',
     String relatedTransactionId = '',
+    String? settlementIdOverride,
   }) async {
     final SharingDashboardSummary current = SharingCalculator.calculateBalances(
       transactions: state.transactions,

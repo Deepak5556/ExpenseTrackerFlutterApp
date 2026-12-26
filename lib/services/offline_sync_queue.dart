@@ -6,6 +6,7 @@ import '../core/errors/app_failure.dart';
 import '../core/errors/conflict_failure.dart';
 import '../core/storage/cache_manager.dart';
 import '../models/expense_allocation_model.dart' show SplitMethodX;
+import '../models/expense_transaction.dart' show IncomeRelationshipType;
 import '../models/transaction_model.dart';
 import '../repositories/expense_repository_v4.dart';
 
@@ -46,6 +47,8 @@ class OfflineQueuedOperation {
       'incomeFrom': transaction.incomeFrom,
       'incomeById': transaction.incomeById,
       'receivedById': transaction.receivedById,
+      'incomeRelationshipType': transaction.incomeRelationshipType.name,
+      'relatedSettlementId': transaction.relatedSettlementId,
     },
   };
 
@@ -88,6 +91,10 @@ class OfflineQueuedOperation {
         incomeFrom: '${txObj['incomeFrom'] ?? ''}',
         incomeById: '${txObj['incomeById'] ?? ''}',
         receivedById: '${txObj['receivedById'] ?? ''}',
+        incomeRelationshipType: IncomeRelationshipType.fromStorage(
+          '${txObj['incomeRelationshipType'] ?? ''}',
+        ),
+        relatedSettlementId: '${txObj['relatedSettlementId'] ?? ''}',
       ),
     );
   }

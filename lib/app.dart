@@ -9,6 +9,7 @@ import 'features/authentication/auth_state.dart';
 import 'features/data/expense_data_provider.dart';
 import 'features/settings/appearance_preferences_controller.dart';
 import 'features/settings/notification_settings_controller.dart';
+import 'core/storage/cache_config.dart';
 import 'core/storage/cache_manager.dart';
 import 'core/theme/app_theme.dart';
 import 'routing/app_router.dart';
@@ -41,6 +42,10 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
   void onRouteChanged() {
     if (ref.read(authControllerProvider) is AuthSignedIn) {
       unawaited(ref.read(authControllerProvider.notifier).recordActivity());
+      final String path = router.routerDelegate.currentConfiguration.uri.path;
+      if (SharedPreferencesCacheManager.allowedRestorableTabs.contains(path)) {
+        unawaited(ref.read(cacheManagerProvider).setLastRestorableTab(path));
+      }
     }
   }
 
@@ -65,11 +70,14 @@ class _ExpenseJournalAppState extends ConsumerState<ExpenseJournalApp>
   StreamSubscription<NotificationTapSignal>? _tapSubscription;
   GoRouter? _observedRouter;
   bool _notificationWiringStarted = false;
+  Future<void>? _inFlightResume;
+  DateTime? _lastResumeAt;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(ref.read(cacheManagerProvider).clearTemporaryScreenState());
     Future<void>.microtask(_wireNotificationNavigation);
   }
 
@@ -115,12 +123,12 @@ class _ExpenseJournalAppState extends ConsumerState<ExpenseJournalApp>
 
   void _onRouterChanged() {
     if (!mounted) return;
-    final GoRouter router = ref.read(appRouterProvider);
-    unawaited(
-      ref
-          .read(notificationNavigationServiceProvider)
-          .flushPendingNavigation(router: router),
+    final NotificationNavigationService nav = ref.read(
+      notificationNavigationServiceProvider,
     );
+    if (nav.pendingPayload == null) return;
+    final GoRouter router = ref.read(appRouterProvider);
+    unawaited(nav.flushPendingNavigation(router: router));
   }
 
   @override
@@ -140,21 +148,47 @@ class _ExpenseJournalAppState extends ConsumerState<ExpenseJournalApp>
       return;
     }
     if (state == AppLifecycleState.resumed) {
+      if (_inFlightResume != null) return;
+      final DateTime now = ref.read(clockProvider)();
+      if (_lastResumeAt != null &&
+          now.difference(_lastResumeAt!) < const Duration(seconds: 5)) {
+        return;
+      }
+      _lastResumeAt = now;
+      final Future<void> run = _handleAppResumedSafe();
+      _inFlightResume = run;
+      unawaited(
+        run.whenComplete(() {
+          if (identical(_inFlightResume, run)) {
+            _inFlightResume = null;
+          }
+        }),
+      );
+    }
+  }
+
+  Future<void> _handleAppResumedSafe() async {
+    try {
+      final bool valid = await ref
+          .read(authControllerProvider.notifier)
+          .handleAppResumed()
+          .timeout(const Duration(seconds: 10), onTimeout: () => true);
+      if (!valid || !mounted) return;
       unawaited(
         ref
             .read(notificationSettingsControllerProvider.notifier)
             .refreshOnAppResume(),
       );
-      unawaited(() async {
-        final bool valid = await ref
-            .read(authControllerProvider.notifier)
-            .handleAppResumed();
-        if (!valid || !mounted) return;
-        final data = ref.read(expenseDataProvider);
-        if (data.isConnected) {
-          await ref.read(expenseDataProvider.notifier).refresh(force: false);
-        }
-      }());
+      if (!mounted) return;
+      final data = ref.read(expenseDataProvider);
+      if (data.isConnected) {
+        await ref
+            .read(expenseDataProvider.notifier)
+            .refresh(force: false)
+            .timeout(const Duration(seconds: 15), onTimeout: () {});
+      }
+    } catch (_) {
+      // Never block or freeze the UI if background resume checks fail or time out.
     }
   }
 
@@ -201,13 +235,15 @@ class _ExpenseJournalAppState extends ConsumerState<ExpenseJournalApp>
       AuthState? prev,
       AuthState next,
     ) {
-      if (next is AuthSignedIn) {
+      if (next is AuthSignedIn && prev is! AuthSignedIn) {
+        final NotificationNavigationService nav = ref.read(
+          notificationNavigationServiceProvider,
+        );
+        if (nav.pendingPayload == null) return;
         Future<void>.microtask(() {
           if (!mounted) return;
           unawaited(
-            ref
-                .read(notificationNavigationServiceProvider)
-                .flushPendingNavigation(router: ref.read(appRouterProvider)),
+            nav.flushPendingNavigation(router: ref.read(appRouterProvider)),
           );
         });
       }
