@@ -13,7 +13,6 @@ import '../../../core/widgets/app_pagination_bar.dart';
 import '../../../core/widgets/common_ui.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../models/expense_allocation_model.dart';
-import '../../../models/repayment_model.dart';
 import '../../../models/settlement_model.dart';
 import '../../data/expense_data_provider.dart';
 import '../../settings/appearance_preferences_controller.dart';
@@ -258,27 +257,12 @@ class _PersonSplitDetailScreenState
                     personSummary?.theyOweYouMinor ?? 0,
                     currency: data.currency,
                   ),
-                  rightLabel: 'Expense split owed',
+                  rightLabel: 'You owe',
                   rightValue: formatMoney(
                     personSummary?.youOweThemMinor ?? 0,
                     currency: data.currency,
                   ),
                 ),
-                if (personRepayments.hasAnyActivity) ...<Widget>[
-                  const SizedBox(height: AppSpacing.x2),
-                  _StatPairRow(
-                    leftLabel: 'Income to return (pending)',
-                    leftValue: formatMoney(
-                      personRepayments.totalRemainingMinor,
-                      currency: data.currency,
-                    ),
-                    rightLabel: 'Already returned',
-                    rightValue: formatMoney(
-                      personRepayments.totalReturnedMinor,
-                      currency: data.currency,
-                    ),
-                  ),
-                ],
                 const SizedBox(height: AppSpacing.x4),
                 CommonPrimaryButton(
                   key: const Key('person-detail-settle-btn'),
@@ -298,7 +282,7 @@ class _PersonSplitDetailScreenState
             ),
           ),
           const SizedBox(height: AppSpacing.x4),
-          const CommonSectionHeader(title: 'SHARED EXPENSE HISTORY'),
+          const CommonSectionHeader(title: 'SHARED & REPAYABLE HISTORY'),
           const SizedBox(height: AppSpacing.x2),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -369,9 +353,15 @@ class _PersonSplitDetailScreenState
                     _PersonLedgerRow(
                       entry: ledgerSlice.items[i],
                       currency: data.currency,
-                      onTap: () => context.push(
-                        '/transaction/${ledgerSlice.items[i].transaction.id}',
-                      ),
+                      onTap: () {
+                        final PersonLedgerEntry entry = ledgerSlice.items[i];
+                        if (entry.isRepayableIncome &&
+                            entry.repaymentId.isNotEmpty) {
+                          context.push('/repayment/${entry.repaymentId}');
+                        } else {
+                          context.push('/transaction/${entry.transaction.id}');
+                        }
+                      },
                     ),
                   ],
                 ],
@@ -397,63 +387,6 @@ class _PersonSplitDetailScreenState
                 }),
               ),
             ],
-          ],
-          if (personRepayments.repayments.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpacing.x4),
-            CommonSectionHeader(
-              title:
-                  'MONEY YOU NEED TO RETURN (${personRepayments.repayments.length})',
-            ),
-            const SizedBox(height: AppSpacing.x2),
-            SurfaceCard(
-              key: const Key('person-repayments-card'),
-              padding: const EdgeInsets.all(AppSpacing.x3),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  for (
-                    int i = 0;
-                    i < personRepayments.repayments.length;
-                    i++
-                  ) ...<Widget>[
-                    if (i > 0)
-                      Divider(height: 1, color: context.appColors.divider),
-                    Builder(
-                      builder: (BuildContext context) {
-                        final RepaymentModel rep =
-                            personRepayments.repayments[i];
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          onTap: () =>
-                              context.push('/repayment/${rep.repaymentId}'),
-                          leading: CircleAvatar(
-                            radius: 16,
-                            backgroundColor:
-                                context.appColors.orangePillSurface,
-                            child: Icon(
-                              AppIcons.settleUp,
-                              size: 16,
-                              color: context.appColors.brandStart,
-                            ),
-                          ),
-                          title: Text(
-                            'Remaining ${formatMoney(rep.remainingAmountMinor, currency: data.currency)} of ${formatMoney(rep.originalAmountMinor, currency: data.currency)}',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            'Returned: ${formatMoney(rep.returnedAmountMinor, currency: data.currency)} · Status: ${rep.status.label}',
-                          ),
-                          trailing: Icon(
-                            Icons.chevron_right_rounded,
-                            color: context.appColors.labels,
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ],
-              ),
-            ),
           ],
           if (personRepayments.payments.isNotEmpty) ...<Widget>[
             const SizedBox(height: AppSpacing.x4),
@@ -800,8 +733,10 @@ class _PersonLedgerRow extends StatelessWidget {
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    '${formatDate(entry.transaction.occurredAt)} · ${youPaid ? 'You paid' : 'They paid'} ${formatMoney(share, currency: currency)}',
-                    maxLines: 1,
+                    entry.isRepayableIncome
+                        ? '${formatDate(entry.transaction.occurredAt)} · Repayable income (${formatMoney(share, currency: currency)})'
+                        : '${formatDate(entry.transaction.occurredAt)} · ${youPaid ? 'You paid' : 'They paid'} ${formatMoney(share, currency: currency)}',
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: colors.textSecondary),

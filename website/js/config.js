@@ -9,7 +9,7 @@
     SUPPORT_EMAIL: 'dkcreativesupport@gmail.com',
     WEBSITE_DOMAIN: 'kanakupillai.online',
     PRIVACY_POLICY_URL: 'https://kanakupillai.online/privacy.html',
-    EFFECTIVE_DATE: 'December 12, 2026',
+    EFFECTIVE_DATE: 'December 26, 2026',
     DEVELOPER_NAME: 'Deepak',
     DEVELOPER_URL: 'https://deepakportfolioo.web.app/'
   };

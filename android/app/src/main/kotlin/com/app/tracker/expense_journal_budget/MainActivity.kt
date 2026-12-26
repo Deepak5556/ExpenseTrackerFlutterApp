@@ -21,6 +21,7 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val soundChannelName = "com.app.tracker.expense_journal_budget/sound"
     private val storageChannelName = "com.app.tracker.expense_journal_budget/storage"
+    private val appInfoChannelName = "com.app.tracker.expense_journal_budget/app_info"
     private var pendingImagePickResult: MethodChannel.Result? = null
     private var activeMediaPlayer: MediaPlayer? = null
 
@@ -172,6 +173,43 @@ class MainActivity : FlutterActivity() {
                         } catch (e: Exception) {
                             pendingImagePickResult = null
                             result.error("PICKER_ERROR", e.message ?: "Unable to open image picker", null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, appInfoChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAppInfo" -> {
+                        try {
+                            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                packageManager.getPackageInfo(
+                                    packageName,
+                                    android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageManager.getPackageInfo(packageName, 0)
+                            }
+                            val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                pkgInfo.longVersionCode.toString()
+                            } else {
+                                @Suppress("DEPRECATION")
+                                pkgInfo.versionCode.toString()
+                            }
+                            result.success(
+                                mapOf(
+                                    "version" to (pkgInfo.versionName ?: "1.0.0"),
+                                    "buildNumber" to versionCode,
+                                    "packageName" to packageName,
+                                    "platform" to "Android",
+                                    "osVersion" to "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+                                )
+                            )
+                        } catch (e: Exception) {
+                            result.error("APP_INFO_ERROR", e.message, null)
                         }
                     }
                     else -> result.notImplemented()

@@ -30,6 +30,7 @@ import '../../../models/expense_allocation_model.dart';
 import '../../../models/expense_category.dart';
 import '../../../models/expense_transaction.dart' as exp;
 import '../../../models/person_model.dart';
+import '../../../models/repayment_model.dart';
 import '../../../models/settlement_model.dart';
 import '../../../models/transaction_model.dart';
 import '../../data/expense_data_provider.dart';
@@ -1966,7 +1967,7 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                 else if (_incomeRelationshipType ==
                     exp.IncomeRelationshipType.repayable)
                   Text(
-                    'Yes, I need to return this money. Creates a tracked Pending repayment under Money to Return without changing income totals.',
+                    'Yes, I need to return this money. Adds this amount to your Settlements -> You Owe balance without changing income totals.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: colors.brandStart,
                       fontWeight: FontWeight.w600,
@@ -2285,6 +2286,41 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
           if (proceed != true || !mounted) {
             return false;
           }
+        }
+      }
+    } else if (isEditing &&
+        _type == TransactionType.income &&
+        _incomeRelationshipType != exp.IncomeRelationshipType.repayable) {
+      final bool hasExistingRepayments = ref
+          .read(expenseDataProvider)
+          .repayments
+          .any(
+            (RepaymentModel r) =>
+                r.sourceIncomeTransactionId.trim() == _transactionId.trim() &&
+                r.returnedAmountMinor > 0,
+          );
+      if (hasExistingRepayments) {
+        final bool? proceed = await showDialog<bool>(
+          context: context,
+          builder: (BuildContext dialogContext) => AlertDialog(
+            title: const Text('Remove repayment history?'),
+            content: const Text(
+              'This income already has recorded return payments under Settlements -> You Owe. Changing it to non-repayable will also delete its repayment history. Continue?',
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Confirm & Save'),
+              ),
+            ],
+          ),
+        );
+        if (proceed != true || !mounted) {
+          return false;
         }
       }
     }

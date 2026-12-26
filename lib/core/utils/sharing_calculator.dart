@@ -49,6 +49,8 @@ class PersonLedgerEntry {
     required this.settledMinor,
     required this.remainingMinor,
     required this.status,
+    this.isRepayableIncome = false,
+    this.repaymentId = '',
   });
 
   final ExpenseTransaction transaction;
@@ -58,6 +60,8 @@ class PersonLedgerEntry {
   final int settledMinor;
   final int remainingMinor;
   final AllocationPaymentStatus status;
+  final bool isRepayableIncome;
+  final String repaymentId;
 }
 
 class PersonIncomeEntry {
@@ -309,27 +313,120 @@ abstract final class SharingCalculator {
   }
 
   /// Computes authoritative per-person and overall balances from deduplicated
-  /// expense transactions, explicit allocations, and settlement records.
+  /// expense transactions, explicit allocations, settlement records, and
+  /// repayable income obligations (integrated directly into You Owe).
   static SharingDashboardSummary calculateBalances({
     required List<ExpenseTransaction> transactions,
     required List<ExpenseAllocationModel> allocations,
     required List<SettlementModel> settlements,
     required List<PersonModel> people,
+    List<RepaymentModel> repayments = const <RepaymentModel>[],
+    List<RepaymentPaymentModel> repaymentPayments =
+        const <RepaymentPaymentModel>[],
   }) {
     final Map<String, PersonModel> peopleById = <String, PersonModel>{
       for (final PersonModel p in people)
         if (p.id.trim().isNotEmpty) p.id.trim(): p,
     };
 
+    final List<ExpenseTransaction> dedupedAllTx =
+        deduplicateExpenseTransactions(transactions);
+    final Map<String, ExpenseTransaction> txById = <String, ExpenseTransaction>{
+      for (final ExpenseTransaction t in dedupedAllTx)
+        if (t.id.trim().isNotEmpty) t.id.trim(): t,
+    };
+
     // Deduplicate expenses & index allocations/settlements.
     final List<ExpenseTransaction> expenses =
-        deduplicateExpenseTransactions(transactions)
+        dedupedAllTx
             .where((ExpenseTransaction t) => t.type == TransactionType.expense)
             .toList(growable: false)
           ..sort(
             (ExpenseTransaction a, ExpenseTransaction b) =>
                 a.occurredAt.compareTo(b.occurredAt),
           );
+
+    // Deduplicate repayments & repayment payments cleanly (avoid double-counting).
+    final List<RepaymentPaymentModel> dedupedRepaymentPayments =
+        <RepaymentPaymentModel>[];
+    final Set<String> seenRepayPaymentIds = <String>{};
+    for (final RepaymentPaymentModel p in repaymentPayments) {
+      final String pid = p.repaymentPaymentId.trim();
+      if (pid.isEmpty || !seenRepayPaymentIds.add(pid)) continue;
+      dedupedRepaymentPayments.add(p);
+    }
+
+    final Map<String, List<RepaymentPaymentModel>> paymentsByRepaymentId =
+        <String, List<RepaymentPaymentModel>>{};
+    for (final RepaymentPaymentModel p in dedupedRepaymentPayments) {
+      paymentsByRepaymentId
+          .putIfAbsent(p.repaymentId.trim(), () => <RepaymentPaymentModel>[])
+          .add(p);
+    }
+
+    final List<RepaymentModel> dedupedRepayments = <RepaymentModel>[];
+    final Set<String> seenRepaymentIds = <String>{};
+    final Set<String> coveredIncomeTxIds = <String>{};
+    for (final RepaymentModel r in repayments) {
+      final String rid = r.repaymentId.trim();
+      final String personId = r.personId.trim();
+      if (rid.isEmpty ||
+          personId.isEmpty ||
+          personId == PersonModel.selfId ||
+          !seenRepaymentIds.add(rid)) {
+        continue;
+      }
+      dedupedRepayments.add(r);
+      final String srcId = r.sourceIncomeTransactionId.trim();
+      if (srcId.isNotEmpty) {
+        coveredIncomeTxIds.add(srcId);
+      }
+    }
+
+    // Fallback: include any repayable income transaction lacking a RepaymentModel row.
+    for (final ExpenseTransaction tx in dedupedAllTx) {
+      if (tx.type != TransactionType.income ||
+          tx.incomeRelationshipType != IncomeRelationshipType.repayable) {
+        continue;
+      }
+      final String txId = tx.id.trim();
+      if (txId.isEmpty || coveredIncomeTxIds.contains(txId)) continue;
+      final String candidatePid =
+          tx.incomeById.trim().isNotEmpty &&
+              tx.incomeById.trim() != PersonModel.selfId
+          ? tx.incomeById.trim()
+          : (tx.receivedById.trim().isNotEmpty &&
+                    tx.receivedById.trim() != PersonModel.selfId
+                ? tx.receivedById.trim()
+                : '');
+      if (candidatePid.isEmpty) continue;
+      final String fallbackRid = 'rep-$txId';
+      if (!seenRepaymentIds.add(fallbackRid)) continue;
+      coveredIncomeTxIds.add(txId);
+      dedupedRepayments.add(
+        RepaymentModel(
+          repaymentId: fallbackRid,
+          sourceIncomeTransactionId: txId,
+          personId: candidatePid,
+          originalAmountMinor: tx.amountMinor,
+          returnedAmountMinor: 0,
+          remainingAmountMinor: tx.amountMinor,
+          status: RepaymentStatus.pending,
+          createdAt: tx.occurredAt.toUtc().toIso8601String(),
+          updatedAt: tx.updatedAt.isNotEmpty
+              ? tx.updatedAt
+              : tx.occurredAt.toUtc().toIso8601String(),
+        ),
+      );
+    }
+
+    final Map<String, List<RepaymentModel>> repaymentsByPerson =
+        <String, List<RepaymentModel>>{};
+    for (final RepaymentModel r in dedupedRepayments) {
+      repaymentsByPerson
+          .putIfAbsent(r.personId.trim(), () => <RepaymentModel>[])
+          .add(r);
+    }
 
     final Map<String, List<ExpenseAllocationModel>> allocationsByTx =
         <String, List<ExpenseAllocationModel>>{};
@@ -529,12 +626,13 @@ abstract final class SharingCalculator {
       );
     }
 
-    // Collect every person ID referenced across people, obligations, and settlements.
+    // Collect every person ID referenced across people, obligations, repayments, and settlements.
     final Set<String> involvedPersonIds = <String>{
       for (final PersonModel p in peopleById.values)
         if (!p.isSelf) p.id,
       ...rawReceivableItemsByPerson.keys,
       ...rawPayableItemsByPerson.keys,
+      ...repaymentsByPerson.keys,
       for (final SettlementModel s in dedupedSettlements)
         if (s.personId != PersonModel.selfId) s.personId,
     };
@@ -594,6 +692,66 @@ abstract final class SharingCalculator {
         }
       }
 
+      final List<RepaymentModel> personReps =
+          repaymentsByPerson[pid] ?? const <RepaymentModel>[];
+      final List<PersonLedgerEntry> repaymentEntries = <PersonLedgerEntry>[];
+      for (final RepaymentModel r in personReps) {
+        final List<RepaymentPaymentModel> rPays =
+            paymentsByRepaymentId[r.repaymentId.trim()] ??
+            const <RepaymentPaymentModel>[];
+        final int returnedMinor =
+            (rPays.isNotEmpty
+                    ? rPays.fold<int>(
+                        0,
+                        (int s, RepaymentPaymentModel p) =>
+                            s + p.paymentAmountMinor,
+                      )
+                    : r.returnedAmountMinor)
+                .clamp(0, r.originalAmountMinor);
+        final int remainingRepMinor = (r.originalAmountMinor - returnedMinor)
+            .clamp(0, r.originalAmountMinor);
+        theyPaidForYouTotal += r.originalAmountMinor;
+        youOweThemRemaining += remainingRepMinor;
+        settled += returnedMinor;
+
+        final ExpenseTransaction sourceTx =
+            txById[r.sourceIncomeTransactionId.trim()] ??
+            ExpenseTransaction(
+              id: r.sourceIncomeTransactionId,
+              type: TransactionType.income,
+              title: 'Repayable income from $name',
+              amountMinor: r.originalAmountMinor,
+              categoryId: 'other-income',
+              categoryName: 'Income',
+              occurredAt:
+                  DateTime.tryParse(r.createdAt)?.toLocal() ?? DateTime.now(),
+              incomeFrom: name,
+              incomeById: pid,
+              receivedById: PersonModel.selfId,
+              incomeRelationshipType: IncomeRelationshipType.repayable,
+            );
+
+        final AllocationPaymentStatus repAllocStatus = remainingRepMinor <= 0
+            ? AllocationPaymentStatus.paid
+            : returnedMinor > 0
+            ? AllocationPaymentStatus.partiallyPaid
+            : AllocationPaymentStatus.pending;
+
+        repaymentEntries.add(
+          PersonLedgerEntry(
+            transaction: sourceTx,
+            personId: pid,
+            youPaidForThemMinor: 0,
+            theyPaidForYouMinor: r.originalAmountMinor,
+            settledMinor: returnedMinor,
+            remainingMinor: remainingRepMinor,
+            status: repAllocStatus,
+            isRepayableIncome: true,
+            repaymentId: r.repaymentId,
+          ),
+        );
+      }
+
       final List<PersonLedgerEntry> entries =
           <PersonLedgerEntry>[
             for (final _RawShareItem r in receivables)
@@ -616,6 +774,7 @@ abstract final class SharingCalculator {
                 remainingMinor: p.remainingMinor,
                 status: p.status,
               ),
+            ...repaymentEntries,
           ]..sort(
             (PersonLedgerEntry a, PersonLedgerEntry b) =>
                 b.transaction.occurredAt.compareTo(a.transaction.occurredAt),

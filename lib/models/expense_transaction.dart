@@ -13,7 +13,7 @@ enum IncomeRelationshipType {
 
   String get label => switch (this) {
     IncomeRelationshipType.ordinary => 'Ordinary Income',
-    IncomeRelationshipType.repayable => 'Repayable (Money to Return)',
+    IncomeRelationshipType.repayable => 'Repayable (You Owe in Settlements)',
     IncomeRelationshipType.settlementRepayment => 'Debt Repayment / Settlement',
   };
 

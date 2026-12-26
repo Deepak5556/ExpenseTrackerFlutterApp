@@ -12,22 +12,38 @@ import '../../../core/utils/sharing_calculator.dart';
 import '../../../core/widgets/app_pagination_bar.dart';
 import '../../../core/widgets/common_ui.dart';
 import '../../../core/widgets/design_system_widgets.dart';
-import '../../../models/expense_transaction.dart';
-import '../../../models/repayment_model.dart';
 import '../../../models/repayment_payment_model.dart';
 import '../../../models/settlement_model.dart';
 import '../../data/expense_data_provider.dart';
 import '../../settings/appearance_preferences_controller.dart';
 import 'record_settlement_sheet.dart';
 
-enum _SplitsTab { balances, repayments, history }
+enum _SplitsTab { balances, history }
 
 enum _BalanceFilter { all, oweYou, youOwe, settled }
 
-enum _RepaymentFilter { all, pending, partiallyPaid, paid }
+class _HistoryRecord {
+  const _HistoryRecord.settlement(SettlementModel s)
+    : settlement = s,
+      repaymentPayment = null;
 
-/// Central dashboard for expense-sharing balances, person summaries, and
-/// settlement recording/history.
+  const _HistoryRecord.repayment(RepaymentPaymentModel p)
+    : settlement = null,
+      repaymentPayment = p;
+
+  final SettlementModel? settlement;
+  final RepaymentPaymentModel? repaymentPayment;
+
+  DateTime get date =>
+      settlement?.settlementDate ?? repaymentPayment!.paymentDate;
+  String get personId => settlement?.personId ?? repaymentPayment!.personId;
+  int get amountMinor =>
+      settlement?.amountMinor ?? repaymentPayment!.paymentAmountMinor;
+  String get note => settlement?.note ?? repaymentPayment!.notes;
+}
+
+/// Central dashboard for expense-sharing & repayable-income balances,
+/// person-wise You Owe / Others Owe You summaries, and settlement recording.
 class SplitsSettlementsScreen extends ConsumerStatefulWidget {
   const SplitsSettlementsScreen({super.key});
 
@@ -41,10 +57,8 @@ class _SplitsSettlementsScreenState
   final TextEditingController _searchController = TextEditingController();
   _SplitsTab _tab = _SplitsTab.balances;
   _BalanceFilter _filter = _BalanceFilter.all;
-  _RepaymentFilter _repaymentFilter = _RepaymentFilter.all;
   String _query = '';
   int _balancesPage = 0;
-  int _repaymentsPage = 0;
   int _historyPage = 0;
   int _pageSize = 20;
 
@@ -87,6 +101,39 @@ class _SplitsSettlementsScreenState
     }
   }
 
+  Future<void> _deleteRepaymentPayment(
+    RepaymentPaymentModel item,
+    String personName,
+  ) async {
+    final bool confirm = await showCommonConfirmDialog(
+      context: context,
+      title: 'Delete return payment?',
+      message:
+          'Remove payment of ${formatMoney(item.paymentAmountMinor, currency: ref.read(expenseDataProvider).currency)} ($personName)? Your You Owe balance will recalculate automatically.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    );
+    if (!confirm || !mounted) return;
+    try {
+      await ref
+          .read(expenseDataProvider.notifier)
+          .deleteRepaymentPayment(item.repaymentPaymentId);
+      if (mounted) {
+        final AppearancePreferencesState prefs = ref.read(
+          appearancePreferencesProvider,
+        );
+        AppFeedback.showDeleteSuccess(
+          context,
+          'Return payment deleted',
+          soundEnabled: prefs.deleteSoundEnabled,
+          vibrationEnabled: prefs.deleteVibrationEnabled,
+        );
+      }
+    } catch (error) {
+      if (mounted) AppFeedback.showError(context, '$error');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ExpenseDataState data = ref.watch(expenseDataProvider);
@@ -107,20 +154,22 @@ class _SplitsSettlementsScreenState
         })
         .toList(growable: false);
 
-    final List<SettlementModel> settlements =
-        List<SettlementModel>.of(data.settlements)..sort(
-          (SettlementModel a, SettlementModel b) =>
-              b.settlementDate.compareTo(a.settlementDate),
-        );
-    final List<SettlementModel> filteredSettlements = settlements
-        .where((SettlementModel s) {
+    final List<_HistoryRecord> combinedHistory = <_HistoryRecord>[
+      for (final SettlementModel s in data.settlements)
+        _HistoryRecord.settlement(s),
+      for (final RepaymentPaymentModel p in data.repaymentPayments)
+        _HistoryRecord.repayment(p),
+    ]..sort((_HistoryRecord a, _HistoryRecord b) => b.date.compareTo(a.date));
+
+    final List<_HistoryRecord> filteredHistory = combinedHistory
+        .where((_HistoryRecord entry) {
           if (q.isEmpty) return true;
           final String name = SharingCalculator.displayNameForId(
-            personId: s.personId,
+            personId: entry.personId,
             people: data.people,
           );
           return name.toLowerCase().contains(q) ||
-              s.note.toLowerCase().contains(q);
+              entry.note.toLowerCase().contains(q);
         })
         .toList(growable: false);
 
@@ -189,6 +238,7 @@ class _SplitsSettlementsScreenState
                         children: <Widget>[
                           Expanded(
                             child: _MetricTile(
+                              key: const Key('splits-total-you-owe'),
                               label: 'You owe',
                               value: formatMoney(
                                 summary.totalYouOweMinor,
@@ -200,6 +250,7 @@ class _SplitsSettlementsScreenState
                           const SizedBox(width: AppSpacing.x2),
                           Expanded(
                             child: _MetricTile(
+                              key: const Key('splits-total-others-owe'),
                               label: 'Others owe you',
                               value: formatMoney(
                                 summary.totalOthersOweYouMinor,
@@ -211,6 +262,7 @@ class _SplitsSettlementsScreenState
                           const SizedBox(width: AppSpacing.x2),
                           Expanded(
                             child: _MetricTile(
+                              key: const Key('splits-total-settled'),
                               label: 'Settled',
                               value: formatMoney(
                                 summary.totalSettledMinor,
@@ -233,10 +285,6 @@ class _SplitsSettlementsScreenState
                       label: Text('Balances'),
                     ),
                     ButtonSegment<_SplitsTab>(
-                      value: _SplitsTab.repayments,
-                      label: Text('Money to Return'),
-                    ),
-                    ButtonSegment<_SplitsTab>(
                       value: _SplitsTab.history,
                       label: Text('Settlements'),
                     ),
@@ -250,16 +298,12 @@ class _SplitsSettlementsScreenState
                 CommonSearchField(
                   key: const Key('splits-search-field'),
                   controller: _searchController,
-                  hintText: switch (_tab) {
-                    _SplitsTab.balances => 'Search person balance',
-                    _SplitsTab.repayments => 'Search Money to Return by person',
-                    _SplitsTab.history =>
-                      'Search settlements by person or note',
-                  },
+                  hintText: _tab == _SplitsTab.balances
+                      ? 'Search person balance'
+                      : 'Search settlements by person or note',
                   onChanged: (String v) => setState(() {
                     _query = v;
                     _balancesPage = 0;
-                    _repaymentsPage = 0;
                     _historyPage = 0;
                   }),
                 ),
@@ -275,6 +319,7 @@ class _SplitsSettlementsScreenState
                               right: AppSpacing.x2,
                             ),
                             child: ChoiceChip(
+                              key: Key('splits-filter-${f.name}'),
                               label: Text(switch (f) {
                                 _BalanceFilter.all => 'All',
                                 _BalanceFilter.oweYou => 'Owe you',
@@ -291,53 +336,14 @@ class _SplitsSettlementsScreenState
                       ],
                     ),
                   ),
-                ] else if (_tab == _SplitsTab.repayments) ...<Widget>[
-                  const SizedBox(height: AppSpacing.x2),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: <Widget>[
-                        for (final _RepaymentFilter rf
-                            in _RepaymentFilter.values)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              right: AppSpacing.x2,
-                            ),
-                            child: ChoiceChip(
-                              key: Key('repayment-filter-${rf.name}'),
-                              label: Text(switch (rf) {
-                                _RepaymentFilter.all => 'All',
-                                _RepaymentFilter.pending => 'Pending',
-                                _RepaymentFilter.partiallyPaid =>
-                                  'Partially Paid',
-                                _RepaymentFilter.paid => 'Paid',
-                              }),
-                              selected: _repaymentFilter == rf,
-                              onSelected: (_) => setState(() {
-                                _repaymentFilter = rf;
-                                _repaymentsPage = 0;
-                              }),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
                 ],
               ],
             ),
           ),
           Expanded(
-            child: switch (_tab) {
-              _SplitsTab.balances => _buildBalancesList(
-                filteredPeople,
-                data.currency,
-              ),
-              _SplitsTab.repayments => _buildRepaymentsList(data, q),
-              _SplitsTab.history => _buildSettlementHistoryList(
-                filteredSettlements,
-                data,
-              ),
-            },
+            child: _tab == _SplitsTab.balances
+                ? _buildBalancesList(filteredPeople, data.currency)
+                : _buildSettlementHistoryList(filteredHistory, data),
           ),
         ],
       ),
@@ -351,7 +357,7 @@ class _SplitsSettlementsScreenState
         child: EmptyState(
           icon: AppIcons.split,
           title: 'No shared balances here',
-          message: 'Split an expense across Paid By / Paid For in Add Expense to see balances here.',
+          message: 'Split an expense or mark repayable income from someone to track balances here.',
           actionLabel: 'Add shared expense',
           onAction: () => context.go('/add?type=expense'),
         ),
@@ -447,36 +453,10 @@ class _SplitsSettlementsScreenState
                     const SizedBox(height: 2),
                     Text(
                       'You owe ${formatMoney(item.youOweThemMinor, currency: currency)} · They owe ${formatMoney(item.theyOweYouMinor, currency: currency)}',
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: colors.textSecondary),
-                    ),
-                    Builder(
-                      builder: (BuildContext context) {
-                        final ExpenseDataState fullData = ref.read(
-                          expenseDataProvider,
-                        );
-                        final PersonIncomeSummary pInc =
-                            SharingCalculator.calculatePersonIncome(
-                              transactions: fullData.transactions,
-                              people: fullData.people,
-                              personId: item.personId,
-                            );
-                        if (!pInc.hasAnyActivity) {
-                          return const SizedBox.shrink();
-                        }
-                        return Text(
-                          'Income from: ${formatMoney(pInc.totalReceivedFromPersonMinor, currency: currency)} · Income for: ${formatMoney(pInc.totalReceivedByPersonMinor, currency: currency)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: colors.income,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        );
-                      },
                     ),
                     const SizedBox(height: 4),
                     Row(
@@ -510,7 +490,7 @@ class _SplitsSettlementsScreenState
   }
 
   Widget _buildSettlementHistoryList(
-    List<SettlementModel> items,
+    List<_HistoryRecord> items,
     ExpenseDataState data,
   ) {
     if (items.isEmpty) {
@@ -527,7 +507,7 @@ class _SplitsSettlementsScreenState
       );
     }
 
-    final PaginatedSlice<SettlementModel> slice = ListPaginator.paginate(
+    final PaginatedSlice<_HistoryRecord> slice = ListPaginator.paginate(
       items,
       pageIndex: _historyPage,
       pageSize: _pageSize,
@@ -563,27 +543,114 @@ class _SplitsSettlementsScreenState
             }),
           );
         }
-        final SettlementModel s = slice.items[index];
+        final _HistoryRecord record = slice.items[index];
         final String personName = SharingCalculator.displayNameForId(
-          personId: s.personId,
+          personId: record.personId,
           people: data.people,
         );
-        final bool inbound = s.direction == SettlementDirection.personPaidYou;
+        final SettlementModel? s = record.settlement;
+        final RepaymentPaymentModel? p = record.repaymentPayment;
         final AppThemeColors colors = context.appColors;
+
+        if (s != null) {
+          final bool inbound = s.direction == SettlementDirection.personPaidYou;
+          return SurfaceCard(
+            key: Key('settlement-history-card-${s.settlementId}'),
+            padding: const EdgeInsets.all(AppSpacing.x3),
+            child: Row(
+              children: <Widget>[
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: inbound
+                      ? colors.incomeSurface
+                      : colors.orangePillSurface,
+                  child: Icon(
+                    inbound ? AppIcons.income : AppIcons.expense,
+                    size: 18,
+                    color: inbound ? colors.income : colors.brandStart,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.x3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        s.direction.labelWithPerson(personName),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        '${formatDate(s.settlementDate)}${s.note.isNotEmpty ? ' · ${s.note}' : ''}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: colors.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.x2),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Text(
+                      formatMoney(s.amountMinor, currency: data.currency),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: inbound ? colors.income : colors.brandStart,
+                      ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        IconButton(
+                          key: Key('edit-settlement-${s.settlementId}'),
+                          tooltip: 'Edit settlement',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => showRecordSettlementSheet(
+                            context: context,
+                            ref: ref,
+                            existing: s,
+                          ),
+                          icon: const Icon(AppIcons.edit, size: 18),
+                        ),
+                        IconButton(
+                          key: Key('delete-settlement-${s.settlementId}'),
+                          tooltip: 'Delete settlement',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _deleteSettlement(s, personName),
+                          icon: Icon(
+                            AppIcons.delete,
+                            size: 18,
+                            color: colors.brandStart,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        }
+
+        final RepaymentPaymentModel pay = p!;
         return SurfaceCard(
-          key: Key('settlement-history-card-${s.settlementId}'),
+          key: Key('repayment-history-card-${pay.repaymentPaymentId}'),
+          onTap: () => context.push('/repayment/${pay.repaymentId}'),
           padding: const EdgeInsets.all(AppSpacing.x3),
           child: Row(
             children: <Widget>[
               CircleAvatar(
                 radius: 18,
-                backgroundColor: inbound
-                    ? colors.incomeSurface
-                    : colors.orangePillSurface,
+                backgroundColor: colors.orangePillSurface,
                 child: Icon(
-                  inbound ? AppIcons.income : AppIcons.expense,
+                  AppIcons.settleUp,
                   size: 18,
-                  color: inbound ? colors.income : colors.brandStart,
+                  color: colors.brandStart,
                 ),
               ),
               const SizedBox(width: AppSpacing.x3),
@@ -592,14 +659,18 @@ class _SplitsSettlementsScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      s.direction.labelWithPerson(personName),
+                      'You paid $personName (Return)',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyMedium
                           ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      '${formatDate(s.settlementDate)}${s.note.isNotEmpty ? ' · ${s.note}' : ''}',
+                      <String>[
+                        formatDate(pay.paymentDate),
+                        if (pay.paymentMethod.isNotEmpty) pay.paymentMethod,
+                        if (pay.notes.isNotEmpty) pay.notes,
+                      ].join(' · '),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall
@@ -613,31 +684,33 @@ class _SplitsSettlementsScreenState
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: <Widget>[
                   Text(
-                    formatMoney(s.amountMinor, currency: data.currency),
+                    formatMoney(
+                      pay.paymentAmountMinor,
+                      currency: data.currency,
+                    ),
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: inbound ? colors.income : colors.brandStart,
+                      color: colors.brandStart,
                     ),
                   ),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       IconButton(
-                        key: Key('edit-settlement-${s.settlementId}'),
-                        tooltip: 'Edit settlement',
+                        tooltip: 'View & edit repayment',
                         visualDensity: VisualDensity.compact,
-                        onPressed: () => showRecordSettlementSheet(
-                          context: context,
-                          ref: ref,
-                          existing: s,
-                        ),
+                        onPressed: () =>
+                            context.push('/repayment/${pay.repaymentId}'),
                         icon: const Icon(AppIcons.edit, size: 18),
                       ),
                       IconButton(
-                        key: Key('delete-settlement-${s.settlementId}'),
-                        tooltip: 'Delete settlement',
+                        key: Key(
+                          'delete-repayment-pay-${pay.repaymentPaymentId}',
+                        ),
+                        tooltip: 'Delete return payment',
                         visualDensity: VisualDensity.compact,
-                        onPressed: () => _deleteSettlement(s, personName),
+                        onPressed: () =>
+                            _deleteRepaymentPayment(pay, personName),
                         icon: Icon(
                           AppIcons.delete,
                           size: 18,
@@ -654,260 +727,6 @@ class _SplitsSettlementsScreenState
       },
     );
   }
-
-  Widget _buildRepaymentsList(ExpenseDataState data, String q) {
-    final List<RepaymentModel> allRepayments = data.repayments;
-    int totalPending = 0;
-    int totalPartiallyPaid = 0;
-    int totalPaid = 0;
-    for (final RepaymentModel r in allRepayments) {
-      switch (r.status) {
-        case RepaymentStatus.pending:
-          totalPending += r.remainingAmountMinor;
-          break;
-        case RepaymentStatus.partiallyPaid:
-          totalPartiallyPaid += r.remainingAmountMinor;
-          break;
-        case RepaymentStatus.paid:
-          totalPaid += r.returnedAmountMinor;
-          break;
-      }
-    }
-
-    final List<RepaymentModel> filtered =
-        allRepayments
-            .where((RepaymentModel r) {
-              final bool statusOk = switch (_repaymentFilter) {
-                _RepaymentFilter.all => true,
-                _RepaymentFilter.pending => r.status == RepaymentStatus.pending,
-                _RepaymentFilter.partiallyPaid =>
-                  r.status == RepaymentStatus.partiallyPaid,
-                _RepaymentFilter.paid => r.status == RepaymentStatus.paid,
-              };
-              if (!statusOk) return false;
-              if (q.isNotEmpty) {
-                final String personName = SharingCalculator.displayNameForId(
-                  personId: r.personId,
-                  people: data.people,
-                );
-                if (!personName.toLowerCase().contains(q)) return false;
-              }
-              return true;
-            })
-            .toList(growable: false)
-          ..sort(
-            (RepaymentModel a, RepaymentModel b) =>
-                b.updatedAt.compareTo(a.updatedAt),
-          );
-
-    if (filtered.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.all(AppSpacing.x4),
-        children: <Widget>[
-          _RepaymentSummaryRow(
-            pendingMinor: totalPending,
-            partialMinor: totalPartiallyPaid,
-            paidMinor: totalPaid,
-            currency: data.currency,
-          ),
-          const SizedBox(height: AppSpacing.x3),
-          EmptyState(
-            icon: AppIcons.settleUp,
-            title: 'No repayments to track',
-            message: 'When adding Income from someone, choose "Yes, Return" to track money you need to return.',
-            actionLabel: 'Add Income',
-            onAction: () => context.go('/add?type=income'),
-          ),
-        ],
-      );
-    }
-
-    final PaginatedSlice<RepaymentModel> slice = ListPaginator.paginate(
-      filtered,
-      pageIndex: _repaymentsPage,
-      pageSize: _pageSize,
-    );
-
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.x4,
-        AppSpacing.x1,
-        AppSpacing.x4,
-        96,
-      ),
-      itemCount: slice.items.length + 2,
-      separatorBuilder: (BuildContext context, int index) =>
-          const SizedBox(height: AppSpacing.x2),
-      itemBuilder: (BuildContext context, int index) {
-        if (index == 0) {
-          return _RepaymentSummaryRow(
-            pendingMinor: totalPending,
-            partialMinor: totalPartiallyPaid,
-            paidMinor: totalPaid,
-            currency: data.currency,
-          );
-        }
-        if (index == slice.items.length + 1) {
-          return AppPaginationBar(
-            key: const Key('splits-repayments-pagination-bar'),
-            currentPage: slice.pageIndex,
-            totalPages: slice.totalPages,
-            totalItems: slice.totalItems,
-            pageSize: slice.pageSize,
-            startOrdinal: slice.startOrdinal,
-            endOrdinal: slice.endOrdinal,
-            onPageSelected: (int page) =>
-                setState(() => _repaymentsPage = page),
-            onPageSizeChanged: (int size) => setState(() {
-              _pageSize = size;
-              _repaymentsPage = 0;
-            }),
-          );
-        }
-        final RepaymentModel rep = slice.items[index - 1];
-        final String personName = SharingCalculator.displayNameForId(
-          personId: rep.personId,
-          people: data.people,
-        );
-        final ExpenseTransaction? sourceTx = data.transactions
-            .where(
-              (ExpenseTransaction t) => t.id == rep.sourceIncomeTransactionId,
-            )
-            .firstOrNull;
-        final List<RepaymentPaymentModel> repPayments =
-            data.repaymentPayments
-                .where(
-                  (RepaymentPaymentModel p) => p.repaymentId == rep.repaymentId,
-                )
-                .toList(growable: false)
-              ..sort(
-                (RepaymentPaymentModel a, RepaymentPaymentModel b) =>
-                    b.paymentDate.compareTo(a.paymentDate),
-              );
-        final DateTime? lastPayDate = repPayments.isNotEmpty
-            ? repPayments.first.paymentDate
-            : null;
-        final (Color bg, Color fg) = switch (rep.status) {
-          RepaymentStatus.pending => (
-            context.appColors.orangePillSurface,
-            context.appColors.brandStart,
-          ),
-          RepaymentStatus.partiallyPaid => (
-            context.appColors.amberPillSurface,
-            context.appColors.amberPillText,
-          ),
-          RepaymentStatus.paid => (
-            context.appColors.incomeSurface,
-            context.appColors.income,
-          ),
-        };
-
-        return SurfaceCard(
-          key: Key('repayment-card-${rep.repaymentId}'),
-          onTap: () => context.push('/repayment/${rep.repaymentId}'),
-          padding: const EdgeInsets.all(AppSpacing.x3),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      personName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                    child: Text(
-                      rep.status.label,
-                      style: TextStyle(
-                        color: fg,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.x1),
-              Text(
-                'Remaining: ${formatMoney(rep.remainingAmountMinor, currency: data.currency)} · '
-                'Returned: ${formatMoney(rep.returnedAmountMinor, currency: data.currency)} of '
-                '${formatMoney(rep.originalAmountMinor, currency: data.currency)}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: context.appColors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'Income date: ${sourceTx != null ? formatDate(sourceTx.occurredAt) : 'Recorded'}'
-                '${lastPayDate != null ? ' · Last repayment: ${formatDate(lastPayDate)}' : ''}',
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: context.appColors.textSecondary),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _RepaymentSummaryRow extends StatelessWidget {
-  const _RepaymentSummaryRow({
-    required this.pendingMinor,
-    required this.partialMinor,
-    required this.paidMinor,
-    required this.currency,
-  });
-
-  final int pendingMinor;
-  final int partialMinor;
-  final int paidMinor;
-  final String currency;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: _MetricTile(
-            label: 'Pending',
-            value: formatMoney(pendingMinor, currency: currency),
-            color: context.appColors.brandStart,
-          ),
-        ),
-        const SizedBox(width: AppSpacing.x2),
-        Expanded(
-          child: _MetricTile(
-            label: 'Partially Paid',
-            value: formatMoney(partialMinor, currency: currency),
-            color: context.appColors.amberPillText,
-          ),
-        ),
-        const SizedBox(width: AppSpacing.x2),
-        Expanded(
-          child: _MetricTile(
-            label: 'Total Paid',
-            value: formatMoney(paidMinor, currency: currency),
-            color: context.appColors.income,
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _MetricTile extends StatelessWidget {
@@ -915,6 +734,7 @@ class _MetricTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.color,
+    super.key,
   });
 
   final String label;

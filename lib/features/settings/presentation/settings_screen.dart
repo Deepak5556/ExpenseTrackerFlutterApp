@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/config/app_info.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/theme/app_icons.dart';
@@ -31,6 +32,7 @@ import 'notifications_screen.dart';
 import 'privacy_screen.dart';
 import 'profile_screen.dart';
 import 'salary_screen.dart';
+import 'testing_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -106,6 +108,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final NotificationSettingsState notifSettings = ref.watch(
       notificationSettingsControllerProvider,
     );
+    final AppInfo appInfo =
+        ref.watch(appInfoProvider).value ?? AppInfo.fallback();
     final int unreadNotifications = ref
         .watch(notificationCenterProvider)
         .unreadCount;
@@ -148,7 +152,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       'security privacy policy data storage permissions google drive',
     );
     final bool showAbout = _matches(
-      'about kanakupillai version 1.0.0 app info license',
+      'about kanakupillai version ${appInfo.version} build ${appInfo.buildNumber} testing diagnostics app info license',
     );
 
     final bool anyMatch =
@@ -464,39 +468,107 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             if (showAbout)
               SettingsSectionCard(
                 title: 'About',
-                child: Row(
+                child: Column(
                   children: <Widget>[
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        gradient: colors.brandGradient,
-                        borderRadius: BorderRadius.circular(AppRadius.tile - 4),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.account_balance_wallet_rounded,
-                        color: Colors.white,
-                        size: 20,
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.x2),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              gradient: colors.brandGradient,
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.tile - 4,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.account_balance_wallet_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.x3),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Kanakupillai',
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Personal Expense Tracker synced with your Google Drive & Sheets',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: colors.textSecondary),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.x3),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.x2,
+                      ),
+                      child: Row(
                         children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              'App Version',
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: colors.textSecondary),
+                            ),
+                          ),
                           Text(
-                            'Kanakupillai',
+                            appInfo.version,
+                            key: const Key('settings-about-version'),
                             style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(fontWeight: FontWeight.w700),
                           ),
-                          const SizedBox(height: 2),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.x2,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              'Build Number',
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: colors.textSecondary),
+                            ),
+                          ),
                           Text(
-                            'Version 1.0.0 · Personal Expense Tracker synced with your Google Drive & Sheets',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.textSecondary),
+                            appInfo.buildNumber,
+                            key: const Key('settings-about-build'),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    SettingsNavigationTile(
+                      key: const Key('settings-testing-tile'),
+                      icon: Icons.fact_check_outlined,
+                      title: 'Testing',
+                      subtitle:
+                          'Version v${appInfo.version} (${appInfo.buildNumber}) · Diagnostics & runtime status',
+                      onTap: () => _pushOrNavigate(
+                        context,
+                        '/testing',
+                        const TestingScreen(),
                       ),
                     ),
                   ],

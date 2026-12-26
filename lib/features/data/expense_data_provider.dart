@@ -104,11 +104,19 @@ final Provider<SharingDashboardSummary> sharingSummaryProvider =
       final List<PersonModel> people = ref.watch(
         expenseDataProvider.select((ExpenseDataState s) => s.people),
       );
+      final List<RepaymentModel> repayments = ref.watch(
+        expenseDataProvider.select((ExpenseDataState s) => s.repayments),
+      );
+      final List<RepaymentPaymentModel> repaymentPayments = ref.watch(
+        expenseDataProvider.select((ExpenseDataState s) => s.repaymentPayments),
+      );
       return SharingCalculator.calculateBalances(
         transactions: transactions,
         allocations: allocations,
         settlements: settlements,
         people: people,
+        repayments: repayments,
+        repaymentPayments: repaymentPayments,
       );
     });
 
@@ -1899,6 +1907,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
           allocations: state.allocations,
           settlements: state.settlements,
           people: state.people,
+          repayments: state.repayments,
+          repaymentPayments: state.repaymentPayments,
         );
     final PersonBalanceSummary? personSummary = currentSummary.summaryForPerson(
       personId,
@@ -1910,6 +1920,135 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       throw FormatException(
         'Amount exceeds the outstanding balance of ${(maxAllowed / 100).toStringAsFixed(2)}.',
       );
+    }
+
+    // Route `youPaidPerson` portions against repayable income obligations
+    // cleanly into RepaymentPaymentModel without creating duplicate expenses/settlements.
+    if (direction == SettlementDirection.youPaidPerson) {
+      final String cleanRelatedTx = relatedTransactionId.trim();
+      final List<RepaymentModel> openRepayments =
+          state.repayments
+              .where(
+                (RepaymentModel r) =>
+                    r.personId.trim() == personId.trim() &&
+                    r.remainingAmountMinor > 0,
+              )
+              .toList(growable: false)
+            ..sort(
+              (RepaymentModel a, RepaymentModel b) =>
+                  a.createdAt.compareTo(b.createdAt),
+            );
+
+      if (openRepayments.isNotEmpty) {
+        final RepaymentModel? targetedRep = cleanRelatedTx.isEmpty
+            ? null
+            : openRepayments
+                  .where(
+                    (RepaymentModel r) =>
+                        r.sourceIncomeTransactionId.trim() == cleanRelatedTx ||
+                        r.repaymentId.trim() == cleanRelatedTx,
+                  )
+                  .firstOrNull;
+        if (targetedRep != null) {
+          await recordRepaymentPayment(
+            repaymentId: targetedRep.repaymentId,
+            amountMinor: amountMinor,
+            paymentDate: settlementDate,
+            notes: note.trim(),
+          );
+          return SettlementModel(
+            settlementId: 'rpay-link-${targetedRep.repaymentId}',
+            personId: personId,
+            amountMinor: amountMinor,
+            direction: direction,
+            settlementDate: settlementDate,
+            note: note.trim(),
+            relatedTransactionId: targetedRep.sourceIncomeTransactionId,
+            createdAt: DateTime.now().toUtc().toIso8601String(),
+          );
+        }
+
+        final SharingDashboardSummary expenseOnlySummary =
+            SharingCalculator.calculateBalances(
+              transactions: state.transactions
+                  .where(
+                    (exp.ExpenseTransaction t) =>
+                        t.incomeRelationshipType !=
+                        exp.IncomeRelationshipType.repayable,
+                  )
+                  .toList(growable: false),
+              allocations: state.allocations,
+              settlements: state.settlements,
+              people: state.people,
+            );
+        final int expensePayableRemaining =
+            expenseOnlySummary.summaryForPerson(personId)?.youOweThemMinor ?? 0;
+
+        if (amountMinor > expensePayableRemaining) {
+          int remainingForRepayments = amountMinor - expensePayableRemaining;
+          SettlementModel? createdExpenseSettlement;
+          if (expensePayableRemaining > 0) {
+            createdExpenseSettlement = SettlementModel(
+              settlementId: (settlementIdOverride?.trim().isNotEmpty ?? false)
+                  ? settlementIdOverride!.trim()
+                  : 'set-${const Uuid().v4().substring(0, 12)}',
+              personId: personId,
+              amountMinor: expensePayableRemaining,
+              direction: direction,
+              settlementDate: settlementDate,
+              note: note.trim(),
+              relatedTransactionId: cleanRelatedTx,
+              createdAt: DateTime.now().toUtc().toIso8601String(),
+            );
+            final List<SettlementModel> next = <SettlementModel>[
+              ...state.settlements,
+              createdExpenseSettlement,
+            ];
+            if (state.isConnected) {
+              await _runSaving(() async {
+                await _repository.addSettlementRecord(
+                  createdExpenseSettlement!,
+                );
+                state = state.copyWith(
+                  settlements: next,
+                  syncStatus: SyncStatus.synced,
+                );
+                await _persistFinancialCache();
+              });
+            } else {
+              state = state.copyWith(settlements: next);
+            }
+          }
+
+          for (final RepaymentModel rep in openRepayments) {
+            if (remainingForRepayments <= 0) break;
+            final int apply = remainingForRepayments <= rep.remainingAmountMinor
+                ? remainingForRepayments
+                : rep.remainingAmountMinor;
+            if (apply <= 0) continue;
+            await recordRepaymentPayment(
+              repaymentId: rep.repaymentId,
+              amountMinor: apply,
+              paymentDate: settlementDate,
+              notes: note.trim(),
+            );
+            remainingForRepayments -= apply;
+          }
+
+          return createdExpenseSettlement ??
+              SettlementModel(
+                settlementId: 'rpay-link-${openRepayments.first.repaymentId}',
+                personId: personId,
+                amountMinor: amountMinor,
+                direction: direction,
+                settlementDate: settlementDate,
+                note: note.trim(),
+                relatedTransactionId:
+                    openRepayments.first.sourceIncomeTransactionId,
+                createdAt: DateTime.now().toUtc().toIso8601String(),
+              );
+        }
+      }
     }
 
     final SettlementModel created = SettlementModel(
@@ -1958,6 +2097,8 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
           allocations: state.allocations,
           settlements: withoutTarget,
           people: state.people,
+          repayments: state.repayments,
+          repaymentPayments: state.repaymentPayments,
         );
     final PersonBalanceSummary? personSummary = summaryWithout.summaryForPerson(
       updated.personId,

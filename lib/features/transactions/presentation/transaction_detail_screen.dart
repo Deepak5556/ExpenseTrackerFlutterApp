@@ -452,8 +452,8 @@ class _TransactionDetailScreenState
                                         )
                                         .firstOrNull;
                                     final String repInfo = rep == null
-                                        ? 'Repayable (Money to Return)'
-                                        : '${rep.status.label} · Remaining ${formatMoney(rep.remainingAmountMinor, currency: data.currency)}';
+                                        ? 'Repayable (Included in Settlements · You Owe)'
+                                        : '${rep.status.label} · Remaining ${formatMoney(rep.remainingAmountMinor, currency: data.currency)} (You Owe)';
                                     return _DetailRow(
                                       label: 'Repayment Status',
                                       value: repInfo,

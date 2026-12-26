@@ -22,6 +22,7 @@ import '../features/settings/presentation/profile_screen.dart';
 import '../features/settings/presentation/privacy_screen.dart';
 import '../features/settings/presentation/spreadsheet_selection_screen.dart';
 import '../features/settings/presentation/salary_screen.dart';
+import '../features/settings/presentation/testing_screen.dart';
 import '../features/splits/presentation/person_split_detail_screen.dart';
 import '../features/splits/presentation/repayment_detail_screen.dart';
 import '../features/splits/presentation/splits_settlements_screen.dart';
@@ -375,6 +376,11 @@ GoRouter createAppRouter({
           const AppearanceSettingsScreen(),
           secondaryBackToHome: true,
         ),
+      ),
+      GoRoute(
+        path: '/testing',
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            _fadePage(state, const TestingScreen(), secondaryBackToHome: true),
       ),
     ],
   );

@@ -561,6 +561,24 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
             externalIncomePersonId.isNotEmpty)
         ? _incomeRelationshipType
         : IncomeRelationshipType.ordinary;
+    if (old.type == TransactionType.income &&
+        effectiveRelType != IncomeRelationshipType.repayable) {
+      final bool hasExistingRepayments = data.repayments.any(
+        (r) =>
+            r.sourceIncomeTransactionId.trim() == old.id.trim() &&
+            r.returnedAmountMinor > 0,
+      );
+      if (hasExistingRepayments) {
+        final bool confirmed = await AppFeedback.showConfirmationDialog(
+          context,
+          title: 'Remove repayment history?',
+          message: 'This income already has recorded return payments under Settlements -> You Owe. Changing it to non-repayable will also delete its repayment history.',
+          confirmLabel: 'Confirm & Update',
+          isDestructive: true,
+        );
+        if (!confirmed || !mounted) return false;
+      }
+    }
     final String plannedSettlementId =
         effectiveRelType == IncomeRelationshipType.settlementRepayment
         ? (_relatedSettlementId.isNotEmpty

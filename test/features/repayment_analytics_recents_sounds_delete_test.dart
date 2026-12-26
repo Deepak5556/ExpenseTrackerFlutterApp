@@ -348,7 +348,7 @@ void main() {
     });
 
     testWidgets(
-      'Money to Return tab, RepaymentDetailScreen Return Payment flow, and PersonSplitDetailScreen separated sections work cleanly',
+      'Unified You Owe settlement, RepaymentDetailScreen Return Payment flow, and PersonSplitDetailScreen separated sections work cleanly',
       (WidgetTester tester) async {
         final ExpenseTransaction sourceInc = ExpenseTransaction(
           id: 'inc-ui-1',
@@ -418,13 +418,26 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Money to Return'));
-        await tester.pumpAndSettle();
+        expect(find.text('Money to Return'), findsNothing);
+        expect(find.byKey(const Key('splits-total-you-owe')), findsOneWidget);
         expect(
-          find.byKey(const Key('repayment-card-rep-inc-ui-1')),
+          find.descendant(
+            of: find.byKey(const Key('splits-total-you-owe')),
+            matching: find.text('₹200'),
+          ),
           findsOneWidget,
         );
-        expect(find.text('Pending'), findsWidgets);
+        expect(
+          find.byKey(const Key('splits-person-card-p-adi')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('splits-person-card-p-adi')),
+            matching: find.text('You owe ₹200'),
+          ),
+          findsOneWidget,
+        );
 
         await tester.pumpWidget(
           ProviderScope(
@@ -468,13 +481,9 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('person-repayments-card')),
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('person-repayments-card')), findsOneWidget);
+        expect(find.text('You owe Adithyan ₹200'), findsOneWidget);
+        expect(find.text('SHARED & REPAYABLE HISTORY'), findsOneWidget);
+        expect(find.text('Cash Loan'), findsNWidgets(2));
       },
     );
   });
