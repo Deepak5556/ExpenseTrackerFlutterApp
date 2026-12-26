@@ -50,6 +50,7 @@ app.*.map.json
 # Local Android configuration and credentials
 /android/local.properties
 /android/key.properties
+/android/keystore/
 **/google-services.json
 *.jks
 *.keystore
