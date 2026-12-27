@@ -9,6 +9,7 @@ import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/utils/window_size_class.dart';
+import '../../../services/google_auth_service.dart';
 import '../../data/expense_data_provider.dart';
 import '../../data/spreadsheet_connection_provider.dart';
 import '../auth_controller.dart';
@@ -420,6 +421,9 @@ class LoginScreen extends ConsumerWidget {
       _ => null,
     };
     final bool isAuthorization = state is AuthNeedsAuthorization;
+    final AuthDiagnosticSnapshot? diagnostic = failure == null
+        ? null
+        : ref.read(googleAuthServiceProvider).diagnosticsSnapshot;
 
     return Scaffold(
       body: LayoutBuilder(
@@ -484,6 +488,7 @@ class LoginScreen extends ConsumerWidget {
                             child: _LoginForm(
                               isAuthorization: isAuthorization,
                               failure: failure,
+                              diagnostic: diagnostic,
                               state: state,
                               controller: controller,
                             ),
@@ -563,6 +568,7 @@ class LoginScreen extends ConsumerWidget {
                             child: _LoginForm(
                               isAuthorization: isAuthorization,
                               failure: failure,
+                              diagnostic: diagnostic,
                               state: state,
                               controller: controller,
                             ),
@@ -585,12 +591,14 @@ class _LoginForm extends StatelessWidget {
   const _LoginForm({
     required this.isAuthorization,
     required this.failure,
+    required this.diagnostic,
     required this.state,
     required this.controller,
   });
 
   final bool isAuthorization;
   final AuthFailure? failure;
+  final AuthDiagnosticSnapshot? diagnostic;
   final AuthState state;
   final AuthController controller;
 
@@ -624,9 +632,21 @@ class _LoginForm extends StatelessWidget {
               color: colors.errorSurface,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Text(
-              failure!.message,
-              style: TextStyle(color: colors.error),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(failure!.message, style: TextStyle(color: colors.error)),
+                if (diagnostic != null &&
+                    diagnostic!.stage != 'idle') ...<Widget>[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Stage: ${diagnostic!.stage} · Code: ${diagnostic!.googleSignInErrorCode} · ID token: ${diagnostic!.idTokenReceived == true ? 'Yes' : 'No'}',
+                    key: const Key('login-auth-diagnostic-line'),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.error),
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 12),
@@ -696,6 +716,13 @@ class _LoginForm extends StatelessWidget {
                   ),
           ),
         ),
+        if (isAuthorization && !state.isBusy) ...<Widget>[
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: controller.signOut,
+            child: const Text('Use a different Google account'),
+          ),
+        ],
         const SizedBox(height: 14),
         Text(
           'Your spreadsheet stays in your Google Drive. We only request access when needed.',

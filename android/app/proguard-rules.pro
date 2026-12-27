@@ -16,6 +16,10 @@
 # Keep Google Play Services / Credential Manager / AdMob entry points & annotations.
 -keepattributes *Annotation*
 -keep class com.app.tracker.expense_journal_budget.** { *; }
+-keep class io.flutter.plugins.googlesignin.** { *; }
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class com.google.android.gms.auth.** { *; }
 -keepclassmembers class * {
     @androidx.annotation.Keep *;
 }

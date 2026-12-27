@@ -11,6 +11,7 @@ import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../services/ads_service.dart';
 import '../../../services/connectivity_monitor.dart';
+import '../../../services/google_auth_service.dart';
 import '../../data/expense_data_provider.dart';
 import '../notification_settings_controller.dart';
 import 'navigation_settings_screen.dart';
@@ -96,6 +97,9 @@ class _TestingScreenState extends ConsumerState<TestingScreen> {
     final AppInfo info = appInfoAsync.value ?? AppInfo.fallback();
     final AdsServiceState adsState = ref.watch(adsServiceProvider);
     final ExpenseDataState data = ref.watch(expenseDataProvider);
+    final AuthDiagnosticSnapshot authDiag = ref
+        .read(googleAuthServiceProvider)
+        .diagnosticsSnapshot;
     final NotificationSettingsState notif = ref.watch(
       notificationSettingsControllerProvider,
     );
@@ -165,6 +169,58 @@ class _TestingScreenState extends ConsumerState<TestingScreen> {
                   _DiagRow(
                     label: 'Reminder Permission',
                     value: notif.permissionState.name,
+                  ),
+                ],
+              ),
+            ),
+            SettingsSectionCard(
+              title: 'Authentication Diagnostics',
+              child: Column(
+                children: <Widget>[
+                  _DiagRow(
+                    label: 'Web Client ID',
+                    value: authDiag.serverClientIdConfigured
+                        ? 'Configured (${authDiag.serverClientIdSource})'
+                        : 'Missing / Invalid',
+                    statusOk: authDiag.serverClientIdConfigured,
+                    valueKey: const Key('testing-auth-client-config'),
+                  ),
+                  const Divider(height: 1),
+                  _DiagRow(label: 'Auth Stage', value: authDiag.stage),
+                  const Divider(height: 1),
+                  _DiagRow(
+                    label: 'Auth Error Code',
+                    value: authDiag.googleSignInErrorCode,
+                  ),
+                  const Divider(height: 1),
+                  _DiagRow(
+                    label: 'ID Token Received',
+                    value: authDiag.idTokenReceived == null
+                        ? 'Not checked'
+                        : (authDiag.idTokenReceived! ? 'Yes' : 'No'),
+                  ),
+                  const Divider(height: 1),
+                  _DiagRow(
+                    label: 'Drive Scope Granted',
+                    value: authDiag.scopesGranted == null
+                        ? 'Not checked'
+                        : (authDiag.scopesGranted! ? 'Yes' : 'No'),
+                  ),
+                  const Divider(height: 1),
+                  _DiagRow(
+                    label: 'Drive Verification',
+                    value: authDiag.driveAccessOk == null
+                        ? 'Not checked'
+                        : (authDiag.driveAccessOk! ? 'Passed' : 'Failed'),
+                    statusOk: authDiag.driveAccessOk,
+                  ),
+                  const Divider(height: 1),
+                  _DiagRow(
+                    label: 'Sheets Access',
+                    value: authDiag.sheetsAccessOk == null
+                        ? 'Not checked'
+                        : (authDiag.sheetsAccessOk! ? 'Passed' : 'Failed'),
+                    statusOk: authDiag.sheetsAccessOk,
                   ),
                 ],
               ),

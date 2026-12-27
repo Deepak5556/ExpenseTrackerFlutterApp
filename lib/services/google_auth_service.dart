@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis_auth/googleapis_auth.dart' as google_auth;
 
+import '../core/errors/app_failure.dart' show sanitizeLogMessage;
 import '../core/errors/auth_failure.dart';
 
 const List<String> googleDriveFileScopes = <String>[
@@ -88,6 +89,81 @@ class RestoredGoogleAccount implements GoogleSignInAccount {
       GoogleSignIn.instance.authorizationClient;
 }
 
+/// Safe, non-sensitive OAuth diagnostic telemetry kept strictly in memory.
+///
+/// SECURITY: Never stores access tokens, refresh tokens, ID tokens, OAuth
+/// client secrets, emails, or personal financial data.
+@immutable
+class AuthDiagnosticSnapshot {
+  const AuthDiagnosticSnapshot({
+    this.stage = 'idle',
+    this.exceptionType = 'None',
+    this.googleSignInErrorCode = 'None',
+    this.failureCategory = 'none',
+    this.idTokenReceived,
+    this.scopesGranted,
+    this.driveAccessOk,
+    this.sheetsAccessOk,
+    this.serverClientIdConfigured = true,
+    this.serverClientIdSource = 'default',
+    this.updatedAt,
+  });
+
+  final String stage;
+  final String exceptionType;
+  final String googleSignInErrorCode;
+  final String failureCategory;
+  final bool? idTokenReceived;
+  final bool? scopesGranted;
+  final bool? driveAccessOk;
+  final bool? sheetsAccessOk;
+  final bool serverClientIdConfigured;
+  final String serverClientIdSource;
+  final DateTime? updatedAt;
+
+  AuthDiagnosticSnapshot copyWith({
+    String? stage,
+    String? exceptionType,
+    String? googleSignInErrorCode,
+    String? failureCategory,
+    bool? idTokenReceived,
+    bool clearIdToken = false,
+    bool? scopesGranted,
+    bool clearScopesGranted = false,
+    bool? driveAccessOk,
+    bool clearDriveAccess = false,
+    bool? sheetsAccessOk,
+    bool clearSheetsAccess = false,
+    bool? serverClientIdConfigured,
+    String? serverClientIdSource,
+    DateTime? updatedAt,
+  }) {
+    return AuthDiagnosticSnapshot(
+      stage: stage ?? this.stage,
+      exceptionType: exceptionType ?? this.exceptionType,
+      googleSignInErrorCode:
+          googleSignInErrorCode ?? this.googleSignInErrorCode,
+      failureCategory: failureCategory ?? this.failureCategory,
+      idTokenReceived: clearIdToken
+          ? null
+          : (idTokenReceived ?? this.idTokenReceived),
+      scopesGranted: clearScopesGranted
+          ? null
+          : (scopesGranted ?? this.scopesGranted),
+      driveAccessOk: clearDriveAccess
+          ? null
+          : (driveAccessOk ?? this.driveAccessOk),
+      sheetsAccessOk: clearSheetsAccess
+          ? null
+          : (sheetsAccessOk ?? this.sheetsAccessOk),
+      serverClientIdConfigured:
+          serverClientIdConfigured ?? this.serverClientIdConfigured,
+      serverClientIdSource: serverClientIdSource ?? this.serverClientIdSource,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+}
+
 /// Keeps Google credentials in the platform sign-in SDK. No token is persisted
 /// by this app or included in logs, errors, or UI.
 class GoogleAuthService {
@@ -107,8 +183,10 @@ class GoogleAuthService {
   static StreamSubscription<GoogleSignInAuthenticationEvent>? _events;
   static GoogleSignInClientAuthorization? _startupRestoredAuth;
   static String? _lastAccessToken;
+  static AuthDiagnosticSnapshot _diagnostics = const AuthDiagnosticSnapshot();
 
   GoogleSignInAccount? get account => _account;
+  AuthDiagnosticSnapshot get diagnosticsSnapshot => _diagnostics;
   Stream<GoogleSignInAuthenticationEvent> get authenticationEvents =>
       _signIn.authenticationEvents;
 
@@ -120,8 +198,26 @@ class GoogleAuthService {
     _account = null;
     _startupRestoredAuth = null;
     _lastAccessToken = null;
+    _diagnostics = const AuthDiagnosticSnapshot();
     unawaited(_events?.cancel());
     _events = null;
+  }
+
+  void recordSheetsDiagnostics({required bool ok, Object? error}) {
+    final AuthDiagnosticSnapshot prev = _diagnostics;
+    _diagnostics = prev.copyWith(
+      stage: ok ? prev.stage : 'sheets_access',
+      sheetsAccessOk: ok,
+      exceptionType: ok ? 'None' : error?.runtimeType.toString() ?? 'Unknown',
+      failureCategory: ok ? 'none' : 'sheets_failed',
+      updatedAt: DateTime.now(),
+    );
+    if (!ok && kDebugMode && error != null) {
+      debugPrint(
+        'GoogleAuthDiag [stage=sheets_access type=${error.runtimeType}] '
+        '${sanitizeLogMessage(error)}',
+      );
+    }
   }
 
   Future<void> initialize() {
@@ -132,18 +228,34 @@ class GoogleAuthService {
   }
 
   Future<void> _initialize() async {
-    const String envServerClientId = String.fromEnvironment(
+    final String envServerClientId = const String.fromEnvironment(
       'GOOGLE_SERVER_CLIENT_ID',
-    );
-    final String serverClientId = envServerClientId.isNotEmpty
+    ).trim();
+    final bool usesEnv = envServerClientId.isNotEmpty;
+    final String serverClientId = usesEnv
         ? envServerClientId
         : _defaultGoogleServerClientId;
-    if (serverClientId.isNotEmpty &&
-        serverClientId.endsWith('.apps.googleusercontent.com')) {
-      await _signIn.initialize(serverClientId: serverClientId);
-    } else {
-      await _signIn.initialize();
+    final bool validServerClientId =
+        serverClientId.isNotEmpty &&
+        serverClientId.endsWith('.apps.googleusercontent.com');
+    _diagnostics = _diagnostics.copyWith(
+      stage: 'initialize',
+      serverClientIdConfigured: validServerClientId,
+      serverClientIdSource: usesEnv ? 'dart-define' : 'default',
+      updatedAt: DateTime.now(),
+    );
+    if (!validServerClientId) {
+      final AuthFailure configFailure = const AuthConfigurationFailure(
+        'Google authentication configuration error: missing or invalid Web OAuth Client ID.',
+      );
+      _recordFailureDiagnostics(
+        stage: 'initialize',
+        error: configFailure,
+        mapped: configFailure,
+      );
+      throw configFailure;
     }
+    await _signIn.initialize(serverClientId: serverClientId);
     _events ??= _signIn.authenticationEvents.listen(
       (GoogleSignInAuthenticationEvent event) {
         _account = switch (event) {
@@ -151,9 +263,19 @@ class GoogleAuthService {
           GoogleSignInAuthenticationEventSignOut() => null,
         };
       },
-      onError: (Object _) {
-        // Deliberately omit exception details: some native errors may contain
-        // credential material. The controller exposes a safe, typed message.
+      onError: (Object error) {
+        // Deliberately omit token/credential details from UI errors, and never
+        // overwrite a more specific failure stage already captured synchronously.
+        if (_diagnostics.failureCategory != 'none' &&
+            (_diagnostics.stage == 'authenticate' ||
+                _diagnostics.stage == 'request_scopes')) {
+          return;
+        }
+        _recordFailureDiagnostics(
+          stage: 'auth_events',
+          error: error,
+          mapped: const AuthUnknownFailure(),
+        );
       },
     );
   }
@@ -299,19 +421,49 @@ class GoogleAuthService {
 
     try {
       _startupRestoredAuth = null;
-      _account = await _signIn.authenticate();
-      return _account!;
-    } on GoogleSignInException catch (error) {
-      debugPrint('Google Sign-In code: ${error.code}');
-
-      throw _mapFailure(error);
-    } on SocketException {
-      throw const AuthNetworkFailure();
-    } catch (error) {
-      debugPrint(
-        'Google Sign-In unexpected failure type: ${error.runtimeType}',
+      _diagnostics = _diagnostics.copyWith(
+        stage: 'authenticate',
+        exceptionType: 'None',
+        googleSignInErrorCode: 'None',
+        failureCategory: 'none',
+        updatedAt: DateTime.now(),
       );
-      throw _mapFailure(error);
+      final GoogleSignInAccount user = await _signIn.authenticate();
+      final bool hasIdToken =
+          (user.authentication.idToken?.isNotEmpty ?? false);
+      if (!hasIdToken) {
+        _account = null;
+        const AuthFailure missingToken = AuthMissingIdTokenFailure();
+        _diagnostics = _diagnostics.copyWith(idTokenReceived: false);
+        _recordFailureDiagnostics(
+          stage: 'authenticate',
+          error: missingToken,
+          mapped: missingToken,
+        );
+        throw missingToken;
+      }
+      _account = user;
+      _diagnostics = _diagnostics.copyWith(
+        stage: 'authenticate',
+        idTokenReceived: true,
+        exceptionType: 'None',
+        googleSignInErrorCode: 'None',
+        failureCategory: 'none',
+        updatedAt: DateTime.now(),
+      );
+      return user;
+    } on GoogleSignInException catch (error) {
+      final AuthFailure mapped = _mapFailure(error, stage: 'authenticate');
+      _diagnostics = _diagnostics.copyWith(idTokenReceived: false);
+      throw mapped;
+    } on SocketException catch (error) {
+      final AuthFailure mapped = _mapFailure(error, stage: 'authenticate');
+      _diagnostics = _diagnostics.copyWith(idTokenReceived: false);
+      throw mapped;
+    } catch (error) {
+      final AuthFailure mapped = _mapFailure(error, stage: 'authenticate');
+      _diagnostics = _diagnostics.copyWith(idTokenReceived: false);
+      throw mapped;
     }
   }
 
@@ -405,8 +557,20 @@ class GoogleAuthService {
             promptIfUnauthorized: true,
           );
       if (prompted == null) {
-        throw const AuthScopeDenied();
+        const AuthFailure denied = AuthScopeDenied();
+        _diagnostics = _diagnostics.copyWith(scopesGranted: false);
+        _recordFailureDiagnostics(
+          stage: 'request_scopes',
+          error: denied,
+          mapped: denied,
+        );
+        throw denied;
       }
+      _diagnostics = _diagnostics.copyWith(
+        stage: 'request_scopes',
+        scopesGranted: prompted.accessToken.isNotEmpty,
+        updatedAt: DateTime.now(),
+      );
       return prompted;
     }
     try {
@@ -417,14 +581,33 @@ class GoogleAuthService {
           existing ??
           await user.authorizationClient.authorizeScopes(googleDriveFileScopes);
       _lastAccessToken = resolved.accessToken;
+      _diagnostics = _diagnostics.copyWith(
+        stage: 'request_scopes',
+        scopesGranted: resolved.accessToken.isNotEmpty,
+        exceptionType: 'None',
+        googleSignInErrorCode: 'None',
+        failureCategory: 'none',
+        updatedAt: DateTime.now(),
+      );
       return resolved;
     } on GoogleSignInException catch (error) {
-      if (_isCancellation(error)) throw const AuthScopeDenied();
-      throw _mapFailure(error);
-    } on SocketException {
-      throw const AuthNetworkFailure();
+      _diagnostics = _diagnostics.copyWith(scopesGranted: false);
+      if (_isCancellation(error)) {
+        const AuthFailure denied = AuthScopeDenied();
+        _recordFailureDiagnostics(
+          stage: 'request_scopes',
+          error: error,
+          mapped: denied,
+        );
+        throw denied;
+      }
+      throw _mapFailure(error, stage: 'request_scopes');
+    } on SocketException catch (error) {
+      _diagnostics = _diagnostics.copyWith(scopesGranted: false);
+      throw _mapFailure(error, stage: 'request_scopes');
     } catch (error) {
-      throw _mapFailure(error);
+      _diagnostics = _diagnostics.copyWith(scopesGranted: false);
+      throw _mapFailure(error, stage: 'request_scopes');
     }
   }
 
@@ -457,13 +640,29 @@ class GoogleAuthService {
             .get($fields: 'user')
             .timeout(const Duration(seconds: 20));
         final drive.User? user = about.user;
+        _diagnostics = _diagnostics.copyWith(
+          stage: 'verify_drive',
+          driveAccessOk: true,
+          scopesGranted: true,
+          exceptionType: 'None',
+          googleSignInErrorCode: 'None',
+          failureCategory: 'none',
+          updatedAt: DateTime.now(),
+        );
         return user?.emailAddress ??
             user?.displayName ??
             'Google Drive connected';
       } catch (error) {
         final String message = error.toString().toLowerCase();
         if (message.contains('403') || message.contains('forbidden')) {
-          throw const AuthPermissionRevoked();
+          const AuthFailure revoked = AuthPermissionRevoked();
+          _diagnostics = _diagnostics.copyWith(driveAccessOk: false);
+          _recordFailureDiagnostics(
+            stage: 'verify_drive',
+            error: error,
+            mapped: revoked,
+          );
+          throw revoked;
         }
         if (message.contains('401') || message.contains('unauthenticated')) {
           if (attempt == 0) {
@@ -478,7 +677,14 @@ class GoogleAuthService {
             }
             continue; // Re-request a fresh token silently once.
           }
-          throw const AuthTokenExpired();
+          const AuthFailure expired = AuthTokenExpired();
+          _diagnostics = _diagnostics.copyWith(driveAccessOk: false);
+          _recordFailureDiagnostics(
+            stage: 'verify_drive',
+            error: error,
+            mapped: expired,
+          );
+          throw expired;
         }
         if (error is SocketException ||
             error is TimeoutException ||
@@ -489,11 +695,23 @@ class GoogleAuthService {
             message.contains('failed host lookup') ||
             message.contains('network') ||
             message.contains('timed out')) {
-          throw const AuthNetworkFailure();
+          const AuthFailure netFailure = AuthNetworkFailure();
+          _diagnostics = _diagnostics.copyWith(driveAccessOk: false);
+          _recordFailureDiagnostics(
+            stage: 'verify_drive',
+            error: error,
+            mapped: netFailure,
+          );
+          throw netFailure;
         }
-        throw const AuthUnknownFailure(
-          'Could not verify Google Drive access. Try reconnecting.',
+        const AuthFailure driveFailure = AuthDriveFailure();
+        _diagnostics = _diagnostics.copyWith(driveAccessOk: false);
+        _recordFailureDiagnostics(
+          stage: 'verify_drive',
+          error: error,
+          mapped: driveFailure,
         );
+        throw driveFailure;
       } finally {
         client.close();
       }
@@ -513,6 +731,14 @@ class GoogleAuthService {
       _lastAccessToken = null;
       _lightweightRestore = null;
       _lightweightRestoreCompleted = false;
+      _diagnostics = _diagnostics.copyWith(
+        stage: 'signed_out',
+        clearIdToken: true,
+        clearScopesGranted: true,
+        clearDriveAccess: true,
+        clearSheetsAccess: true,
+        updatedAt: DateTime.now(),
+      );
     }
   }
 
@@ -551,32 +777,121 @@ class GoogleAuthService {
         error.code.name.toLowerCase().contains('cancel');
   }
 
-  static AuthFailure _mapFailure(Object error) {
-    if (error is AuthFailure) return error;
+  static String _failureCategoryFor(AuthFailure failure) => switch (failure) {
+    AuthConfigurationFailure() => 'configuration',
+    AuthMissingIdTokenFailure() => 'missing_id_token',
+    AuthCancelled() => 'cancelled',
+    AuthAccountUnavailableFailure() => 'account_unavailable',
+    AuthScopeDenied() => 'scope_denied',
+    AuthPlayServicesFailure() => 'play_services',
+    AuthNetworkFailure() => 'network',
+    AuthDriveFailure() => 'drive_failed',
+    AuthSheetsFailure() => 'sheets_failed',
+    AuthTokenExpired() => 'token_expired',
+    AuthPermissionRevoked() => 'revoked',
+    AuthUnknownFailure() => 'unknown',
+  };
+
+  static void _recordFailureDiagnostics({
+    required String stage,
+    required Object error,
+    required AuthFailure mapped,
+  }) {
+    final String signInCode = error is GoogleSignInException
+        ? error.code.name
+        : 'None';
+    _diagnostics = _diagnostics.copyWith(
+      stage: stage,
+      exceptionType: error.runtimeType.toString(),
+      googleSignInErrorCode: signInCode,
+      failureCategory: _failureCategoryFor(mapped),
+      updatedAt: DateTime.now(),
+    );
+    if (kDebugMode) {
+      final String sanitizedDesc = error is GoogleSignInException
+          ? sanitizeLogMessage(error.description ?? '')
+          : sanitizeLogMessage(error);
+      debugPrint(
+        'GoogleAuthDiag [stage=$stage code=$signInCode '
+        'exception=${error.runtimeType} category=${_failureCategoryFor(mapped)} '
+        'idToken=${_diagnostics.idTokenReceived} scopes=${_diagnostics.scopesGranted}] '
+        '$sanitizedDesc',
+      );
+    }
+  }
+
+  static AuthFailure _mapFailure(Object error, {String stage = 'auth'}) {
+    if (error is AuthFailure) {
+      _recordFailureDiagnostics(stage: stage, error: error, mapped: error);
+      return error;
+    }
     if (error is SocketException || error is TimeoutException) {
-      return const AuthNetworkFailure();
+      const AuthFailure mapped = AuthNetworkFailure();
+      _recordFailureDiagnostics(stage: stage, error: error, mapped: mapped);
+      return mapped;
     }
     if (error is GoogleSignInException) {
       final String code = error.code.name.toLowerCase();
-      if (code.contains('cancel')) return const AuthCancelled();
-      if (code.contains('playservices') || code.contains('play_services')) {
-        return const AuthPlayServicesFailure();
-      }
-      if (code.contains('providerconfiguration')) {
-        return const AuthPlayServicesFailure();
-      }
-      if (code.contains('network')) return const AuthNetworkFailure();
-      if (code.contains('clientconfiguration')) {
-        return const AuthUnknownFailure(
-          'Google setup needs attention. Check the OAuth package name, SHA-1, and Web client ID.',
+      final String desc = (error.description ?? '').toLowerCase();
+      late final AuthFailure mapped;
+      if (code.contains('cancel')) {
+        mapped = const AuthCancelled();
+      } else if (code.contains('clientconfiguration') ||
+          desc.contains('28444') ||
+          desc.contains('developer console') ||
+          desc.contains('developer_error') ||
+          desc.contains('serverclientid') ||
+          desc.contains('sha-1') ||
+          desc.contains('sha1') ||
+          desc.contains('status code: 10') ||
+          desc.contains('statuscode: 10') ||
+          desc.contains('failed: 10:') ||
+          desc.contains('exception: 10:')) {
+        mapped = const AuthConfigurationFailure();
+      } else if (desc.contains('access_denied') ||
+          desc.contains('unverified') ||
+          desc.contains('tester') ||
+          desc.contains('403') ||
+          desc.contains('insufficient')) {
+        mapped = const AuthScopeDenied(
+          'Required Google Drive permissions were not granted or this account is not enabled on the OAuth test users list.',
         );
+      } else if (desc.contains('no credential available') ||
+          desc.contains('cannot find a matching credential') ||
+          desc.contains('no account')) {
+        mapped = const AuthAccountUnavailableFailure();
+      } else if (code.contains('playservices') ||
+          code.contains('play_services') ||
+          code.contains('providerconfiguration') ||
+          desc.contains('play services')) {
+        mapped = const AuthPlayServicesFailure();
+      } else if (code.contains('network') ||
+          desc.contains('network') ||
+          desc.contains('statuscode: 7') ||
+          desc.contains('status code: 7') ||
+          desc.contains('failed: 7:') ||
+          desc.contains('timed out') ||
+          desc.contains('timeout')) {
+        mapped = const AuthNetworkFailure();
+      } else if (code.contains('interrupt') || code.contains('uiunavailable')) {
+        mapped = const AuthUnknownFailure(
+          'Google sign-in was interrupted. Keep Kanakupillai open and try again.',
+        );
+      } else {
+        mapped = const AuthUnknownFailure();
       }
+      _recordFailureDiagnostics(stage: stage, error: error, mapped: mapped);
+      return mapped;
     }
     final String description = error.toString().toLowerCase();
-    if (description.contains('play services')) {
-      return const AuthPlayServicesFailure();
-    }
-    if (description.contains('socketexception') ||
+    final AuthFailure mapped;
+    if (description.contains('28444') ||
+        description.contains('developer console') ||
+        description.contains('developer_error')) {
+      mapped = const AuthConfigurationFailure();
+    } else if (description.contains('play services')) {
+      mapped = const AuthPlayServicesFailure();
+    } else if (description.contains('socketexception') ||
         description.contains('unable to resolve host') ||
         description.contains('network_error') ||
         description.contains('statuscode: 7') ||
@@ -585,8 +900,11 @@ class GoogleAuthService {
         description.contains('timeout') ||
         description.contains('connection') ||
         description.contains('network')) {
-      return const AuthNetworkFailure();
+      mapped = const AuthNetworkFailure();
+    } else {
+      mapped = const AuthUnknownFailure();
     }
-    return const AuthUnknownFailure();
+    _recordFailureDiagnostics(stage: stage, error: error, mapped: mapped);
+    return mapped;
   }
 }

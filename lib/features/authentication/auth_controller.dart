@@ -52,9 +52,19 @@ class AuthController extends Notifier<AuthState> {
           }
         },
         onError: (Object _) {
-          if (!_isRestoring) {
-            state = AuthSignedOut(onboarding: _onboarding);
+          // Wait: GoogleSignIn.authenticationEvents emits the same platform error
+          // shortly after authenticate() throws. Preserve active failures and
+          // in-flight interactive flows instead of wiping the error message.
+          if (_isRestoring ||
+              state is AuthBusy ||
+              state is AuthReconnectRequired ||
+              (state is AuthSignedOut &&
+                  (state as AuthSignedOut).failure != null) ||
+              (state is AuthNeedsAuthorization &&
+                  (state as AuthNeedsAuthorization).failure != null)) {
+            return;
           }
+          state = AuthSignedOut(onboarding: _onboarding);
         },
       );
 

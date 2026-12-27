@@ -907,8 +907,12 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
       _connectivityMonitor.stop();
 
       await _persistFinancialCache(now: now);
+      ref.read(googleAuthServiceProvider).recordSheetsDiagnostics(ok: true);
     } catch (error) {
       _needsFollowUpRefresh = false;
+      ref
+          .read(googleAuthServiceProvider)
+          .recordSheetsDiagnostics(ok: false, error: error);
       if (error is AuthPermissionRevoked || error is AuthTokenExpired) {
         try {
           await ref
