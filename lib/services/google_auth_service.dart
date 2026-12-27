@@ -99,7 +99,10 @@ class AuthDiagnosticSnapshot {
     this.stage = 'idle',
     this.exceptionType = 'None',
     this.googleSignInErrorCode = 'None',
+    this.exceptionDescription = '',
     this.failureCategory = 'none',
+    this.initializationCompleted = false,
+    this.accountReturned,
     this.idTokenReceived,
     this.scopesGranted,
     this.driveAccessOk,
@@ -112,7 +115,10 @@ class AuthDiagnosticSnapshot {
   final String stage;
   final String exceptionType;
   final String googleSignInErrorCode;
+  final String exceptionDescription;
   final String failureCategory;
+  final bool initializationCompleted;
+  final bool? accountReturned;
   final bool? idTokenReceived;
   final bool? scopesGranted;
   final bool? driveAccessOk;
@@ -125,7 +131,11 @@ class AuthDiagnosticSnapshot {
     String? stage,
     String? exceptionType,
     String? googleSignInErrorCode,
+    String? exceptionDescription,
     String? failureCategory,
+    bool? initializationCompleted,
+    bool? accountReturned,
+    bool clearAccountReturned = false,
     bool? idTokenReceived,
     bool clearIdToken = false,
     bool? scopesGranted,
@@ -143,7 +153,13 @@ class AuthDiagnosticSnapshot {
       exceptionType: exceptionType ?? this.exceptionType,
       googleSignInErrorCode:
           googleSignInErrorCode ?? this.googleSignInErrorCode,
+      exceptionDescription: exceptionDescription ?? this.exceptionDescription,
       failureCategory: failureCategory ?? this.failureCategory,
+      initializationCompleted:
+          initializationCompleted ?? this.initializationCompleted,
+      accountReturned: clearAccountReturned
+          ? null
+          : (accountReturned ?? this.accountReturned),
       idTokenReceived: clearIdToken
           ? null
           : (idTokenReceived ?? this.idTokenReceived),
@@ -240,6 +256,7 @@ class GoogleAuthService {
         serverClientId.endsWith('.apps.googleusercontent.com');
     _diagnostics = _diagnostics.copyWith(
       stage: 'initialize',
+      initializationCompleted: false,
       serverClientIdConfigured: validServerClientId,
       serverClientIdSource: usesEnv ? 'dart-define' : 'default',
       updatedAt: DateTime.now(),
@@ -256,6 +273,10 @@ class GoogleAuthService {
       throw configFailure;
     }
     await _signIn.initialize(serverClientId: serverClientId);
+    _diagnostics = _diagnostics.copyWith(
+      initializationCompleted: true,
+      updatedAt: DateTime.now(),
+    );
     _events ??= _signIn.authenticationEvents.listen(
       (GoogleSignInAuthenticationEvent event) {
         _account = switch (event) {
@@ -425,7 +446,9 @@ class GoogleAuthService {
         stage: 'authenticate',
         exceptionType: 'None',
         googleSignInErrorCode: 'None',
+        exceptionDescription: '',
         failureCategory: 'none',
+        clearAccountReturned: true,
         updatedAt: DateTime.now(),
       );
       final GoogleSignInAccount user = await _signIn.authenticate();
@@ -434,7 +457,10 @@ class GoogleAuthService {
       if (!hasIdToken) {
         _account = null;
         const AuthFailure missingToken = AuthMissingIdTokenFailure();
-        _diagnostics = _diagnostics.copyWith(idTokenReceived: false);
+        _diagnostics = _diagnostics.copyWith(
+          accountReturned: true,
+          idTokenReceived: false,
+        );
         _recordFailureDiagnostics(
           stage: 'authenticate',
           error: missingToken,
@@ -445,24 +471,37 @@ class GoogleAuthService {
       _account = user;
       _diagnostics = _diagnostics.copyWith(
         stage: 'authenticate',
+        accountReturned: true,
         idTokenReceived: true,
         exceptionType: 'None',
         googleSignInErrorCode: 'None',
+        exceptionDescription: '',
         failureCategory: 'none',
         updatedAt: DateTime.now(),
       );
       return user;
+    } on AuthMissingIdTokenFailure {
+      rethrow;
     } on GoogleSignInException catch (error) {
       final AuthFailure mapped = _mapFailure(error, stage: 'authenticate');
-      _diagnostics = _diagnostics.copyWith(idTokenReceived: false);
+      _diagnostics = _diagnostics.copyWith(
+        accountReturned: false,
+        idTokenReceived: false,
+      );
       throw mapped;
     } on SocketException catch (error) {
       final AuthFailure mapped = _mapFailure(error, stage: 'authenticate');
-      _diagnostics = _diagnostics.copyWith(idTokenReceived: false);
+      _diagnostics = _diagnostics.copyWith(
+        accountReturned: false,
+        idTokenReceived: false,
+      );
       throw mapped;
     } catch (error) {
       final AuthFailure mapped = _mapFailure(error, stage: 'authenticate');
-      _diagnostics = _diagnostics.copyWith(idTokenReceived: false);
+      _diagnostics = _diagnostics.copyWith(
+        accountReturned: false,
+        idTokenReceived: false,
+      );
       throw mapped;
     }
   }
@@ -792,6 +831,17 @@ class GoogleAuthService {
     AuthUnknownFailure() => 'unknown',
   };
 
+  static String _sanitizeShortDescription(Object error) {
+    final String raw = error is GoogleSignInException
+        ? (error.description ?? '')
+        : (error is AuthFailure ? error.message : error.toString());
+    final String clean = sanitizeLogMessage(raw)
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (clean.length <= 140) return clean;
+    return '${clean.substring(0, 137)}...';
+  }
+
   static void _recordFailureDiagnostics({
     required String stage,
     required Object error,
@@ -800,20 +850,20 @@ class GoogleAuthService {
     final String signInCode = error is GoogleSignInException
         ? error.code.name
         : 'None';
+    final String sanitizedDesc = _sanitizeShortDescription(error);
     _diagnostics = _diagnostics.copyWith(
       stage: stage,
       exceptionType: error.runtimeType.toString(),
       googleSignInErrorCode: signInCode,
+      exceptionDescription: sanitizedDesc,
       failureCategory: _failureCategoryFor(mapped),
       updatedAt: DateTime.now(),
     );
     if (kDebugMode) {
-      final String sanitizedDesc = error is GoogleSignInException
-          ? sanitizeLogMessage(error.description ?? '')
-          : sanitizeLogMessage(error);
       debugPrint(
-        'GoogleAuthDiag [stage=$stage code=$signInCode '
-        'exception=${error.runtimeType} category=${_failureCategoryFor(mapped)} '
+        'GoogleAuthDiag [stage=$stage init=${_diagnostics.initializationCompleted} '
+        'code=$signInCode exception=${error.runtimeType} '
+        'category=${_failureCategoryFor(mapped)} account=${_diagnostics.accountReturned} '
         'idToken=${_diagnostics.idTokenReceived} scopes=${_diagnostics.scopesGranted}] '
         '$sanitizedDesc',
       );
@@ -834,9 +884,7 @@ class GoogleAuthService {
       final String code = error.code.name.toLowerCase();
       final String desc = (error.description ?? '').toLowerCase();
       late final AuthFailure mapped;
-      if (code.contains('cancel')) {
-        mapped = const AuthCancelled();
-      } else if (code.contains('clientconfiguration') ||
+      if (code.contains('clientconfiguration') ||
           desc.contains('28444') ||
           desc.contains('developer console') ||
           desc.contains('developer_error') ||
@@ -848,6 +896,8 @@ class GoogleAuthService {
           desc.contains('failed: 10:') ||
           desc.contains('exception: 10:')) {
         mapped = const AuthConfigurationFailure();
+      } else if (code.contains('cancel')) {
+        mapped = const AuthCancelled();
       } else if (desc.contains('access_denied') ||
           desc.contains('unverified') ||
           desc.contains('tester') ||

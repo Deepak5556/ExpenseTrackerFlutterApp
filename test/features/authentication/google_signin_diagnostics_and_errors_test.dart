@@ -170,19 +170,29 @@ void main() {
       expect(service.account, isNull);
       expect(service.diagnosticsSnapshot.idTokenReceived, isFalse);
       expect(service.diagnosticsSnapshot.failureCategory, 'missing_id_token');
+      expect(service.diagnosticsSnapshot.initializationCompleted, isTrue);
+      expect(service.diagnosticsSnapshot.accountReturned, isTrue);
     });
 
-    test('Maps missing or empty ID token to AuthMissingIdTokenFailure without retaining invalid session', () async {
+    test('Maps Credential Manager canceled error cleanly with sanitized description and Play hints', () async {
       final GoogleAuthService service = GoogleAuthService(platform: platform);
-      platform.idTokenToReturn = '';
-
-      await expectLater(
-        service.authenticate,
-        throwsA(isA<AuthMissingIdTokenFailure>()),
+      platform.authenticateError = const GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+        description: 'Credential cancelled token=secretToken999 user=tester.account@gmail.com',
       );
-      expect(service.account, isNull);
-      expect(service.diagnosticsSnapshot.idTokenReceived, isFalse);
-      expect(service.diagnosticsSnapshot.failureCategory, 'missing_id_token');
+
+      await expectLater(service.authenticate, throwsA(isA<AuthCancelled>()));
+      final AuthDiagnosticSnapshot snap = service.diagnosticsSnapshot;
+      expect(snap.initializationCompleted, isTrue);
+      expect(snap.stage, 'authenticate');
+      expect(snap.googleSignInErrorCode, 'canceled');
+      expect(snap.accountReturned, isFalse);
+      expect(snap.idTokenReceived, isFalse);
+      expect(snap.exceptionDescription.contains('secretToken999'), isFalse);
+      expect(
+        snap.exceptionDescription.contains('tester.account@gmail.com'),
+        isFalse,
+      );
     });
 
     testWidgets(

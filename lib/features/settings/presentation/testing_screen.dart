@@ -186,11 +186,30 @@ class _TestingScreenState extends ConsumerState<TestingScreen> {
                     valueKey: const Key('testing-auth-client-config'),
                   ),
                   const Divider(height: 1),
+                  _DiagRow(
+                    label: 'Init Completed',
+                    value: authDiag.initializationCompleted ? 'Yes' : 'No',
+                  ),
+                  const Divider(height: 1),
                   _DiagRow(label: 'Auth Stage', value: authDiag.stage),
                   const Divider(height: 1),
                   _DiagRow(
                     label: 'Auth Error Code',
                     value: authDiag.googleSignInErrorCode,
+                  ),
+                  if (authDiag.exceptionDescription.isNotEmpty) ...<Widget>[
+                    const Divider(height: 1),
+                    _DiagRow(
+                      label: 'Error Description',
+                      value: authDiag.exceptionDescription,
+                    ),
+                  ],
+                  const Divider(height: 1),
+                  _DiagRow(
+                    label: 'Account Returned',
+                    value: authDiag.accountReturned == null
+                        ? 'Not checked'
+                        : (authDiag.accountReturned! ? 'Yes' : 'No'),
                   ),
                   const Divider(height: 1),
                   _DiagRow(

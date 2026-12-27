@@ -640,11 +640,20 @@ class _LoginForm extends StatelessWidget {
                     diagnostic!.stage != 'idle') ...<Widget>[
                   const SizedBox(height: 6),
                   Text(
-                    'Stage: ${diagnostic!.stage} · Code: ${diagnostic!.googleSignInErrorCode} · ID token: ${diagnostic!.idTokenReceived == true ? 'Yes' : 'No'}',
+                    'Stage: ${diagnostic!.stage} · Init: ${diagnostic!.initializationCompleted ? 'Yes' : 'No'} · Code: ${diagnostic!.googleSignInErrorCode} · Account: ${diagnostic!.accountReturned == true ? 'Yes' : 'No'} · ID token: ${diagnostic!.idTokenReceived == true ? 'Yes' : 'No'}',
                     key: const Key('login-auth-diagnostic-line'),
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: colors.error),
                   ),
+                  if (diagnostic!.exceptionDescription.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Detail: ${diagnostic!.exceptionDescription}',
+                      key: const Key('login-auth-diagnostic-detail'),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: colors.error),
+                    ),
+                  ],
                 ],
               ],
             ),
