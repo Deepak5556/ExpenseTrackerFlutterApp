@@ -465,7 +465,7 @@ void main() {
       );
 
       testWidgets(
-        'Settings -> About displays App Version & Build Number and navigates to Testing diagnostics',
+        'Settings omits About, Build Number & Testing sections while Testing diagnostics route stays functional',
         (WidgetTester tester) async {
           final SharedPreferences prefs = await SharedPreferences.getInstance();
           final GoRouter router = GoRouter(
@@ -509,27 +509,24 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          await tester.scrollUntilVisible(
-            find.byKey(const Key('settings-testing-tile')),
-            250,
-            scrollable: find.byType(Scrollable).first,
+          await tester.drag(
+            find.byType(Scrollable).first,
+            const Offset(0, -1200),
           );
           await tester.pumpAndSettle();
 
+          expect(find.text('About'), findsNothing);
+          expect(find.text('App Version'), findsNothing);
+          expect(find.text('Build Number'), findsNothing);
+          expect(find.text('Testing'), findsNothing);
           expect(
-            tester
-                .widget<Text>(find.byKey(const Key('settings-about-version')))
-                .data,
-            AppInfo.defaultVersion,
+            find.byKey(const Key('settings-about-version')),
+            findsNothing,
           );
-          expect(
-            tester
-                .widget<Text>(find.byKey(const Key('settings-about-build')))
-                .data,
-            AppInfo.defaultBuildNumber,
-          );
+          expect(find.byKey(const Key('settings-about-build')), findsNothing);
+          expect(find.byKey(const Key('settings-testing-tile')), findsNothing);
 
-          await tester.tap(find.byKey(const Key('settings-testing-tile')));
+          router.push('/testing');
           await tester.pumpAndSettle();
 
           expect(

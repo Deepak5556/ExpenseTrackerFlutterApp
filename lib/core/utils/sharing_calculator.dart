@@ -225,40 +225,69 @@ abstract final class SharingCalculator {
         return SplitAllocationResult(sharesMinorByPersonId: result);
 
       case SplitMethod.percentage:
-        double pctSum = 0;
+        // Scale percentages to integer 0.0001% units (100% == 1,000,000) so
+        // binary floating-point inaccuracy cannot lose or duplicate minor units.
+        const int scale = 10000;
+        const int hundredPctScaled = 100 * scale;
+        const int toleranceScaled = 100; // 0.01%
+        final List<int> pctUnits = <int>[];
+        int pctUnitsSum = 0;
         for (final String id in ids) {
           final double pct = percentages[id] ?? 0;
-          if (pct < 0 || pct > 100) {
+          if (!pct.isFinite || pct < 0 || pct > 100) {
             return const SplitAllocationResult(
               sharesMinorByPersonId: <String, int>{},
               errorMessage: 'Percentages must be between 0% and 100%.',
             );
           }
-          pctSum += pct;
+          final int scaled = (pct * scale).round();
+          pctUnits.add(scaled);
+          pctUnitsSum += scaled;
         }
-        if ((pctSum - 100.0).abs() > 0.01) {
+        if ((pctUnitsSum - hundredPctScaled).abs() > toleranceScaled ||
+            pctUnitsSum <= 0) {
           return const SplitAllocationResult(
             sharesMinorByPersonId: <String, int>{},
             errorMessage: 'Split percentages must sum to 100%.',
           );
         }
+
+        // Largest-remainder (Hamilton) distribution in BigInt minor units so
+        // every participant stays within <1 minor unit of exact proportional
+        // share and the sum always equals totalMinor.
+        final BigInt totalBig = BigInt.from(totalMinor);
+        final BigInt denom = BigInt.from(pctUnitsSum);
         final Map<String, int> result = <String, int>{};
+        final List<({int index, String id, BigInt remainder})> remainders =
+            <({int index, String id, BigInt remainder})>[];
         int assigned = 0;
-        String largestId = ids.first;
-        double largestPct = -1;
-        for (final String id in ids) {
-          final double pct = percentages[id] ?? 0;
-          if (pct > largestPct) {
-            largestPct = pct;
-            largestId = id;
+
+        for (int i = 0; i < ids.length; i++) {
+          final BigInt numerator = totalBig * BigInt.from(pctUnits[i]);
+          final int baseShare = (numerator ~/ denom).toInt();
+          final BigInt rem = numerator % denom;
+          result[ids[i]] = baseShare;
+          assigned += baseShare;
+          if (pctUnits[i] > 0) {
+            remainders.add((index: i, id: ids[i], remainder: rem));
           }
-          final int rawMinor = ((totalMinor * pct) / 100.0).floor();
-          result[id] = rawMinor;
-          assigned += rawMinor;
         }
-        final int delta = totalMinor - assigned;
-        if (delta != 0) {
-          result[largestId] = (result[largestId] ?? 0) + delta;
+
+        int delta = totalMinor - assigned;
+        if (delta > 0 && remainders.isNotEmpty) {
+          remainders.sort((a, b) {
+            final int remCmp = b.remainder.compareTo(a.remainder);
+            if (remCmp != 0) return remCmp;
+            return a.index.compareTo(b.index);
+          });
+          int cursor = 0;
+          while (delta > 0) {
+            final String targetId =
+                remainders[cursor % remainders.length].id;
+            result[targetId] = (result[targetId] ?? 0) + 1;
+            delta--;
+            cursor++;
+          }
         }
         return SplitAllocationResult(sharesMinorByPersonId: result);
     }

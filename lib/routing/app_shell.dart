@@ -38,6 +38,40 @@ class AppShellState extends ConsumerState<AppShell> {
   bool _yearCheckStarted = false;
   DateTime? _lastHomeBackPressAt;
   bool _handlingBack = false;
+  final Map<int, BuildContext> _branchContexts = <int, BuildContext>{};
+
+  void _registerBranchContext(int branchIndex, BuildContext branchContext) {
+    _branchContexts[branchIndex] = branchContext;
+  }
+
+  void _unregisterBranchContext(int branchIndex, BuildContext branchContext) {
+    if (identical(_branchContexts[branchIndex], branchContext)) {
+      _branchContexts.remove(branchIndex);
+    }
+  }
+
+  void _resetBranchScrollPositions(int branchIndex) {
+    final BuildContext? branchContext = _branchContexts[branchIndex];
+    if (branchContext is! Element || !branchContext.mounted) return;
+
+    void resetElementTree(Element element) {
+      if (element is StatefulElement && element.state is ScrollableState) {
+        final ScrollableState scrollable = element.state as ScrollableState;
+        final AxisDirection dir = scrollable.axisDirection;
+        if ((dir == AxisDirection.down || dir == AxisDirection.up) &&
+            scrollable.mounted) {
+          final ScrollPosition position = scrollable.position;
+          if (position.hasPixels &&
+              position.pixels != position.minScrollExtent) {
+            position.jumpTo(position.minScrollExtent);
+          }
+        }
+      }
+      element.visitChildren(resetElementTree);
+    }
+
+    branchContext.visitChildren(resetElementTree);
+  }
 
   @override
   void initState() {
@@ -301,6 +335,13 @@ class AppShellState extends ConsumerState<AppShell> {
       final bool canLeave = await _canLeaveBranch(current);
       if (!canLeave || !mounted) return;
       widget.navigationShell.goBranch(targetBranch);
+      _resetBranchScrollPositions(targetBranch);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (widget.navigationShell.currentIndex == targetBranch) {
+          _resetBranchScrollPositions(targetBranch);
+        }
+      });
       const List<String> branchPaths = <String>[
         '/home',
         '/journal',
@@ -371,4 +412,55 @@ class AppShellState extends ConsumerState<AppShell> {
       _handlingBack = false;
     }
   }
+}
+
+/// Registers a bottom-navigation branch root subtree with [AppShell] so
+/// switching to that tab resets its vertical scroll position(s) to the top.
+class TabScrollResetScope extends StatefulWidget {
+  const TabScrollResetScope({
+    required this.branchIndex,
+    required this.child,
+    super.key,
+  });
+
+  final int branchIndex;
+  final Widget child;
+
+  @override
+  State<TabScrollResetScope> createState() => _TabScrollResetScopeState();
+}
+
+class _TabScrollResetScopeState extends State<TabScrollResetScope> {
+  AppShellState? _shell;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final AppShellState? nextShell = AppShell.maybeOf(context);
+    if (!identical(_shell, nextShell)) {
+      _shell?._unregisterBranchContext(widget.branchIndex, context);
+      _shell = nextShell;
+      _shell?._registerBranchContext(widget.branchIndex, context);
+    } else {
+      _shell?._registerBranchContext(widget.branchIndex, context);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant TabScrollResetScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.branchIndex != widget.branchIndex) {
+      _shell?._unregisterBranchContext(oldWidget.branchIndex, context);
+      _shell?._registerBranchContext(widget.branchIndex, context);
+    }
+  }
+
+  @override
+  void dispose() {
+    _shell?._unregisterBranchContext(widget.branchIndex, context);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

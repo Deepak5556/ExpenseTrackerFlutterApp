@@ -165,8 +165,13 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Security & Privacy'), findsOneWidget);
+        expect(find.text('Feedback'), findsOneWidget);
+        expect(find.text('Send Feedback'), findsOneWidget);
+        expect(find.textContaining('dkcreativesupport'), findsNothing);
         expect(find.text('Reports'), findsOneWidget);
-        expect(find.text('About'), findsOneWidget);
+        expect(find.text('About'), findsNothing);
+        expect(find.text('Build Number'), findsNothing);
+        expect(find.text('Testing'), findsNothing);
         expect(find.text('Weekly summary'), findsNothing);
 
         // Internal currency & default month remain intact in ExpenseDataState.
@@ -360,6 +365,69 @@ void main() {
           );
         }
         addTearDown(tester.view.reset);
+      },
+    );
+
+    testWidgets(
+      'Feedback section hides email ID in UI and launches mailto:dkcreativesupport@gmail.com on tap',
+      (WidgetTester tester) async {
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        final List<Uri> launchedUris = <Uri>[];
+        bool shouldLaunchSucceed = true;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cacheManagerProvider.overrideWithValue(InMemoryCacheManager()),
+              notificationSharedPreferencesProvider.overrideWithValue(prefs),
+              notificationBackendProvider.overrideWithValue(
+                _TrackingNotificationBackend(),
+              ),
+              expenseDataProvider.overrideWith(
+                () => _TrackedExpenseDataController(baseData),
+              ),
+              feedbackUrlLauncherProvider.overrideWithValue((Uri uri) async {
+                launchedUris.add(uri);
+                return shouldLaunchSucceed;
+              }),
+            ],
+            child: const MaterialApp(home: SettingsScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Search filters cleanly to Feedback without exposing the email address.
+        await tester.enterText(
+          find.byKey(const Key('settings-search-field')),
+          'feedback',
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Feedback'), findsOneWidget);
+        expect(find.text('Send Feedback'), findsOneWidget);
+        expect(find.textContaining('dkcreativesupport'), findsNothing);
+        expect(find.text('Account'), findsNothing);
+
+        // Tapping the Feedback tile launches the mailto URI.
+        await tester.tap(find.byKey(const Key('settings-feedback-tile')));
+        await tester.pumpAndSettle();
+        expect(launchedUris.length, 1);
+        expect(launchedUris.first.scheme, 'mailto');
+        expect(launchedUris.first.path, 'dkcreativesupport@gmail.com');
+        expect(
+          launchedUris.first.queryParameters['subject'],
+          'Kanakupillai App Feedback',
+        );
+
+        // When no mail client is available, shows an informative message without exposing email.
+        shouldLaunchSucceed = false;
+        await tester.tap(find.byKey(const Key('settings-feedback-tile')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('No email app found on this device.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('dkcreativesupport'), findsNothing);
       },
     );
   });

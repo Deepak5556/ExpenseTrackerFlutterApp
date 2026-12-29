@@ -2,8 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/config/app_info.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/theme/app_icons.dart';
@@ -32,7 +32,14 @@ import 'notifications_screen.dart';
 import 'privacy_screen.dart';
 import 'profile_screen.dart';
 import 'salary_screen.dart';
-import 'testing_screen.dart';
+
+typedef FeedbackUrlLauncher = Future<bool> Function(Uri uri);
+
+final Provider<FeedbackUrlLauncher> feedbackUrlLauncherProvider =
+    Provider<FeedbackUrlLauncher>(
+      (Ref ref) =>
+          (Uri uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+    );
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -42,6 +49,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  static const String _feedbackEmail = 'dkcreativesupport@gmail.com';
+
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
 
@@ -98,6 +107,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _sendFeedbackEmail() async {
+    final Uri mailUri = Uri(
+      scheme: 'mailto',
+      path: _feedbackEmail,
+      query: 'subject=${Uri.encodeComponent('Kanakupillai App Feedback')}',
+    );
+    bool launched = false;
+    try {
+      launched = await ref.read(feedbackUrlLauncherProvider)(mailUri);
+    } catch (_) {
+      launched = false;
+    }
+    if (!launched && mounted) {
+      AppFeedback.showInfo(
+        context,
+        'No email app found on this device.',
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ExpenseDataState data = ref.watch(expenseDataProvider);
@@ -108,8 +137,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final NotificationSettingsState notifSettings = ref.watch(
       notificationSettingsControllerProvider,
     );
-    final AppInfo appInfo =
-        ref.watch(appInfoProvider).value ?? AppInfo.fallback();
     final int unreadNotifications = ref
         .watch(notificationCenterProvider)
         .unreadCount;
@@ -151,8 +178,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final bool showSecurityPrivacy = _matches(
       'security privacy policy data storage permissions google drive',
     );
-    final bool showAbout = _matches(
-      'about kanakupillai version ${appInfo.version} build ${appInfo.buildNumber} testing diagnostics app info license',
+    final bool showFeedback = _matches(
+      'feedback support help contact email suggestion bug report',
     );
 
     final bool anyMatch =
@@ -163,7 +190,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         showDataSync ||
         showReports ||
         showSecurityPrivacy ||
-        showAbout;
+        showFeedback;
 
     return Scaffold(
       backgroundColor: colors.pageBackground,
@@ -465,113 +492,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
               ),
-            if (showAbout)
+            if (showFeedback)
               SettingsSectionCard(
-                title: 'About',
-                child: Column(
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.x2),
-                      child: Row(
-                        children: <Widget>[
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              gradient: colors.brandGradient,
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.tile - 4,
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: const Icon(
-                              Icons.account_balance_wallet_rounded,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.x3),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  'Kanakupillai',
-                                  style: Theme.of(context).textTheme.bodyMedium
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Personal Expense Tracker synced with your Google Drive & Sheets',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: colors.textSecondary),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.x2,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(
-                              'App Version',
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(color: colors.textSecondary),
-                            ),
-                          ),
-                          Text(
-                            appInfo.version,
-                            key: const Key('settings-about-version'),
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.x2,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(
-                              'Build Number',
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(color: colors.textSecondary),
-                            ),
-                          ),
-                          Text(
-                            appInfo.buildNumber,
-                            key: const Key('settings-about-build'),
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    SettingsNavigationTile(
-                      key: const Key('settings-testing-tile'),
-                      icon: Icons.fact_check_outlined,
-                      title: 'Testing',
-                      subtitle:
-                          'Version v${appInfo.version} (${appInfo.buildNumber}) · Diagnostics & runtime status',
-                      onTap: () => _pushOrNavigate(
-                        context,
-                        '/testing',
-                        const TestingScreen(),
-                      ),
-                    ),
-                  ],
+                title: 'Feedback',
+                child: SettingsNavigationTile(
+                  key: const Key('settings-feedback-tile'),
+                  icon: Icons.feedback_outlined,
+                  title: 'Send Feedback',
+                  subtitle: 'Share suggestions or report an issue',
+                  onTap: _sendFeedbackEmail,
                 ),
               ),
             const SizedBox(height: AppSpacing.x4),

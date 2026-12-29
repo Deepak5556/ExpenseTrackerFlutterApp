@@ -308,6 +308,158 @@ void main() {
       expect(pct.sharesMinorByPersonId['per-b'], 25000);
     });
 
+    test(
+      'Split edge cases: zero, single participant, uneven decimals, largest-remainder percentages & non-finite guards',
+      () {
+        // Zero and empty participant guards.
+        final SplitAllocationResult zeroAmount =
+            SharingCalculator.computeSplitAllocations(
+              totalMinor: 0,
+              beneficiaryIds: const <String>['me', 'per-a'],
+              method: SplitMethod.equally,
+            );
+        expect(zeroAmount.isValid, isFalse);
+
+        final SplitAllocationResult noPeople =
+            SharingCalculator.computeSplitAllocations(
+              totalMinor: 5000,
+              beneficiaryIds: const <String>[],
+              method: SplitMethod.equally,
+            );
+        expect(noPeople.isValid, isFalse);
+
+        // Single participant always gets the full minor amount across methods.
+        final SplitAllocationResult singleEqual =
+            SharingCalculator.computeSplitAllocations(
+              totalMinor: 12345,
+              beneficiaryIds: const <String>['per-a'],
+              method: SplitMethod.equally,
+            );
+        expect(singleEqual.isValid, isTrue);
+        expect(singleEqual.sharesMinorByPersonId['per-a'], 12345);
+
+        final SplitAllocationResult singlePct =
+            SharingCalculator.computeSplitAllocations(
+              totalMinor: 12345,
+              beneficiaryIds: const <String>['per-a'],
+              method: SplitMethod.percentage,
+              percentages: const <String, double>{'per-a': 100},
+            );
+        expect(singlePct.isValid, isTrue);
+        expect(singlePct.sharesMinorByPersonId['per-a'], 12345);
+
+        // Tiny uneven amount: 1 paisa across 3 participants preserves sum == 1.
+        final SplitAllocationResult tinyUneven =
+            SharingCalculator.computeSplitAllocations(
+              totalMinor: 1,
+              beneficiaryIds: const <String>['me', 'per-a', 'per-b'],
+              method: SplitMethod.equally,
+            );
+        expect(tinyUneven.isValid, isTrue);
+        expect(
+          tinyUneven.sharesMinorByPersonId.values.reduce((int a, int b) => a + b),
+          1,
+        );
+
+        // Uneven decimal percentages (33.33 / 33.33 / 33.34) preserve exact total.
+        final SplitAllocationResult thirds1000 =
+            SharingCalculator.computeSplitAllocations(
+              totalMinor: 1000,
+              beneficiaryIds: const <String>['me', 'per-a', 'per-b'],
+              method: SplitMethod.percentage,
+              percentages: const <String, double>{
+                'me': 33.33,
+                'per-a': 33.33,
+                'per-b': 33.34,
+              },
+            );
+        expect(thirds1000.isValid, isTrue);
+        expect(thirds1000.sharesMinorByPersonId['me'], 333);
+        expect(thirds1000.sharesMinorByPersonId['per-a'], 333);
+        expect(thirds1000.sharesMinorByPersonId['per-b'], 334);
+        expect(
+          thirds1000.sharesMinorByPersonId.values.reduce((int a, int b) => a + b),
+          1000,
+        );
+
+        // Largest-remainder fairness: 100 minor at [10.5, 10.5, 10.5, 68.5] -> [11, 11, 10, 68]
+        // (never dumps +2 extra minor units onto the largest bucket).
+        final SplitAllocationResult fairRem =
+            SharingCalculator.computeSplitAllocations(
+              totalMinor: 100,
+              beneficiaryIds: const <String>['a', 'b', 'c', 'd'],
+              method: SplitMethod.percentage,
+              percentages: const <String, double>{
+                'a': 10.5,
+                'b': 10.5,
+                'c': 10.5,
+                'd': 68.5,
+              },
+            );
+        expect(fairRem.isValid, isTrue);
+        expect(fairRem.sharesMinorByPersonId['a'], 11);
+        expect(fairRem.sharesMinorByPersonId['b'], 11);
+        expect(fairRem.sharesMinorByPersonId['c'], 10);
+        expect(fairRem.sharesMinorByPersonId['d'], 68);
+        expect(
+          fairRem.sharesMinorByPersonId.values.reduce((int a, int b) => a + b),
+          100,
+        );
+
+        // Large financial figure without integer overflow (Rs. 1,00,00,000 = 10^9 minor).
+        final SplitAllocationResult largePct =
+            SharingCalculator.computeSplitAllocations(
+              totalMinor: 1000000000,
+              beneficiaryIds: const <String>['a', 'b', 'c'],
+              method: SplitMethod.percentage,
+              percentages: const <String, double>{
+                'a': 33.33,
+                'b': 33.33,
+                'c': 33.34,
+              },
+            );
+        expect(largePct.isValid, isTrue);
+        expect(
+          largePct.sharesMinorByPersonId.values.reduce((int a, int b) => a + b),
+          1000000000,
+        );
+
+        // NaN / Infinity / out-of-range percentage inputs must be rejected.
+        final SplitAllocationResult nanPct =
+            SharingCalculator.computeSplitAllocations(
+              totalMinor: 1000,
+              beneficiaryIds: const <String>['a', 'b'],
+              method: SplitMethod.percentage,
+              percentages: const <String, double>{
+                'a': double.nan,
+                'b': 100,
+              },
+            );
+        expect(nanPct.isValid, isFalse);
+
+        final SplitAllocationResult infPct =
+            SharingCalculator.computeSplitAllocations(
+              totalMinor: 1000,
+              beneficiaryIds: const <String>['a', 'b'],
+              method: SplitMethod.percentage,
+              percentages: const <String, double>{
+                'a': double.infinity,
+                'b': 100,
+              },
+            );
+        expect(infPct.isValid, isFalse);
+
+        final SplitAllocationResult mismatchPct =
+            SharingCalculator.computeSplitAllocations(
+              totalMinor: 1000,
+              beneficiaryIds: const <String>['a', 'b'],
+              method: SplitMethod.percentage,
+              percentages: const <String, double>{'a': 40, 'b': 50},
+            );
+        expect(mismatchPct.isValid, isFalse);
+      },
+    );
+
     test('Calculates own-share exclusion, opposite payer, partial/full/deleted settlements accurately', () {
       // Expense 1: ₹1,200 Paid By Me for Me, Alice, Bob (₹400 each).
       final exp.ExpenseTransaction e1 = exp.ExpenseTransaction(

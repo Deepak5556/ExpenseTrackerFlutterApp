@@ -363,10 +363,18 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
       } else if (existingAllocations.isNotEmpty &&
           item.splitMethod == SplitMethod.percentage &&
           item.amountMinor > 0) {
-        for (final ExpenseAllocationModel a in existingAllocations) {
-          final double pct = (a.shareMinor * 100.0) / item.amountMinor;
-          _percentControllerFor(a.personId).text = pct.toStringAsFixed(
-            pct % 1 == 0 ? 0 : 1,
+        final Map<String, int> byPerson = <String, int>{
+          for (final ExpenseAllocationModel a in existingAllocations)
+            a.personId: a.shareMinor,
+        };
+        final Map<String, int> pctHundredths = _sharesToPercentHundredths(
+          totalMinor: item.amountMinor,
+          ids: resolvedForIds,
+          sharesById: byPerson,
+        );
+        for (final String pid in resolvedForIds) {
+          _percentControllerFor(pid).text = _formatPercentHundredths(
+            pctHundredths[pid] ?? 0,
           );
         }
       }
@@ -535,8 +543,134 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     _percentSplitControllers.clear();
   }
 
-  static String _formatMinorPlain(int minor) =>
-      (minor / 100).toStringAsFixed(minor % 100 == 0 ? 0 : 2);
+  static String _formatMinorPlain(int minor) {
+    final int whole = minor ~/ 100;
+    final int cents = (minor % 100).abs();
+    if (cents == 0) return '$whole';
+    return '$whole.${cents.toString().padLeft(2, '0')}';
+  }
+
+  static String _formatPercentHundredths(int hundredths) {
+    final int whole = hundredths ~/ 100;
+    final int frac = hundredths % 100;
+    if (frac == 0) return '$whole';
+    if (frac % 10 == 0) return '$whole.${frac ~/ 10}';
+    return '$whole.${frac.toString().padLeft(2, '0')}';
+  }
+
+  static Map<String, int> _sharesToPercentHundredths({
+    required int totalMinor,
+    required List<String> ids,
+    required Map<String, int> sharesById,
+  }) {
+    final Map<String, int> out = <String, int>{};
+    if (ids.isEmpty || totalMinor <= 0) return out;
+    const int totalHundredths = 10000;
+    final BigInt totalBig = BigInt.from(totalMinor);
+    final List<({int index, String id, BigInt remainder})> remainders =
+        <({int index, String id, BigInt remainder})>[];
+    int assigned = 0;
+    for (int i = 0; i < ids.length; i++) {
+      final String pid = ids[i];
+      final int share = sharesById[pid] ?? 0;
+      final BigInt numerator =
+          BigInt.from(share < 0 ? 0 : share) * BigInt.from(totalHundredths);
+      final int base = (numerator ~/ totalBig).toInt();
+      final BigInt rem = numerator % totalBig;
+      out[pid] = base;
+      assigned += base;
+      if (share > 0) {
+        remainders.add((index: i, id: pid, remainder: rem));
+      }
+    }
+    int delta = totalHundredths - assigned;
+    if (delta > 0 && remainders.isNotEmpty) {
+      remainders.sort((a, b) {
+        final int cmp = b.remainder.compareTo(a.remainder);
+        if (cmp != 0) return cmp;
+        return a.index.compareTo(b.index);
+      });
+      int cursor = 0;
+      while (delta > 0) {
+        final String pid = remainders[cursor % remainders.length].id;
+        out[pid] = (out[pid] ?? 0) + 1;
+        delta--;
+        cursor++;
+      }
+    }
+    return out;
+  }
+
+  static ({bool valid, int? minor, String? errorMessage}) _parseSplitAmountMinor(
+    String raw,
+  ) {
+    final String normalized = raw.replaceAll(',', '').trim();
+    if (normalized.isEmpty) {
+      return (valid: true, minor: 0, errorMessage: null);
+    }
+    if (normalized.startsWith('-')) {
+      final String unsigned = normalized.substring(1).trim();
+      final String candidate = unsigned.startsWith('.')
+          ? '0$unsigned'
+          : unsigned;
+      if (RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(candidate)) {
+        return (
+          valid: false,
+          minor: null,
+          errorMessage: 'Split amounts cannot be negative.',
+        );
+      }
+    }
+    final String withLeadingZero = normalized.startsWith('.')
+        ? '0$normalized'
+        : normalized;
+    final int? parsed = FormValidators.parseAmountMinor(withLeadingZero);
+    if (parsed == null) {
+      return (
+        valid: false,
+        minor: null,
+        errorMessage: 'Enter valid split amounts (up to 2 decimal places).',
+      );
+    }
+    return (valid: true, minor: parsed, errorMessage: null);
+  }
+
+  static ({bool valid, double? percentage, String? errorMessage})
+  _parseSplitPercentage(String raw) {
+    final String normalized = raw.replaceAll(',', '').trim();
+    if (normalized.isEmpty) {
+      return (valid: true, percentage: 0.0, errorMessage: null);
+    }
+    if (normalized.startsWith('-')) {
+      final String unsigned = normalized.substring(1).trim();
+      if (RegExp(r'^(\d+(\.\d+)?|\.\d+)$').hasMatch(unsigned)) {
+        return (
+          valid: false,
+          percentage: null,
+          errorMessage: 'Percentages must be between 0% and 100%.',
+        );
+      }
+    }
+    final String withLeadingZero = normalized.startsWith('.')
+        ? '0$normalized'
+        : normalized;
+    if (!RegExp(r'^\d+(\.\d{1,4})?$').hasMatch(withLeadingZero)) {
+      return (
+        valid: false,
+        percentage: null,
+        errorMessage: 'Enter valid split percentages (0% to 100%).',
+      );
+    }
+    final double? parsed = double.tryParse(withLeadingZero);
+    if (parsed == null || !parsed.isFinite) {
+      return (
+        valid: false,
+        percentage: null,
+        errorMessage: 'Enter valid split percentages (0% to 100%).',
+      );
+    }
+    return (valid: true, percentage: parsed, errorMessage: null);
+  }
 
   bool get _hasSharedSplit =>
       _type == TransactionType.expense &&
@@ -1438,17 +1572,16 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
         }
       }
     } else if (method == SplitMethod.percentage && _paidForIds.isNotEmpty) {
-      final double basePct = (100.0 / _paidForIds.length);
-      double sumSoFar = 0;
-      for (int i = 0; i < _paidForIds.length; i++) {
+      const int totalHundredths = 10000;
+      final int count = _paidForIds.length;
+      final int baseHundredths = totalHundredths ~/ count;
+      final int remainder = totalHundredths % count;
+      for (int i = 0; i < count; i++) {
         final String pid = _paidForIds[i];
         final TextEditingController ctrl = _percentControllerFor(pid);
         if (ctrl.text.trim().isEmpty) {
-          final double val = i == _paidForIds.length - 1
-              ? (100.0 - sumSoFar)
-              : double.parse(basePct.toStringAsFixed(1));
-          sumSoFar += val;
-          ctrl.text = val.toStringAsFixed(val % 1 == 0 ? 0 : 1);
+          final int valHundredths = baseHundredths + (i < remainder ? 1 : 0);
+          ctrl.text = _formatPercentHundredths(valHundredths);
         }
       }
     }
@@ -1459,14 +1592,29 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     final Map<String, double> percentages = <String, double>{};
     if (_splitMethod == SplitMethod.custom) {
       for (final String pid in _paidForIds) {
-        final String raw = _customControllerFor(pid).text.trim();
-        final double? rupees = double.tryParse(raw.replaceAll(',', ''));
-        customAmounts[pid] = rupees == null ? 0 : (rupees * 100).round();
+        final String raw = _customControllerFor(pid).text;
+        final ({String? errorMessage, int? minor, bool valid}) parsed =
+            _parseSplitAmountMinor(raw);
+        if (!parsed.valid) {
+          return SplitAllocationResult(
+            sharesMinorByPersonId: const <String, int>{},
+            errorMessage: parsed.errorMessage,
+          );
+        }
+        customAmounts[pid] = parsed.minor ?? 0;
       }
     } else if (_splitMethod == SplitMethod.percentage) {
       for (final String pid in _paidForIds) {
-        final String raw = _percentControllerFor(pid).text.trim();
-        percentages[pid] = double.tryParse(raw.replaceAll(',', '')) ?? 0;
+        final String raw = _percentControllerFor(pid).text;
+        final ({String? errorMessage, double? percentage, bool valid}) parsed =
+            _parseSplitPercentage(raw);
+        if (!parsed.valid) {
+          return SplitAllocationResult(
+            sharesMinorByPersonId: const <String, int>{},
+            errorMessage: parsed.errorMessage,
+          );
+        }
+        percentages[pid] = parsed.percentage ?? 0.0;
       }
     }
     return SharingCalculator.computeSplitAllocations(

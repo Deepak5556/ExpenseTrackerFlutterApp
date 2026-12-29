@@ -228,10 +228,13 @@ class GoogleAuthService {
       failureCategory: ok ? 'none' : 'sheets_failed',
       updatedAt: DateTime.now(),
     );
-    if (!ok && kDebugMode && error != null) {
-      debugPrint(
-        'GoogleAuthDiag [stage=sheets_access type=${error.runtimeType}] '
-        '${sanitizeLogMessage(error)}',
+    if (ok) {
+      _logStage('sheets_access', note: 'sheetsOk=true');
+    } else if (error != null) {
+      _logStage(
+        'sheets_access',
+        note:
+            'sheetsOk=false type=${error.runtimeType} ${sanitizeLogMessage(error)}',
       );
     }
   }
@@ -276,6 +279,11 @@ class GoogleAuthService {
     _diagnostics = _diagnostics.copyWith(
       initializationCompleted: true,
       updatedAt: DateTime.now(),
+    );
+    _logStage(
+      'initialize',
+      note:
+          'source=${_diagnostics.serverClientIdSource} configured=${_diagnostics.serverClientIdConfigured}',
     );
     _events ??= _signIn.authenticationEvents.listen(
       (GoogleSignInAuthenticationEvent event) {
@@ -479,6 +487,7 @@ class GoogleAuthService {
         failureCategory: 'none',
         updatedAt: DateTime.now(),
       );
+      _logStage('authenticate', note: 'account=true idToken=true');
       return user;
     } on AuthMissingIdTokenFailure {
       rethrow;
@@ -628,6 +637,10 @@ class GoogleAuthService {
         failureCategory: 'none',
         updatedAt: DateTime.now(),
       );
+      _logStage(
+        'request_scopes',
+        note: 'scopes=${resolved.accessToken.isNotEmpty}',
+      );
       return resolved;
     } on GoogleSignInException catch (error) {
       _diagnostics = _diagnostics.copyWith(scopesGranted: false);
@@ -688,6 +701,7 @@ class GoogleAuthService {
           failureCategory: 'none',
           updatedAt: DateTime.now(),
         );
+        _logStage('verify_drive', note: 'driveOk=true');
         return user?.emailAddress ??
             user?.displayName ??
             'Google Drive connected';
@@ -842,6 +856,13 @@ class GoogleAuthService {
     return '${clean.substring(0, 137)}...';
   }
 
+  static void _logStage(String stage, {String note = ''}) {
+    final String suffix = note.isEmpty ? '' : ' $note';
+    debugPrint(
+      'GoogleAuthDiag [stage=$stage init=${_diagnostics.initializationCompleted}]$suffix',
+    );
+  }
+
   static void _recordFailureDiagnostics({
     required String stage,
     required Object error,
@@ -859,15 +880,13 @@ class GoogleAuthService {
       failureCategory: _failureCategoryFor(mapped),
       updatedAt: DateTime.now(),
     );
-    if (kDebugMode) {
-      debugPrint(
-        'GoogleAuthDiag [stage=$stage init=${_diagnostics.initializationCompleted} '
-        'code=$signInCode exception=${error.runtimeType} '
-        'category=${_failureCategoryFor(mapped)} account=${_diagnostics.accountReturned} '
-        'idToken=${_diagnostics.idTokenReceived} scopes=${_diagnostics.scopesGranted}] '
-        '$sanitizedDesc',
-      );
-    }
+    debugPrint(
+      'GoogleAuthDiag [stage=$stage init=${_diagnostics.initializationCompleted} '
+      'code=$signInCode exception=${error.runtimeType} '
+      'category=${_failureCategoryFor(mapped)} account=${_diagnostics.accountReturned} '
+      'idToken=${_diagnostics.idTokenReceived} scopes=${_diagnostics.scopesGranted}] '
+      '$sanitizedDesc',
+    );
   }
 
   static AuthFailure _mapFailure(Object error, {String stage = 'auth'}) {

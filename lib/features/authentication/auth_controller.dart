@@ -46,7 +46,10 @@ class AuthController extends Notifier<AuthState> {
                 unawaited(_handleAccountChanged(user));
               }
             case GoogleSignInAuthenticationEventSignOut():
-              if (!_isRestoring) {
+              if (!_isRestoring &&
+                  state is! AuthBusy &&
+                  !(state is AuthSignedOut &&
+                      (state as AuthSignedOut).failure != null)) {
                 state = AuthSignedOut(onboarding: _onboarding);
               }
           }

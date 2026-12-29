@@ -133,7 +133,10 @@ GoRouter createAppRouter({
                 path: '/home',
                 name: 'home',
                 builder: (BuildContext context, GoRouterState state) =>
-                    const HomeScreen(),
+                    const TabScrollResetScope(
+                      branchIndex: 0,
+                      child: HomeScreen(),
+                    ),
               ),
             ],
           ),
@@ -143,7 +146,10 @@ GoRouter createAppRouter({
                 path: '/journal',
                 name: 'journal',
                 builder: (BuildContext context, GoRouterState state) =>
-                    const JournalScreen(),
+                    const TabScrollResetScope(
+                      branchIndex: 1,
+                      child: JournalScreen(),
+                    ),
               ),
             ],
           ),
@@ -153,9 +159,12 @@ GoRouter createAppRouter({
                 path: '/add',
                 name: 'add',
                 builder: (BuildContext context, GoRouterState state) =>
-                    AddTransactionScreen(
-                      initialType:
-                          state.uri.queryParameters['type'] ?? 'expense',
+                    TabScrollResetScope(
+                      branchIndex: 2,
+                      child: AddTransactionScreen(
+                        initialType:
+                            state.uri.queryParameters['type'] ?? 'expense',
+                      ),
                     ),
               ),
             ],
@@ -166,7 +175,10 @@ GoRouter createAppRouter({
                 path: '/analytics',
                 name: 'analytics',
                 builder: (BuildContext context, GoRouterState state) =>
-                    const AnalyticsScreen(),
+                    const TabScrollResetScope(
+                      branchIndex: 3,
+                      child: AnalyticsScreen(),
+                    ),
               ),
             ],
           ),
@@ -176,7 +188,10 @@ GoRouter createAppRouter({
                 path: '/settings',
                 name: 'settings',
                 builder: (BuildContext context, GoRouterState state) =>
-                    const SettingsScreen(),
+                    const TabScrollResetScope(
+                      branchIndex: 4,
+                      child: SettingsScreen(),
+                    ),
               ),
             ],
           ),
