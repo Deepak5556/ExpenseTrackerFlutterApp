@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../errors/app_error_handler.dart';
 import '../errors/app_failure.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_design_tokens.dart';
@@ -16,7 +19,7 @@ String reconnectQueryForFailure(AppFailure? failure) => switch (failure?.kind) {
 };
 
 /// Non-intrusive banner indicating temporary network or Google Sheets connectivity issues.
-class OfflineBanner extends StatelessWidget {
+class OfflineBanner extends StatefulWidget {
   const OfflineBanner({
     required this.message,
     this.onRetry,
@@ -26,26 +29,58 @@ class OfflineBanner extends StatelessWidget {
   });
 
   final String message;
-  final VoidCallback? onRetry;
+  final FutureOr<void> Function()? onRetry;
   final AppFailure? failure;
   final VoidCallback? onRecover;
+
+  @override
+  State<OfflineBanner> createState() => _OfflineBannerState();
+}
+
+class _OfflineBannerState extends State<OfflineBanner> {
+  bool _retrying = false;
+
+  Future<void> _handleRetry() async {
+    final FutureOr<void> Function()? action = widget.onRetry;
+    if (action == null || _retrying) return;
+    setState(() => _retrying = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) {
+        setState(() => _retrying = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final bool hasRouter = GoRouter.maybeOf(context) != null;
     final VoidCallback? effectiveRecover =
-        onRecover ??
-        (hasRouter && failure != null
+        widget.onRecover ??
+        (hasRouter && widget.failure != null
             ? () => context.push(
-                '/reconnect?reason=${reconnectQueryForFailure(failure)}',
+                '/reconnect?reason=${reconnectQueryForFailure(widget.failure)}',
               )
             : null);
+
+    final String safeMessage = !AppErrorHandler.looksTechnical(widget.message)
+        ? widget.message
+        : (widget.failure != null
+              ? AppErrorHandler.fromFailure(
+                  widget.failure!,
+                  isSyncContext: true,
+                ).shortMessage
+              : AppErrorHandler.from(
+                  widget.message,
+                  isSyncContext: true,
+                ).shortMessage);
 
     final AppThemeExtension colors = context.appColors;
     return Semantics(
       liveRegion: true,
       container: true,
-      label: 'Sync alert: $message',
+      label: 'Sync alert: $safeMessage',
       child: Container(
         width: double.infinity,
         margin: const EdgeInsets.symmetric(
@@ -73,7 +108,7 @@ class OfflineBanner extends StatelessWidget {
             const SizedBox(width: AppSpacing.x2),
             Expanded(
               child: Text(
-                message,
+                safeMessage,
                 style: TextStyle(
                   color: colors.orangePillText,
                   fontSize: 12,
@@ -85,7 +120,7 @@ class OfflineBanner extends StatelessWidget {
             ),
             if (effectiveRecover != null)
               TextButton(
-                onPressed: effectiveRecover,
+                onPressed: _retrying ? null : effectiveRecover,
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.x2,
@@ -102,9 +137,9 @@ class OfflineBanner extends StatelessWidget {
                   ),
                 ),
               ),
-            if (onRetry != null)
+            if (widget.onRetry != null)
               TextButton(
-                onPressed: onRetry,
+                onPressed: _retrying ? null : _handleRetry,
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.x2,
@@ -112,14 +147,25 @@ class OfflineBanner extends StatelessWidget {
                   minimumSize: const Size(48, 48),
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),
-                child: Text(
-                  'Retry',
-                  style: TextStyle(
-                    color: colors.orangePillText,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                child: _retrying
+                    ? SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            colors.orangePillText,
+                          ),
+                        ),
+                      )
+                    : Text(
+                        'Retry',
+                        style: TextStyle(
+                          color: colors.orangePillText,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
               ),
           ],
         ),

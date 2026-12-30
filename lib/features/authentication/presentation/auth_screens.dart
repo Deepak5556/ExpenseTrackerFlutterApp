@@ -3,9 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_error_handler.dart';
 import '../../../core/errors/auth_failure.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/widgets/app_error_widgets.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/utils/window_size_class.dart';
@@ -625,38 +627,57 @@ class _LoginForm extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         if (failure != null) ...<Widget>[
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: colors.errorSurface,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(failure!.message, style: TextStyle(color: colors.error)),
-                if (diagnostic != null &&
-                    diagnostic!.stage != 'idle') ...<Widget>[
-                  const SizedBox(height: 6),
-                  Text(
-                    'Stage: ${diagnostic!.stage} · Init: ${diagnostic!.initializationCompleted ? 'Yes' : 'No'} · Code: ${diagnostic!.googleSignInErrorCode} · Account: ${diagnostic!.accountReturned == true ? 'Yes' : 'No'} · ID token: ${diagnostic!.idTokenReceived == true ? 'Yes' : 'No'}',
-                    key: const Key('login-auth-diagnostic-line'),
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: colors.error),
+          Builder(
+            builder: (BuildContext context) {
+              final AppUserError userError = AppErrorHandler.from(failure!);
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colors.errorSurface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: colors.error.withValues(alpha: 0.25),
                   ),
-                  if (diagnostic!.exceptionDescription.isNotEmpty) ...<Widget>[
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      userError.title,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: colors.error,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     const SizedBox(height: 4),
                     Text(
-                      'Detail: ${diagnostic!.exceptionDescription}',
-                      key: const Key('login-auth-diagnostic-detail'),
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: colors.error),
+                      userError.message,
+                      style: TextStyle(color: colors.error),
                     ),
+                    if (diagnostic != null &&
+                        diagnostic!.stage != 'idle') ...<Widget>[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Stage: ${diagnostic!.stage} · Init: ${diagnostic!.initializationCompleted ? 'Yes' : 'No'} · Code: ${diagnostic!.googleSignInErrorCode} · Account: ${diagnostic!.accountReturned == true ? 'Yes' : 'No'} · ID token: ${diagnostic!.idTokenReceived == true ? 'Yes' : 'No'}',
+                        key: const Key('login-auth-diagnostic-line'),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: colors.error),
+                      ),
+                      if (diagnostic!.exceptionDescription.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Detail: ${diagnostic!.exceptionDescription}',
+                          key: const Key('login-auth-diagnostic-detail'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colors.error),
+                        ),
+                      ],
+                    ],
                   ],
-                ],
-              ],
-            ),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 12),
         ],
@@ -967,13 +988,17 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
       ReconnectReason.sessionExpired => (
         Icons.schedule_rounded,
         'Your Google session expired',
-        state is AuthReconnectRequired ? state.failure.message : 'Your Google authorization expired or timed out. Reconnect to resume syncing without losing local data.',
+        state is AuthReconnectRequired
+            ? AppErrorHandler.from(state.failure).message
+            : 'Your session has expired. Please sign in again to continue.',
         'Reconnect Google',
       ),
       ReconnectReason.revokedPermission => (
         Icons.lock_reset_rounded,
         'Restore Google Drive access',
-        state is AuthReconnectRequired ? state.failure.message : 'Google Drive permission (drive.file) was revoked or expired. Re-authorize Drive access to resume syncing without losing your workbook.',
+        state is AuthReconnectRequired
+            ? AppErrorHandler.from(state.failure).message
+            : 'Google Drive permission was revoked or expired. Re-authorize Drive access to resume syncing without losing your workbook.',
         'Re-authorize Google Drive',
       ),
       ReconnectReason.trashedOrDeletedFile => (
@@ -1044,10 +1069,16 @@ class _ReconnectScreenState extends ConsumerState<ReconnectScreen> {
                       style: Theme.of(context).textTheme.bodyMedium
                           ?.copyWith(color: AppColors.textSecondary),
                     ),
+                    if (_reason == ReconnectReason.offline) ...<Widget>[
+                      const SizedBox(height: 12),
+                      const Center(child: ConnectionStatusBadge()),
+                    ],
                     if (_statusMessage != null) ...<Widget>[
                       const SizedBox(height: 10),
                       Text(
-                        _statusMessage!,
+                        AppErrorHandler.looksTechnical(_statusMessage!)
+                            ? AppErrorHandler.from(_statusMessage!).message
+                            : _statusMessage!,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: AppColors.brandStart,

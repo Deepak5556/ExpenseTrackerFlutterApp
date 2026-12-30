@@ -97,7 +97,9 @@ class _SplitsSettlementsScreenState
         );
       }
     } catch (error) {
-      if (mounted) AppFeedback.showError(context, '$error');
+      if (mounted) {
+        AppFeedback.showUserError(context, error, isSyncContext: true);
+      }
     }
   }
 
@@ -130,7 +132,9 @@ class _SplitsSettlementsScreenState
         );
       }
     } catch (error) {
-      if (mounted) AppFeedback.showError(context, '$error');
+      if (mounted) {
+        AppFeedback.showUserError(context, error, isSyncContext: true);
+      }
     }
   }
 

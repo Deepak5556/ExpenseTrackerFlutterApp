@@ -92,10 +92,7 @@ class _RepaymentDetailScreenState extends ConsumerState<RepaymentDetailScreen> {
       }
     } catch (error) {
       if (mounted) {
-        AppFeedback.showError(
-          context,
-          error.toString().replaceFirst('FormatException: ', ''),
-        );
+        AppFeedback.showUserError(context, error, isSyncContext: true);
       }
     }
   }
@@ -134,7 +131,7 @@ class _RepaymentDetailScreenState extends ConsumerState<RepaymentDetailScreen> {
       }
     } catch (error) {
       if (mounted) {
-        AppFeedback.showError(context, '$error');
+        AppFeedback.showUserError(context, error, isSyncContext: true);
       }
     }
   }

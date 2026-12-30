@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/app_error_handler.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/errors/conflict_failure.dart';
 import '../../../core/utils/transaction_deduplicator.dart';
@@ -11,6 +12,7 @@ import '../../../repositories/category_repository.dart';
 import '../../../repositories/expense_repository_v4.dart';
 import '../../../repositories/settings_repository.dart';
 import '../../../repositories/sheets_repositories.dart';
+import '../../../services/connectivity_service.dart';
 import '../../data/expense_data_provider.dart';
 
 sealed class TransactionMutationResult {
@@ -89,9 +91,14 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
         upsertTransactionModel(currentList, versioned),
       );
       ref.read(expenseDataProvider.notifier).syncExternalTransaction(versioned);
+      ref.read(connectivityServiceProvider.notifier).reportOnline();
       return MutationSuccess(versioned);
     } catch (error) {
       final AppFailure mapped = mapGoogleFailure(error);
+      final AppUserError friendly = AppErrorHandler.fromFailure(
+        mapped,
+        isSyncContext: true,
+      );
       if (mapped.kind == AppFailureKind.network ||
           mapped.kind == AppFailureKind.timeout) {
         final List<TransactionModel> currentList =
@@ -102,9 +109,10 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
         await ref
             .read(expenseDataProvider.notifier)
             .queueOfflineTransaction(item, isEdit: false);
+        ref.read(connectivityServiceProvider.notifier).reportOffline();
         return MutationQueuedOffline(item);
       }
-      return MutationFailure(error, message: mapped.message);
+      return MutationFailure(error, message: friendly.message);
     }
   }
 
@@ -136,11 +144,16 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
       ref
           .read(expenseDataProvider.notifier)
           .syncExternalTransaction(toUpdate, isEdit: true);
+      ref.read(connectivityServiceProvider.notifier).reportOnline();
       return MutationSuccess(toUpdate);
     } on ConflictFailure catch (conflict) {
       return MutationConflict(attempted: item, current: conflict.current);
     } catch (error) {
       final AppFailure mapped = mapGoogleFailure(error);
+      final AppUserError friendly = AppErrorHandler.fromFailure(
+        mapped,
+        isSyncContext: true,
+      );
       if (!force &&
           (mapped.kind == AppFailureKind.network ||
               mapped.kind == AppFailureKind.timeout)) {
@@ -152,9 +165,10 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
         await ref
             .read(expenseDataProvider.notifier)
             .queueOfflineTransaction(item, isEdit: true);
+        ref.read(connectivityServiceProvider.notifier).reportOffline();
         return MutationQueuedOffline(item);
       }
-      return MutationFailure(error, message: mapped.message);
+      return MutationFailure(error, message: friendly.message);
     }
   }
 
@@ -172,12 +186,21 @@ class TransactionsController extends AsyncNotifier<List<TransactionModel>> {
       ref
           .read(expenseDataProvider.notifier)
           .syncExternalTransactionDeleted(item.transactionId);
+      ref.read(connectivityServiceProvider.notifier).reportOnline();
       return MutationSuccess(item);
     } on ConflictFailure catch (conflict) {
       return MutationConflict(attempted: item, current: conflict.current);
     } catch (error) {
       final AppFailure mapped = mapGoogleFailure(error);
-      return MutationFailure(error, message: mapped.message);
+      final AppUserError friendly = AppErrorHandler.fromFailure(
+        mapped,
+        isSyncContext: true,
+      );
+      if (mapped.kind == AppFailureKind.network ||
+          mapped.kind == AppFailureKind.timeout) {
+        ref.read(connectivityServiceProvider.notifier).reportOffline();
+      }
+      return MutationFailure(error, message: friendly.message);
     }
   }
 

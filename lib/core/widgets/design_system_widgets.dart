@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../errors/app_error_handler.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_design_tokens.dart';
 import '../utils/money_formatter.dart';
@@ -1001,7 +1002,9 @@ class AppErrorState extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.x2),
             Text(
-              message,
+              AppErrorHandler.looksTechnical(message)
+                  ? AppErrorHandler.from(message).message
+                  : message,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: AppColors.textSecondary),

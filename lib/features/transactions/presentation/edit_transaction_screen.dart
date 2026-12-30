@@ -50,6 +50,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
   DateTime _occurredAt = DateTime.now();
   bool _isDirty = false;
   bool _populating = false;
+  bool _isSaving = false;
   ExpenseTransaction? _initialTransaction;
 
   @override
@@ -466,10 +467,10 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
-                          onPressed: data.saving
+                          onPressed: (data.saving || _isSaving)
                               ? null
                               : () => _save(transaction),
-                          icon: data.saving
+                          icon: (data.saving || _isSaving)
                               ? const SizedBox.square(
                                   dimension: 18,
                                   child: CircularProgressIndicator(
@@ -477,7 +478,11 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
                                   ),
                                 )
                               : const Icon(Icons.save_outlined),
-                          label: Text(data.saving ? 'Saving…' : 'Save changes'),
+                          label: Text(
+                            (data.saving || _isSaving)
+                                ? 'Saving…'
+                                : 'Save changes',
+                          ),
                         ),
                       ),
                       SizedBox(
@@ -530,6 +535,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
   }
 
   Future<bool> _save(ExpenseTransaction old, {bool popOnSuccess = true}) async {
+    if (_isSaving || ref.read(expenseDataProvider).saving) return false;
     if (!_formKey.currentState!.validate()) return false;
     final int? amountMinor = FormValidators.parseAmountMinor(
       _amountController.text,
@@ -537,6 +543,7 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
     if (amountMinor == null || amountMinor < FormValidators.minAmountMinor) {
       return false;
     }
+    setState(() => _isSaving = true);
     final ExpenseDataState data = ref.read(expenseDataProvider);
     final ExpenseCategory category = data.categories.firstWhere(
       (ExpenseCategory item) => item.id == _categoryId,
@@ -634,14 +641,15 @@ class _EditTransactionScreenState extends ConsumerState<EditTransactionScreen> {
         }
       }
       return true;
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        AppFeedback.showError(
-          context,
-          'Could not update transaction. Check connection and retry.',
-        );
+        AppFeedback.showUserError(context, error, isSyncContext: true);
       }
       return false;
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
   }
 }

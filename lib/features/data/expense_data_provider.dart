@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/errors/app_error_handler.dart';
 import '../../core/errors/app_failure.dart';
 import '../../core/errors/auth_failure.dart';
 import '../../core/storage/cache_config.dart';
@@ -26,6 +27,7 @@ import '../../repositories/expense_repository_v4.dart';
 import '../../repositories/settings_repository.dart';
 import '../../repositories/sheets_repositories.dart';
 import '../../services/connectivity_monitor.dart';
+import '../../services/connectivity_service.dart';
 import '../../services/google_sheets_service.dart';
 import '../../services/offline_sync_queue.dart';
 import '../authentication/auth_controller.dart'
@@ -905,6 +907,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         clearError: true,
       );
       _connectivityMonitor.stop();
+      ref.read(connectivityServiceProvider.notifier).reportOnline();
 
       await _persistFinancialCache(now: now);
       ref.read(googleAuthServiceProvider).recordSheetsDiagnostics(ok: true);
@@ -2904,7 +2907,7 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
         await _cacheManager.clearAccountData(email);
       }
       await _cacheManager.clearConnection();
-      await ref.read(googleAuthServiceProvider).signOut();
+      await ref.read(authControllerProvider.notifier).signOut();
       state = const ExpenseDataState(
         initialized: true,
         hasLoadedOnce: true,
@@ -2932,24 +2935,18 @@ class ExpenseDataController extends Notifier<ExpenseDataState> {
   }
 
   void _watchConnectivityForRetry() {
-    _connectivityMonitor.watchUntilOnline(
-      onReconnected: () {
-        if (state.isConnected && state.syncStatus == SyncStatus.offline) {
-          unawaited(refresh(force: true));
-        }
-      },
-    );
+    void triggerRecovery() {
+      if (state.isConnected && state.syncStatus == SyncStatus.offline) {
+        unawaited(refresh(force: true));
+      }
+    }
+
+    ref
+        .read(connectivityServiceProvider.notifier)
+        .reportOffline(onReconnected: triggerRecovery);
+    _connectivityMonitor.watchUntilOnline(onReconnected: triggerRecovery);
   }
 
-  String _message(Object error) {
-    final String value = error.toString();
-    if (value.contains('GOOGLE_SERVER_CLIENT_ID')) {
-      return 'Google sign-in is not configured. Add your OAuth web client ID and Android signing SHA-1, then try again.';
-    }
-    if (value.contains('PlatformException') ||
-        value.contains('MissingPluginException')) {
-      return 'Google sign-in is unavailable. Check the Android OAuth setup and retry.';
-    }
-    return mapGoogleFailure(error).message;
-  }
+  String _message(Object error) =>
+      AppErrorHandler.from(error, isSyncContext: true).shortMessage;
 }

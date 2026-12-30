@@ -4,12 +4,15 @@ import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/errors/app_error_handler.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/app_feedback.dart';
+import '../../../core/widgets/app_error_widgets.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../repositories/spreadsheet_connection_repository.dart';
+import '../../../services/connectivity_service.dart';
 import '../../../services/google_sheets_service.dart';
 import '../../data/expense_data_provider.dart';
 import '../../data/spreadsheet_connection_provider.dart';
@@ -27,7 +30,7 @@ class _GoogleSheetsConnectionScreenState
   final TextEditingController _spreadsheetController = TextEditingController();
   List<drive.File> _workbooks = const <drive.File>[];
   SpreadsheetConnectionSnapshot? _inspectionResult;
-  String? _localError;
+  AppUserError? _localError;
   bool _loadingWorkbooks = false;
   bool _inspecting = false;
 
@@ -51,7 +54,13 @@ class _GoogleSheetsConnectionScreenState
     final ExpenseDataController controller = ref.read(
       expenseDataProvider.notifier,
     );
-    final String? error = _localError ?? data.error;
+    final AppUserError? effectiveError =
+        _localError ??
+        (data.failure != null
+            ? AppErrorHandler.fromFailure(data.failure!, isSyncContext: true)
+            : (data.error != null
+                  ? AppErrorHandler.from(data.error!, isSyncContext: true)
+                  : null));
 
     return Scaffold(
       backgroundColor: context.appColors.pageBackground,
@@ -306,26 +315,14 @@ class _GoogleSheetsConnectionScreenState
               ],
             ),
           ),
-          if (error != null) ...<Widget>[
+          if (effectiveError != null) ...<Widget>[
             const SizedBox(height: AppSpacing.x3),
-            SurfaceCard(
-              color: const Color(0xFFFFF0ED),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Icon(
-                    Icons.error_outline_rounded,
-                    color: AppColors.brandStart,
-                  ),
-                  const SizedBox(width: AppSpacing.x2),
-                  Expanded(
-                    child: Text(
-                      error,
-                      style: const TextStyle(color: AppColors.textPrimary),
-                    ),
-                  ),
-                ],
-              ),
+            ErrorMessageWidget(
+              error: effectiveError,
+              onRetry: effectiveError.retryable ? _loadAccessibleWorkbooks : null,
+              onDismiss: _localError != null
+                  ? () => setState(() => _localError = null)
+                  : null,
             ),
           ],
           const SizedBox(height: AppSpacing.x4),
@@ -355,7 +352,17 @@ class _GoogleSheetsConnectionScreenState
       });
 
       if (result.status == SpreadsheetConnectionStatus.failed) {
-        setState(() => _localError = result.warning);
+        setState(
+          () => _localError = result.failure != null
+              ? AppErrorHandler.fromFailure(
+                  result.failure!,
+                  isSyncContext: true,
+                )
+              : AppErrorHandler.from(
+                  result.warning ?? 'Could not inspect this spreadsheet.',
+                  isSyncContext: true,
+                ),
+        );
         return;
       }
 
@@ -407,7 +414,7 @@ class _GoogleSheetsConnectionScreenState
       if (mounted) {
         setState(() {
           _inspecting = false;
-          _localError = error.toString().replaceFirst('Exception: ', '');
+          _localError = AppErrorHandler.from(error, isSyncContext: true);
         });
       }
     }
@@ -501,7 +508,7 @@ class _GoogleSheetsConnectionScreenState
     } catch (error) {
       if (mounted) {
         setState(
-          () => _localError = error.toString().replaceFirst('Exception: ', ''),
+          () => _localError = AppErrorHandler.from(error, isSyncContext: true),
         );
       }
     }
@@ -512,16 +519,36 @@ class _GoogleSheetsConnectionScreenState
       _loadingWorkbooks = true;
       _localError = null;
     });
+    final bool hasInternet = await ref
+        .read(connectivityServiceProvider.notifier)
+        .checkNow();
+    if (!hasInternet) {
+      ref.read(connectivityServiceProvider.notifier).reportOffline();
+      if (mounted) {
+        setState(() {
+          _loadingWorkbooks = false;
+          _localError = const AppUserError.noInternet();
+        });
+      }
+      return;
+    }
     try {
       final List<drive.File> files = await ref
           .read(expenseRepositoryProvider)
           .listAccessibleWorkbooks();
+      ref.read(connectivityServiceProvider.notifier).reportOnline();
       if (mounted) setState(() => _workbooks = files);
     } catch (error) {
+      final AppUserError mapped = AppErrorHandler.from(
+        error,
+        isSyncContext: true,
+      );
+      if (mapped.type == AppErrorType.noInternet ||
+          mapped.type == AppErrorType.timeout) {
+        ref.read(connectivityServiceProvider.notifier).reportOffline();
+      }
       if (mounted) {
-        setState(
-          () => _localError = error.toString().replaceFirst('Exception: ', ''),
-        );
+        setState(() => _localError = mapped);
       }
     } finally {
       if (mounted) setState(() => _loadingWorkbooks = false);

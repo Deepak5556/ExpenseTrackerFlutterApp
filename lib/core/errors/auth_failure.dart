@@ -7,7 +7,14 @@ sealed class AuthFailure implements Exception {
 
 final class AuthCancelled extends AuthFailure {
   const AuthCancelled([
-    super.message = 'Sign-in did not complete (cancelled or blocked by Google Play Services). If you did not cancel manually, verify the Play App Signing SHA-1 and Web Client ID in Google Cloud Console.',
+    super.message = 'Google sign-in was cancelled. Tap Continue with Google whenever you are ready.',
+  ]);
+}
+
+final class AuthReauthFailure extends AuthFailure {
+  const AuthReauthFailure([
+    super.message =
+        'Google Play Services could not re-authenticate your Google account right now. Wait a moment, check your internet connection, or try another account.',
   ]);
 }
 

@@ -2,12 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_error_handler.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/app_error_widgets.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../features/data/expense_data_provider.dart';
@@ -171,9 +173,17 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                   ),
                   if (data.error != null) ...<Widget>[
                     const SizedBox(height: AppSpacing.x2),
-                    Text(
-                      data.error!,
-                      style: TextStyle(color: context.appColors.brandStart),
+                    ErrorMessageWidget(
+                      error: data.failure != null
+                          ? AppErrorHandler.fromFailure(
+                              data.failure!,
+                              isSyncContext: true,
+                            )
+                          : AppErrorHandler.from(
+                              data.error!,
+                              isSyncContext: true,
+                            ),
+                      onRetry: _saveBudget,
                     ),
                   ],
                 ],

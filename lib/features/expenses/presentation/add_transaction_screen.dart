@@ -2611,9 +2611,12 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
             );
           } catch (error) {
             if (mounted) {
-              AppFeedback.showError(
+              AppFeedback.showUserError(
                 context,
-                'Income saved, but linked repayment/settlement could not update: ${error.toString().replaceFirst('FormatException: ', '')}',
+                error,
+                isSyncContext: true,
+                fallbackMessage:
+                    'Income saved, but linked repayment could not update right now. Try syncing again.',
               );
             }
           }

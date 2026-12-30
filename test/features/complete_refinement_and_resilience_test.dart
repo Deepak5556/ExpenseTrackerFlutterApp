@@ -346,7 +346,7 @@ void main() {
 
         expect(
           find.text(
-            'No internet connection. Please check your network and try again.',
+            'It looks like your internet connection is unavailable. Please check your connection and try again.',
           ),
           findsOneWidget,
         );

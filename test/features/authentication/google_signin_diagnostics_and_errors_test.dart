@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 // ignore: depend_on_referenced_packages
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -22,6 +23,7 @@ class _ConfigurableAuthPlatform extends GoogleSignInPlatform {
 
   Object? authenticateError;
   Object? scopeError;
+  int signOutCalls = 0;
   String? idTokenToReturn = 'secret-id-token-xyz';
   String accessTokenToReturn = 'secret-access-token-abc';
 
@@ -80,7 +82,9 @@ class _ConfigurableAuthPlatform extends GoogleSignInPlatform {
   ) async {}
 
   @override
-  Future<void> signOut(SignOutParams params) async {}
+  Future<void> signOut(SignOutParams params) async {
+    signOutCalls++;
+  }
 
   @override
   Future<void> disconnect(DisconnectParams params) async {}
@@ -172,6 +176,54 @@ void main() {
       expect(service.diagnosticsSnapshot.failureCategory, 'missing_id_token');
       expect(service.diagnosticsSnapshot.initializationCompleted, isTrue);
       expect(service.diagnosticsSnapshot.accountReturned, isTrue);
+    });
+
+    test('Maps [16] Account reauth failed and network/Play Services canceled wrappers accurately and recovers on retry', () async {
+      final GoogleAuthService service = GoogleAuthService(platform: platform);
+
+      // Simulate [16] Account reauth failed reported with canceled error code.
+      platform.authenticateError = const GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+        description: '[16] Account reauth failed.',
+      );
+      await expectLater(
+        service.authenticate,
+        throwsA(isA<AuthReauthFailure>()),
+      );
+      final AuthDiagnosticSnapshot reauthSnap = service.diagnosticsSnapshot;
+      expect(reauthSnap.stage, 'authenticate');
+      expect(reauthSnap.googleSignInErrorCode, 'canceled');
+      expect(reauthSnap.failureCategory, 'reauth_failed');
+      expect(reauthSnap.exceptionDescription, '[16] Account reauth failed.');
+      expect(service.account, isNull);
+      expect(platform.signOutCalls, 1);
+
+      // Subsequent manual login attempt succeeds once transient reauth error clears.
+      platform.authenticateError = null;
+      final GoogleSignInAccount recovered = await service.authenticate();
+      expect(recovered.email, 'tester.account@gmail.com');
+      expect(service.diagnosticsSnapshot.failureCategory, 'none');
+
+      // Network & Play Services errors disguised as canceled must not become AuthCancelled.
+      platform.authenticateError = const GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+        description: 'Network error StatusCode: 7 during credential fetch',
+      );
+      await expectLater(
+        service.authenticate,
+        throwsA(isA<AuthNetworkFailure>()),
+      );
+      expect(service.diagnosticsSnapshot.failureCategory, 'network');
+
+      platform.authenticateError = const GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+        description: 'Google Play Services update required',
+      );
+      await expectLater(
+        service.authenticate,
+        throwsA(isA<AuthPlayServicesFailure>()),
+      );
+      expect(service.diagnosticsSnapshot.failureCategory, 'play_services');
     });
 
     test('Maps Credential Manager canceled error cleanly with sanitized description and Play hints', () async {

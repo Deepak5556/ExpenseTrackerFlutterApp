@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_error_handler.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/theme/app_icons.dart';
@@ -14,6 +15,7 @@ import '../../../core/utils/sharing_calculator.dart';
 import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/transaction_deduplicator.dart';
 import '../../../core/utils/window_size_class.dart';
+import '../../../core/widgets/app_error_widgets.dart';
 import '../../../core/widgets/budget_goal_card.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/offline_banner.dart';
@@ -512,30 +514,53 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     const SliverToBoxAdapter(
                       child: SizedBox(height: AppSpacing.x2),
                     ),
-                    if (data.error != null)
+                    if (data.isConnected &&
+                        !data.hasLoadedOnce &&
+                        !data.loading &&
+                        data.transactions.isEmpty &&
+                        data.error != null)
                       SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            padding,
-                            0,
-                            padding,
-                            AppSpacing.x3,
-                          ),
-                          child: OfflineBanner(
-                            message: data.error!,
-                            failure: data.failure,
-                            onRetry: () => ref
-                                .read(expenseDataProvider.notifier)
-                                .refresh(),
+                        child: AppErrorScreen(
+                          key: const Key('home-error-screen'),
+                          error: data.failure != null
+                              ? AppErrorHandler.fromFailure(
+                                  data.failure!,
+                                  isSyncContext: true,
+                                )
+                              : AppErrorHandler.from(
+                                  data.error!,
+                                  isSyncContext: true,
+                                ),
+                          onRetry: () => ref
+                              .read(expenseDataProvider.notifier)
+                              .refresh(),
+                        ),
+                      )
+                    else ...<Widget>[
+                      if (data.error != null)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              padding,
+                              0,
+                              padding,
+                              AppSpacing.x3,
+                            ),
+                            child: OfflineBanner(
+                              message: data.error!,
+                              failure: data.failure,
+                              onRetry: () => ref
+                                  .read(expenseDataProvider.notifier)
+                                  .refresh(),
+                            ),
                           ),
                         ),
-                      ),
-                    if (isInitialLoading ||
-                        (data.loading &&
-                            data.transactions.isEmpty &&
-                            data.isConnected))
-                      const SliverToBoxAdapter(child: DashboardSkeleton())
-                    else ...<Widget>[
+                      if (isInitialLoading ||
+                          (data.loading &&
+                              data.transactions.isEmpty &&
+                              data.isConnected))
+                        const SliverToBoxAdapter(child: DashboardSkeleton())
+                      else ...<Widget>[
                       SliverPadding(
                         padding: EdgeInsets.fromLTRB(
                           padding,
@@ -805,6 +830,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         ),
                       ],
+                    ],
                     ],
                   ],
                 ),

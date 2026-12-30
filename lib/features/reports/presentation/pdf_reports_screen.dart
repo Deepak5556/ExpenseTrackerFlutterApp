@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 
+import '../../../core/errors/app_error_handler.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/app_feedback.dart';
@@ -78,7 +79,11 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Unable to read saved PDF reports: $e';
+        _error = AppErrorHandler.friendlyMessage(
+          e,
+          fallbackMessage:
+              'Unable to read saved PDF reports from device storage. Please try again.',
+        );
       });
     }
   }
@@ -109,7 +114,11 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
       );
     } catch (e) {
       if (mounted) {
-        AppFeedback.showError(context, 'Could not open PDF: $e');
+        AppFeedback.showUserError(
+          context,
+          e,
+          fallbackMessage: 'Could not open this PDF file. Please try again.',
+        );
       }
     }
   }
@@ -133,7 +142,11 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
           );
     } catch (e) {
       if (mounted) {
-        AppFeedback.showError(context, 'Could not share PDF: $e');
+        AppFeedback.showUserError(
+          context,
+          e,
+          fallbackMessage: 'Could not share this PDF file. Please try again.',
+        );
       }
     }
   }
@@ -148,7 +161,12 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        AppFeedback.showError(context, 'Export to Downloads failed: $e');
+        AppFeedback.showUserError(
+          context,
+          e,
+          fallbackMessage:
+              'Could not export the report to Downloads. Check device storage and try again.',
+        );
       }
     }
   }
@@ -171,7 +189,11 @@ class _PdfReportsScreenState extends ConsumerState<PdfReportsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        AppFeedback.showError(context, 'Could not delete report: $e');
+        AppFeedback.showUserError(
+          context,
+          e,
+          fallbackMessage: 'Could not delete the report. Please try again.',
+        );
       }
     }
   }

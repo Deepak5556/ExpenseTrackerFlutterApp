@@ -449,7 +449,16 @@ class GoogleAuthService {
     }
 
     try {
+      // Per google_sign_in 7.x docs, avoid calling authenticate() while a prior
+      // platform account session is still active in memory without signing out first.
+      final GoogleSignInAccount? priorAccount = _account;
+      _account = null;
       _startupRestoredAuth = null;
+      if (priorAccount != null && priorAccount is! CachedGoogleAccount) {
+        try {
+          await _signIn.signOut();
+        } catch (_) {}
+      }
       _diagnostics = _diagnostics.copyWith(
         stage: 'authenticate',
         exceptionType: 'None',
@@ -493,13 +502,24 @@ class GoogleAuthService {
       rethrow;
     } on GoogleSignInException catch (error) {
       final AuthFailure mapped = _mapFailure(error, stage: 'authenticate');
+      _account = null;
+      _startupRestoredAuth = null;
       _diagnostics = _diagnostics.copyWith(
         accountReturned: false,
         idTokenReceived: false,
       );
+      if (mapped is AuthReauthFailure) {
+        // Clear Credential Manager's local state so the next manual sign-in
+        // attempt starts clean instead of reusing a broken reauth state.
+        try {
+          await _signIn.signOut();
+        } catch (_) {}
+      }
       throw mapped;
     } on SocketException catch (error) {
       final AuthFailure mapped = _mapFailure(error, stage: 'authenticate');
+      _account = null;
+      _startupRestoredAuth = null;
       _diagnostics = _diagnostics.copyWith(
         accountReturned: false,
         idTokenReceived: false,
@@ -507,6 +527,8 @@ class GoogleAuthService {
       throw mapped;
     } catch (error) {
       final AuthFailure mapped = _mapFailure(error, stage: 'authenticate');
+      _account = null;
+      _startupRestoredAuth = null;
       _diagnostics = _diagnostics.copyWith(
         accountReturned: false,
         idTokenReceived: false,
@@ -813,27 +835,46 @@ class GoogleAuthService {
     await initialize();
     try {
       await _signIn.disconnect();
+    } catch (error) {
+      throw _mapFailure(error);
+    } finally {
       _account = null;
       _startupRestoredAuth = null;
       _lastAccessToken = null;
       _lightweightRestore = null;
       _lightweightRestoreCompleted = false;
-    } catch (error) {
-      throw _mapFailure(error);
+      _diagnostics = _diagnostics.copyWith(
+        stage: 'disconnected',
+        clearIdToken: true,
+        clearScopesGranted: true,
+        clearDriveAccess: true,
+        clearSheetsAccess: true,
+        updatedAt: DateTime.now(),
+      );
     }
   }
 
   Future<GoogleSignInAccount> reconnect() => authenticate();
 
   static bool _isCancellation(Object error) {
-    return error is GoogleSignInException &&
-        error.code.name.toLowerCase().contains('cancel');
+    if (error is! GoogleSignInException) return false;
+    final String desc = (error.description ?? '').toLowerCase();
+    if (desc.contains('reauth') ||
+        desc.contains('[16]') ||
+        desc.contains('network') ||
+        desc.contains('timeout') ||
+        desc.contains('timed out') ||
+        desc.contains('play services')) {
+      return false;
+    }
+    return error.code.name.toLowerCase().contains('cancel');
   }
 
   static String _failureCategoryFor(AuthFailure failure) => switch (failure) {
     AuthConfigurationFailure() => 'configuration',
     AuthMissingIdTokenFailure() => 'missing_id_token',
     AuthCancelled() => 'cancelled',
+    AuthReauthFailure() => 'reauth_failed',
     AuthAccountUnavailableFailure() => 'account_unavailable',
     AuthScopeDenied() => 'scope_denied',
     AuthPlayServicesFailure() => 'play_services',
@@ -915,6 +956,24 @@ class GoogleAuthService {
           desc.contains('failed: 10:') ||
           desc.contains('exception: 10:')) {
         mapped = const AuthConfigurationFailure();
+      } else if (desc.contains('account reauth failed') ||
+          desc.contains('[16]')) {
+        mapped = const AuthReauthFailure();
+      } else if (code.contains('network') ||
+          desc.contains('network') ||
+          desc.contains('statuscode: 7') ||
+          desc.contains('status code: 7') ||
+          desc.contains('failed: 7:') ||
+          desc.contains('timed out') ||
+          desc.contains('timeout') ||
+          desc.contains('unable to resolve host') ||
+          desc.contains('socketexception')) {
+        mapped = const AuthNetworkFailure();
+      } else if (code.contains('playservices') ||
+          code.contains('play_services') ||
+          code.contains('providerconfiguration') ||
+          desc.contains('play services')) {
+        mapped = const AuthPlayServicesFailure();
       } else if (code.contains('cancel')) {
         mapped = const AuthCancelled();
       } else if (desc.contains('access_denied') ||
@@ -929,19 +988,6 @@ class GoogleAuthService {
           desc.contains('cannot find a matching credential') ||
           desc.contains('no account')) {
         mapped = const AuthAccountUnavailableFailure();
-      } else if (code.contains('playservices') ||
-          code.contains('play_services') ||
-          code.contains('providerconfiguration') ||
-          desc.contains('play services')) {
-        mapped = const AuthPlayServicesFailure();
-      } else if (code.contains('network') ||
-          desc.contains('network') ||
-          desc.contains('statuscode: 7') ||
-          desc.contains('status code: 7') ||
-          desc.contains('failed: 7:') ||
-          desc.contains('timed out') ||
-          desc.contains('timeout')) {
-        mapped = const AuthNetworkFailure();
       } else if (code.contains('interrupt') || code.contains('uiunavailable')) {
         mapped = const AuthUnknownFailure(
           'Google sign-in was interrupted. Keep Kanakupillai open and try again.',

@@ -70,10 +70,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _nameController.text = confirmedName.isNotEmpty
           ? confirmedName
           : previousName;
-      AppFeedback.showError(
+      AppFeedback.showUserError(
         context,
-        ref.read(expenseDataProvider).error ??
-            error.toString().replaceFirst('FormatException: ', ''),
+        ref.read(expenseDataProvider).error ?? error,
+        isSyncContext: true,
       );
       return false;
     }
@@ -340,7 +340,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       }
     } catch (error) {
       if (context.mounted) {
-        AppFeedback.showError(context, error.toString());
+        AppFeedback.showUserError(context, error, isSyncContext: true);
       }
     }
   }

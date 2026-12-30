@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:expense_journal_budget/core/errors/auth_failure.dart';
 import 'package:expense_journal_budget/core/storage/cache_config.dart';
 import 'package:expense_journal_budget/core/storage/cache_manager.dart';
 import 'package:expense_journal_budget/features/authentication/auth_controller.dart';
@@ -37,6 +39,10 @@ class _FakeGoogleSignInPlatform extends GoogleSignInPlatform {
   );
   bool scopeGranted = true;
   bool throwSocketOnSilentAuth = false;
+  bool throwOnDisconnect = false;
+  Object? nextAuthenticateError;
+  Completer<void>? pendingSignOutCompleter;
+  int signOutAwaitCompleted = 0;
   String nextAccessToken = 'oauth-token-1';
 
   @override
@@ -60,6 +66,11 @@ class _FakeGoogleSignInPlatform extends GoogleSignInPlatform {
     AuthenticateParameters params,
   ) async {
     authenticateCalls++;
+    if (nextAuthenticateError != null) {
+      final Object err = nextAuthenticateError!;
+      nextAuthenticateError = null;
+      throw err;
+    }
     final GoogleSignInUserData? user = platformUser;
     if (user == null) {
       throw const GoogleSignInException(
@@ -113,12 +124,23 @@ class _FakeGoogleSignInPlatform extends GoogleSignInPlatform {
 
   @override
   Future<void> signOut(SignOutParams params) async {
+    final Completer<void>? gate = pendingSignOutCompleter;
+    if (gate != null && !gate.isCompleted) {
+      await gate.future;
+    }
     signOutCalls++;
+    signOutAwaitCompleted++;
   }
 
   @override
   Future<void> disconnect(DisconnectParams params) async {
     disconnectCalls++;
+    if (throwOnDisconnect) {
+      throw const GoogleSignInException(
+        code: GoogleSignInExceptionCode.unknownError,
+        description: 'Network unavailable during revoke',
+      );
+    }
     scopeGranted = false;
   }
 }
@@ -395,6 +417,73 @@ void main() {
           isA<RestoredGoogleAccount>(),
         );
         expect(fakePlatform.attemptLightweightCalls, 0);
+      },
+    );
+
+    testWidgets(
+      'Handles temporary [16] Account reauth failed, awaited logout-before-login, repeated login attempts, and failed SDK disconnect consistency',
+      (WidgetTester tester) async {
+        final cache = SharedPreferencesCacheManager(prefs);
+        final service = _TestableGoogleAuthService(platform: fakePlatform);
+        final container = await bootApp(
+          tester,
+          authService: service,
+          cacheManager: cache,
+        );
+
+        // 1. Temporary [16] Account reauth failed on first sign-in attempt:
+        //    surfaces AuthReauthFailure, resets Credential Manager state, keeps
+        //    AuthSignedOut (not stale AuthNeedsAuthorization), then recovers on retry.
+        fakePlatform.nextAuthenticateError = const GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: '[16] Account reauth failed.',
+        );
+        await container.read(authControllerProvider.notifier).signIn();
+        final AuthState afterReauthErr = container.read(authControllerProvider);
+        expect(afterReauthErr, isA<AuthSignedOut>());
+        expect((afterReauthErr as AuthSignedOut).failure, isA<AuthReauthFailure>());
+        expect(service.account, isNull);
+        expect(fakePlatform.signOutCalls, 1);
+
+        // Manual retry succeeds cleanly on the next tap.
+        await container.read(authControllerProvider.notifier).signIn();
+        expect(container.read(authControllerProvider), isA<AuthSignedIn>());
+        expect(fakePlatform.authenticateCalls, 2);
+
+        // 2. Repeated login via reconnect() signs out stale SDK session before re-authenticating.
+        await container.read(authControllerProvider.notifier).reconnect();
+        expect(container.read(authControllerProvider), isA<AuthSignedIn>());
+        expect(fakePlatform.signOutCalls, 2);
+        expect(fakePlatform.authenticateCalls, 3);
+
+        // 3. Explicit signOut() awaits platform signOut before emitting final AuthSignedOut,
+        //    and subsequent login works immediately without race.
+        final Completer<void> signOutGate = Completer<void>();
+        fakePlatform.pendingSignOutCompleter = signOutGate;
+        final Future<void> signOutFuture = container
+            .read(authControllerProvider.notifier)
+            .signOut();
+        await tester.pump();
+        expect(container.read(authControllerProvider), isA<AuthBusy>());
+        expect(fakePlatform.signOutAwaitCompleted, 2);
+        signOutGate.complete();
+        fakePlatform.pendingSignOutCompleter = null;
+        await signOutFuture;
+        expect(fakePlatform.signOutAwaitCompleted, 3);
+        expect(container.read(authControllerProvider), isA<AuthSignedOut>());
+        expect(cache.sessionStatus, 'signed_out');
+        expect(cache.authenticatedAccountId, isNull);
+
+        await container.read(authControllerProvider.notifier).signIn();
+        expect(container.read(authControllerProvider), isA<AuthSignedIn>());
+
+        // 4. Even if SDK disconnect() throws, local session & in-memory account are cleared consistently.
+        fakePlatform.throwOnDisconnect = true;
+        await container.read(authControllerProvider.notifier).disconnect();
+        expect(container.read(authControllerProvider), isA<AuthSignedOut>());
+        expect(service.account, isNull);
+        expect(cache.sessionStatus, 'signed_out');
+        expect(cache.authenticatedAccountId, isNull);
       },
     );
   });

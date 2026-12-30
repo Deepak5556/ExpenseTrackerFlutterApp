@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/errors/app_failure.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/theme/app_icons.dart';
@@ -690,8 +689,7 @@ class _TransactionDetailScreenState
     } catch (error) {
       if (context.mounted) {
         setState(() => _isDeleting = false);
-        final String reason = mapGoogleFailure(error).message;
-        AppFeedback.showError(context, reason);
+        AppFeedback.showUserError(context, error, isSyncContext: true);
       }
     }
   }

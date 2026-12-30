@@ -602,29 +602,38 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> signOut() async {
+    if (state is AuthBusy) return;
+    state = AuthBusy(onboarding: _onboarding, step: 'Signing out…');
     try {
       await _service.signOut();
     } catch (_) {
       // Proceed with local session clearing cleanly.
+    } finally {
+      await _cacheManager.clearSessionOnLogout(
+        clearAccountCache: true,
+        status: 'signed_out',
+      );
+      state = AuthSignedOut(onboarding: _onboarding);
     }
-    await _cacheManager.clearSessionOnLogout(
-      clearAccountCache: true,
-      status: 'signed_out',
-    );
-    state = AuthSignedOut(onboarding: _onboarding);
   }
 
   Future<void> disconnect() async {
+    if (state is AuthBusy) return;
+    state = AuthBusy(
+      onboarding: _onboarding,
+      step: 'Disconnecting Google account…',
+    );
     try {
       await _service.disconnect();
     } catch (_) {
       // Proceed with local session clearing cleanly.
+    } finally {
+      await _cacheManager.clearSessionOnLogout(
+        clearAccountCache: true,
+        status: 'signed_out',
+      );
+      state = AuthSignedOut(onboarding: _onboarding);
     }
-    await _cacheManager.clearSessionOnLogout(
-      clearAccountCache: true,
-      status: 'signed_out',
-    );
-    state = AuthSignedOut(onboarding: _onboarding);
   }
 
   Future<void> completeOnboarding() async {

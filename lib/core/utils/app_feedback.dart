@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../errors/app_error_handler.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_design_tokens.dart';
 import 'sound_effects.dart';
@@ -9,6 +10,9 @@ import 'sound_effects.dart';
 /// Centralized UI feedback helpers for consistent SnackBars and confirmation dialogs.
 class AppFeedback {
   AppFeedback._();
+
+  static String? _lastErrorMessage;
+  static DateTime? _lastErrorShownAt;
 
   static void showSuccess(BuildContext context, String message) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -84,8 +88,20 @@ class AppFeedback {
     BuildContext context,
     String message, {
     VoidCallback? onRetry,
-    String retryLabel = 'Retry',
+    String retryLabel = 'Try Again',
   }) {
+    final String friendly = AppErrorHandler.looksTechnical(message)
+        ? AppErrorHandler.from(message).shortMessage
+        : message.trim();
+    final DateTime now = DateTime.now();
+    if (_lastErrorMessage == friendly &&
+        _lastErrorShownAt != null &&
+        now.difference(_lastErrorShownAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastErrorMessage = friendly;
+    _lastErrorShownAt = now;
+
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -99,7 +115,7 @@ class AppFeedback {
             const SizedBox(width: AppSpacing.x3),
             Expanded(
               child: Text(
-                message,
+                friendly,
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w600,
@@ -124,6 +140,31 @@ class AppFeedback {
         margin: const EdgeInsets.all(AppSpacing.x4),
         duration: const Duration(seconds: 4),
       ),
+    );
+  }
+
+  /// Displays a sanitized, user-friendly SnackBar derived from any thrown
+  /// exception via [AppErrorHandler], keeping technical errors in debug logs.
+  static void showUserError(
+    BuildContext context,
+    Object error, {
+    String? stage,
+    bool isSyncContext = false,
+    String? fallbackMessage,
+    VoidCallback? onRetry,
+    String retryLabel = 'Try Again',
+  }) {
+    final AppUserError mapped = AppErrorHandler.from(
+      error,
+      stage: stage,
+      fallbackMessage: fallbackMessage,
+      isSyncContext: isSyncContext,
+    );
+    showError(
+      context,
+      mapped.message,
+      onRetry: onRetry,
+      retryLabel: retryLabel,
     );
   }
 

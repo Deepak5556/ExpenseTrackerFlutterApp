@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_error_handler.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/date_formatters.dart';
@@ -11,6 +12,7 @@ import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/text_capitalizer.dart';
 import '../../../core/utils/transaction_deduplicator.dart';
 import '../../../core/utils/window_size_class.dart';
+import '../../../core/widgets/app_error_widgets.dart';
 import '../../../core/widgets/app_pagination_bar.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/offline_banner.dart';
@@ -686,6 +688,25 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                               onAction: () =>
                                   context.push('/connect-spreadsheet'),
                             ),
+                          )
+                        else if (!data.hasLoadedOnce &&
+                            !data.loading &&
+                            data.transactions.isEmpty &&
+                            data.error != null)
+                          AppErrorScreen(
+                            key: const Key('journal-error-screen'),
+                            error: data.failure != null
+                                ? AppErrorHandler.fromFailure(
+                                    data.failure!,
+                                    isSyncContext: true,
+                                  )
+                                : AppErrorHandler.from(
+                                    data.error!,
+                                    isSyncContext: true,
+                                  ),
+                            onRetry: () => ref
+                                .read(expenseDataProvider.notifier)
+                                .refresh(),
                           )
                         else if (data.isInitialLoading ||
                             (data.loading && data.transactions.isEmpty))

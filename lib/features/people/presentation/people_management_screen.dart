@@ -111,7 +111,9 @@ class _PeopleManagementScreenState
           AppFeedback.showSuccess(context, '${person.name} archived');
         }
       } catch (error) {
-        if (mounted) AppFeedback.showError(context, '$error');
+        if (mounted) {
+          AppFeedback.showUserError(context, error, isSyncContext: true);
+        }
       }
       return;
     }
@@ -139,7 +141,9 @@ class _PeopleManagementScreenState
         );
       }
     } catch (error) {
-      if (mounted) AppFeedback.showError(context, '$error');
+      if (mounted) {
+        AppFeedback.showUserError(context, error, isSyncContext: true);
+      }
     }
   }
 

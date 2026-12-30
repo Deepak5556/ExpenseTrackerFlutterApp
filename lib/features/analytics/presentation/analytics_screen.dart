@@ -2,11 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/errors/app_error_handler.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
 import '../../../core/utils/finance_calculator.dart';
 import '../../../core/utils/money_formatter.dart';
 import '../../../core/utils/window_size_class.dart';
+import '../../../core/widgets/app_error_widgets.dart';
 import '../../../core/widgets/budget_goal_card.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/offline_banner.dart';
@@ -353,7 +355,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
-                            if (data.error != null) ...<Widget>[
+                            if (data.error != null &&
+                                (data.hasLoadedOnce ||
+                                    data.transactions.isNotEmpty)) ...<Widget>[
                               OfflineBanner(
                                 message: data.error!,
                                 failure: data.failure,
@@ -373,6 +377,25 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                   onAction: () =>
                                       context.push('/connect-spreadsheet'),
                                 ),
+                              )
+                            else if (!data.hasLoadedOnce &&
+                                !data.loading &&
+                                data.transactions.isEmpty &&
+                                data.error != null)
+                              AppErrorScreen(
+                                key: const Key('analytics-error-screen'),
+                                error: data.failure != null
+                                    ? AppErrorHandler.fromFailure(
+                                        data.failure!,
+                                        isSyncContext: true,
+                                      )
+                                    : AppErrorHandler.from(
+                                        data.error!,
+                                        isSyncContext: true,
+                                      ),
+                                onRetry: () => ref
+                                    .read(expenseDataProvider.notifier)
+                                    .refresh(),
                               )
                             else if (data.isInitialLoading ||
                                 (data.loading && data.transactions.isEmpty))

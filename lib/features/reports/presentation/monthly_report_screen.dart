@@ -195,7 +195,11 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
     } catch (error) {
       if (mounted) {
         setState(() => _busy = false);
-        AppFeedback.showError(context, 'Could not generate preview: $error');
+        AppFeedback.showUserError(
+          context,
+          error,
+          fallbackMessage: 'Could not generate PDF preview. Please try again.',
+        );
       }
     }
   }
@@ -269,7 +273,11 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
     } catch (error) {
       if (mounted) {
         setState(() => _busy = false);
-        AppFeedback.showError(context, 'Could not save PDF: $error');
+        AppFeedback.showUserError(
+          context,
+          error,
+          fallbackMessage: 'Could not save the PDF report. Please try again.',
+        );
       }
     }
   }
@@ -312,7 +320,11 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
     } catch (error) {
       if (mounted) {
         setState(() => _busy = false);
-        AppFeedback.showError(context, 'Could not share PDF: $error');
+        AppFeedback.showUserError(
+          context,
+          error,
+          fallbackMessage: 'Could not share the PDF report. Please try again.',
+        );
       }
     }
   }
@@ -338,7 +350,11 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
     } catch (error) {
       if (mounted) {
         setState(() => _busy = false);
-        AppFeedback.showError(context, 'Could not export CSV: $error');
+        AppFeedback.showUserError(
+          context,
+          error,
+          fallbackMessage: 'Could not export the CSV file. Please try again.',
+        );
       }
     }
   }

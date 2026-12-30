@@ -82,7 +82,9 @@ class _PersonSplitDetailScreenState
         );
       }
     } catch (error) {
-      if (mounted) AppFeedback.showError(context, '$error');
+      if (mounted) {
+        AppFeedback.showUserError(context, error, isSyncContext: true);
+      }
     }
   }
 

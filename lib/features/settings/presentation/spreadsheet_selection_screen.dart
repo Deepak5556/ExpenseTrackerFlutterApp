@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/errors/app_failure.dart';
+import '../../../core/errors/app_error_handler.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_design_tokens.dart';
+import '../../../core/widgets/app_error_widgets.dart';
 import '../../../core/widgets/design_system_widgets.dart';
 import '../../../core/widgets/responsive_layout.dart';
+import '../../../services/connectivity_monitor.dart';
+import '../../../services/connectivity_service.dart';
 import '../../../services/google_drive_service.dart';
 import '../../../services/year_workspace_service.dart';
 import '../../data/expense_data_provider.dart';
@@ -33,19 +38,43 @@ class _SpreadsheetSelectionScreenState
   bool _loading = true;
   String? _connectingId;
   bool _isCreating = false;
-  String? _error;
+  AppUserError? _error;
+  ConnectivityMonitor? _monitor;
 
   @override
   void initState() {
     super.initState();
+    _monitor = ref.read(connectivityMonitorProvider);
     Future<void>.microtask(_loadSpreadsheets);
   }
 
+  @override
+  void dispose() {
+    _monitor?.stop();
+    super.dispose();
+  }
+
   Future<void> _loadSpreadsheets() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
     });
+
+    final ConnectivityService conn = ref.read(
+      connectivityServiceProvider.notifier,
+    );
+    final bool hasInternet = await conn.checkNow();
+    if (!hasInternet && _spreadsheets.isEmpty) {
+      conn.reportOffline();
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = const AppUserError.noInternet();
+        });
+      }
+      return;
+    }
 
     try {
       final controller = ref.read(spreadsheetConnectionProvider.notifier);
@@ -75,6 +104,7 @@ class _SpreadsheetSelectionScreenState
       final String? pendingId = await controller
           .loadPendingSetupSpreadsheetId();
 
+      conn.reportOnline();
       if (mounted) {
         setState(() {
           _spreadsheets = files;
@@ -83,10 +113,19 @@ class _SpreadsheetSelectionScreenState
         });
       }
     } catch (e) {
+      final AppUserError mapped = AppErrorHandler.from(
+        e,
+        stage: 'folder_lookup',
+        isSyncContext: true,
+      );
+      if (mapped.type == AppErrorType.noInternet ||
+          mapped.type == AppErrorType.timeout) {
+        conn.reportOffline();
+      }
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = mapGoogleFailure(e, stage: 'folder_lookup').message;
+          _error = mapped;
         });
       }
     }
@@ -108,26 +147,41 @@ class _SpreadsheetSelectionScreenState
       );
 
       if (state.status == SpreadsheetConnectionStatus.ready) {
+        ref.read(connectivityServiceProvider.notifier).reportOnline();
         await _completeSalaryAndFinish(state);
       } else {
         final String? pendingId = await ref
             .read(spreadsheetConnectionProvider.notifier)
             .loadPendingSetupSpreadsheetId();
+        final AppUserError mapped = state.failure != null
+            ? AppErrorHandler.fromFailure(state.failure!, isSyncContext: true)
+            : AppErrorHandler.from(
+                state.warning ??
+                    'The selected spreadsheet could not be verified.',
+                isSyncContext: true,
+              );
         if (mounted) {
           setState(() {
             _connectingId = null;
             _pendingSetupId = pendingId;
-            _error =
-                state.failure?.message ??
-                'The selected spreadsheet could not be verified.';
+            _error = mapped;
           });
         }
       }
     } catch (e) {
+      final AppUserError mapped = AppErrorHandler.from(
+        e,
+        stage: 'spreadsheet_verify',
+        isSyncContext: true,
+      );
+      if (mapped.type == AppErrorType.noInternet ||
+          mapped.type == AppErrorType.timeout) {
+        ref.read(connectivityServiceProvider.notifier).reportOffline();
+      }
       if (mounted) {
         setState(() {
           _connectingId = null;
-          _error = mapGoogleFailure(e, stage: 'spreadsheet_verify').message;
+          _error = mapped;
         });
       }
     }
@@ -245,16 +299,23 @@ class _SpreadsheetSelectionScreenState
       );
 
       if (state.status == SpreadsheetConnectionStatus.ready) {
+        ref.read(connectivityServiceProvider.notifier).reportOnline();
         await _completeSalaryAndFinish(state);
       } else {
         final String? pendingId = await ref
             .read(spreadsheetConnectionProvider.notifier)
             .loadPendingSetupSpreadsheetId();
+        final AppUserError mapped = state.failure != null
+            ? AppErrorHandler.fromFailure(state.failure!, isSyncContext: true)
+            : AppErrorHandler.from(
+                state.warning ?? 'Failed to create spreadsheet.',
+                isSyncContext: true,
+              );
         if (mounted) {
           setState(() {
             _isCreating = false;
             _pendingSetupId = pendingId;
-            _error = state.failure?.message ?? 'Failed to create spreadsheet.';
+            _error = mapped;
           });
         }
       }
@@ -262,11 +323,20 @@ class _SpreadsheetSelectionScreenState
       final String? pendingId = await ref
           .read(spreadsheetConnectionProvider.notifier)
           .loadPendingSetupSpreadsheetId();
+      final AppUserError mapped = AppErrorHandler.from(
+        e,
+        stage: 'spreadsheet_create',
+        isSyncContext: true,
+      );
+      if (mapped.type == AppErrorType.noInternet ||
+          mapped.type == AppErrorType.timeout) {
+        ref.read(connectivityServiceProvider.notifier).reportOffline();
+      }
       if (mounted) {
         setState(() {
           _isCreating = false;
           _pendingSetupId = pendingId;
-          _error = mapGoogleFailure(e, stage: 'spreadsheet_create').message;
+          _error = mapped;
         });
       }
     }
@@ -296,7 +366,11 @@ class _SpreadsheetSelectionScreenState
           setState(() {
             _connectingId = null;
             _isCreating = false;
-            _error = mapGoogleFailure(e, stage: 'settings_update').message;
+            _error = AppErrorHandler.from(
+              e,
+              stage: 'settings_update',
+              isSyncContext: true,
+            );
           });
         }
         return;
@@ -324,6 +398,21 @@ class _SpreadsheetSelectionScreenState
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<ConnectivityState>(connectivityServiceProvider, (
+      ConnectivityState? prev,
+      ConnectivityState next,
+    ) {
+      if (prev != null &&
+          !prev.isOnline &&
+          next.isOnline &&
+          _spreadsheets.isEmpty &&
+          !_loading &&
+          !_isCreating &&
+          _error?.type == AppErrorType.noInternet) {
+        unawaited(_loadSpreadsheets());
+      }
+    });
+
     final authState = ref.watch(authControllerProvider);
     final String userEmail = authState.account?.email ?? '';
     final AppThemeColors colors = context.appColors;
@@ -331,6 +420,14 @@ class _SpreadsheetSelectionScreenState
     final List<int> selectableYears = <int>[
       for (int y = currentCalendarYear; y >= currentCalendarYear - 3; y--) y,
     ];
+
+    final bool showFullScreenError =
+        !_loading &&
+        !_isCreating &&
+        _spreadsheets.isEmpty &&
+        _error != null &&
+        (_error!.type == AppErrorType.noInternet ||
+            _error!.type == AppErrorType.timeout);
 
     return Scaffold(
       backgroundColor: colors.pageBackground,
@@ -345,7 +442,13 @@ class _SpreadsheetSelectionScreenState
             ),
         ],
       ),
-      body: ResponsiveListView(
+      body: showFullScreenError
+          ? AppErrorScreen(
+              key: const Key('spreadsheet-selection-error-screen'),
+              error: _error!,
+              onRetry: _loadSpreadsheets,
+            )
+          : ResponsiveListView(
         children: <Widget>[
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600),
@@ -409,42 +512,10 @@ class _SpreadsheetSelectionScreenState
                 const SizedBox(height: AppSpacing.x4),
 
                 if (_error != null) ...<Widget>[
-                  Card(
-                    color: colors.dangerSurface,
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.x3),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Icon(
-                                Icons.error_outline_rounded,
-                                color: colors.danger,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _error!,
-                                  style: TextStyle(
-                                    color: colors.danger,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: _loadSpreadsheets,
-                              child: const Text('Try Again'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  ErrorMessageWidget(
+                    error: _error!,
+                    onRetry: _loadSpreadsheets,
+                    onDismiss: () => setState(() => _error = null),
                   ),
                   const SizedBox(height: AppSpacing.x3),
                 ],

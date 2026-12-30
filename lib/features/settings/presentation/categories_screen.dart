@@ -407,10 +407,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       }
     } catch (error) {
       if (mounted) {
-        AppFeedback.showError(
-          context,
-          error.toString().replaceFirst('Bad state: ', ''),
-        );
+        AppFeedback.showUserError(context, error, isSyncContext: true);
       }
     }
   }
@@ -460,10 +457,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
         return true;
       } catch (error) {
         if (mounted) {
-          AppFeedback.showError(
-            context,
-            error.toString().replaceFirst('Bad state: ', ''),
-          );
+          AppFeedback.showUserError(context, error, isSyncContext: true);
         }
         return false;
       }
@@ -864,10 +858,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       }
     } catch (error) {
       if (mounted) {
-        AppFeedback.showError(
-          context,
-          error.toString().replaceFirst('Bad state: ', ''),
-        );
+        AppFeedback.showUserError(context, error, isSyncContext: true);
       }
     }
   }

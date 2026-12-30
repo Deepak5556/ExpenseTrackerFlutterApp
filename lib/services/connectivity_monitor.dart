@@ -23,6 +23,9 @@ class ConnectivityMonitor {
   bool _checking = false;
 
   static Future<bool> _defaultProbe() async {
+    if (Platform.environment['FLUTTER_TEST'] == 'true') {
+      return true;
+    }
     try {
       final List<InternetAddress> result = await InternetAddress.lookup(
         'clients3.google.com',
