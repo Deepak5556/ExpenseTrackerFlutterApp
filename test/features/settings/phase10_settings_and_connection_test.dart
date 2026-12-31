@@ -582,7 +582,11 @@ void main() {
             find.textContaining('has no developer server'),
             findsOneWidget,
           );
-          expect(find.textContaining('Phase 12'), findsOneWidget);
+          expect(
+            find.text('Advertising & third-party sharing'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('AdMob'), findsOneWidget);
 
           final _FakeDriveService xlsxDrive = _FakeDriveService(
             metadata: drive.File(
