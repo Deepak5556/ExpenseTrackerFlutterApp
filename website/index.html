@@ -3,39 +3,54 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kanakupillai Expense Tracker — Personal Finance, Income &amp; Expense Sharing with Google Sheets</title>
+  <title>Kanakupillai – Smart Expense &amp; Income Tracker</title>
   <meta
     name="description"
-    content="Kanakupillai Expense Tracker helps you manage personal expenses, income, monthly budgets, shared Paid By / Paid For balances, You Owe settlements, and PDF reports synced with your own Google Drive &amp; Google Sheets."
+    content="Track daily expenses, manage income and understand your spending with Kanakupillai. Organize financial records with Google Sheets integration."
   />
   <meta
     name="keywords"
-    content="Kanakupillai Expense Tracker, Personal Expense Tracker, Income and Expense Management, Monthly Expense Tracking, Expense Sharing, Personal Financial Tracking, Google Sheets Expense Tracker"
+    content="Kanakupillai, Kanakupillai expense tracker, expense tracker app, income tracker, personal finance tracker, daily expense manager, expense management app, Google Sheets expense tracker, income and expense management, money management application"
   />
   <meta name="author" content="Deepak" />
-  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta
+    name="robots"
+    content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+  />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <link rel="canonical" href="https://kanakupillai.online/" />
+  <link rel="manifest" href="site.webmanifest" />
   <meta name="theme-color" content="#b3260f" />
 
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Kanakupillai Expense Tracker" />
-  <meta property="og:title" content="Kanakupillai Expense Tracker — Google Sheets Personal Finance App" />
+  <meta property="og:site_name" content="Kanakupillai" />
+  <meta property="og:title" content="Kanakupillai – Smart Expense &amp; Income Tracker" />
   <meta
     property="og:description"
-    content="Track expenses, income, monthly budgets, Paid By / Paid For splits, You Owe settlements, and multi-page PDF reports stored directly in your Google Drive and Google Sheets."
+    content="A clearer view of every rupee. Track daily expenses, manage income, budgets, and shared balances synced directly with your own Google Sheets."
   />
   <meta property="og:url" content="https://kanakupillai.online/" />
-  <meta property="og:image" content="https://kanakupillai.online/assets/logo.png" />
-  <meta property="og:image:alt" content="Kanakupillai Expense Tracker app icon" />
+  <meta property="og:image" content="https://kanakupillai.online/assets/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta
+    property="og:image:alt"
+    content="Kanakupillai – A clearer view of every rupee. Smart Expense &amp; Income Tracker for Android synced with Google Sheets."
+  />
   <meta property="og:locale" content="en_IN" />
 
-  <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Kanakupillai Expense Tracker — Google Sheets Personal Finance App" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Kanakupillai – Smart Expense &amp; Income Tracker" />
   <meta
     name="twitter:description"
-    content="Personal Expense Tracker for Android: manage income, expenses, budgets, shared balances, and PDF reports in your own Google Sheet."
+    content="Track daily expenses, manage income and understand your spending with Kanakupillai. Organize financial records with Google Sheets integration."
   />
-  <meta name="twitter:image" content="https://kanakupillai.online/assets/logo.png" />
+  <meta name="twitter:image" content="https://kanakupillai.online/assets/og-image.png" />
+  <meta
+    name="twitter:image:alt"
+    content="Kanakupillai – A clearer view of every rupee. Personal expense and income tracker preview."
+  />
 
   <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="apple-touch-icon" href="assets/logo.png" />
@@ -46,19 +61,42 @@
     "@graph": [
       {
         "@type": "WebSite",
-        "name": "Kanakupillai Expense Tracker",
-        "url": "https://kanakupillai.online/"
+        "@id": "https://kanakupillai.online/#website",
+        "name": "Kanakupillai",
+        "alternateName": "Kanakupillai – Smart Expense & Income Tracker",
+        "url": "https://kanakupillai.online/",
+        "inLanguage": "en-IN",
+        "description": "Official website for Kanakupillai, an Android personal finance, daily expense, income, budgeting, and Google Sheets ledger application."
       },
       {
         "@type": "SoftwareApplication",
-        "name": "Kanakupillai Expense Tracker",
-        "alternateName": "Kanakupillai",
+        "@id": "https://kanakupillai.online/#app",
+        "name": "Kanakupillai",
+        "alternateName": "Kanakupillai – Smart Expense & Income Tracker",
         "applicationCategory": "FinanceApplication",
         "operatingSystem": "Android",
-        "url": "https://kanakupillai.online/",
-        "image": "https://kanakupillai.online/assets/logo.png",
-        "description": "Personal expense, income, monthly budgeting, expense sharing, settlement, and PDF reporting app backed directly by the user's own Google Drive and Google Sheets.",
         "softwareVersion": "1.0.0",
+        "url": "https://kanakupillai.online/",
+        "image": "https://kanakupillai.online/assets/og-image.png",
+        "screenshot": [
+          "https://kanakupillai.online/assets/screens/home.png",
+          "https://kanakupillai.online/assets/screens/add.png",
+          "https://kanakupillai.online/assets/screens/journal.png",
+          "https://kanakupillai.online/assets/screens/budgets.png",
+          "https://kanakupillai.online/assets/screens/splits.png"
+        ],
+        "description": "Track daily expenses, manage income, organize spending categories, monitor monthly budgets, split bills cleanly, export monthly PDF summaries, and store all financial records in your own Google Drive and Google Sheets.",
+        "featureList": [
+          "Daily expense tracking with built-in amount calculator",
+          "Income management and monthly salary tracking",
+          "Paginated Transaction History Journal with search and date filtering",
+          "Custom expense and income categories",
+          "Analytics charts and A4 PDF report exports",
+          "Monthly and per-category budget management",
+          "Direct Google Sheets and Google Drive (drive.file) synchronization",
+          "Paid By / Paid For expense sharing and You Owe settlements",
+          "Customizable daily reminders with built-in notification sounds"
+        ],
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -70,6 +108,76 @@
           "url": "https://deepakportfolioo.web.app/",
           "email": "dkcreativesupport@gmail.com"
         }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://kanakupillai.online/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Kanakupillai?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Kanakupillai is a personal expense and income tracking Android application that stores your financial records directly inside your own Google Sheets workbook rather than on a developer server."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How can I track daily expenses?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Tap Expense on the home screen, enter a title and amount using the built-in calculator if needed, pick a category and payment method, and save. Entries appear immediately in the Journal and sync to your Google Sheet."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I track income?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. You can configure a monthly salary baseline and log individual income entries such as salary, freelancing, business revenue, or repayable money received from another person."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Kanakupillai support Google Sheets?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Kanakupillai uses Google Sheets in your personal Google Drive as its primary ledger, automatically organizing Transactions, Categories, Budgets, People, and Settlements into structured tabs."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I synchronize my financial records?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sign in with Google and create or select your Kanakupillai spreadsheet. Changes save to your device cache immediately and sync with Google Sheets automatically whenever an internet connection is available."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is Kanakupillai available on Android?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Kanakupillai is built specifically for Android devices under the application package com.app.tracker.expense_journal_budget."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How can I contact support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "You can reach Kanakupillai developer support anytime by emailing dkcreativesupport@gmail.com."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can Kanakupillai read unrelated files in my Google Drive?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Kanakupillai requests only the Google Drive drive.file scope, limiting access strictly to workbooks created by or explicitly selected inside the app."
+            }
+          }
+        ]
       }
     ]
   }
@@ -81,18 +189,21 @@
 
   <header class="site-header">
     <div class="container nav-bar">
-      <a class="brand-link" href="index.html" aria-label="Kanakupillai Expense Tracker Home">
-        <img
-          class="brand-logo"
-          src="assets/logo.png"
-          alt="Kanakupillai Expense Tracker logo"
-          width="40"
-          height="40"
-          decoding="async"
-        />
+      <a class="brand-link" href="index.html" aria-label="Kanakupillai Home">
+        <picture>
+          <source srcset="assets/logo-96.webp" type="image/webp" />
+          <img
+            class="brand-logo"
+            src="assets/logo-96.png"
+            alt="Kanakupillai app logo"
+            width="40"
+            height="40"
+            decoding="async"
+          />
+        </picture>
         <span class="brand-text">
           Kanakupillai
-          <span class="brand-sub">Expense Tracker · v1.0.0</span>
+          <span class="brand-sub">A clearer view of every rupee.</span>
         </span>
       </a>
 
@@ -118,9 +229,10 @@
         <ul id="primary-nav" class="nav-links">
           <li><a href="index.html" aria-current="page">Home</a></li>
           <li><a href="#features">Features</a></li>
-          <li><a href="#integration">Google Sheets Sync</a></li>
-          <li><a href="#privacy">Privacy &amp; Storage</a></li>
-          <li><a href="#support">Support</a></li>
+          <li><a href="#how-it-works">How It Works</a></li>
+          <li><a href="#screenshots">Screenshots</a></li>
+          <li><a href="guides/index.html">Guides</a></li>
+          <li><a href="#faq">FAQ</a></li>
           <li><a class="nav-cta" href="privacy.html">Privacy Policy</a></li>
         </ul>
       </nav>
@@ -136,27 +248,45 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             </svg>
-            Android App · v1.0.0 · Own Your Financial Ledger
+            Android Personal Finance App · Google Sheets Sync
           </span>
-          <h1>Kanakupillai Expense Tracker</h1>
-          <p class="hero-tagline">Personal financial tracking, expense sharing, and Google Sheets sync in one place.</p>
+          <h1>Smart Expense &amp; Income Tracker</h1>
+          <p class="hero-tagline">Kanakupillai — A clearer view of every rupee.</p>
           <p class="hero-lead">
-            Manage daily income and expenses, track monthly budgets, split bills cleanly with Paid By / Paid For,
-            follow You Owe settlements, and export detailed PDF reports—stored directly in your own Google Drive.
+            Track daily expenses, manage monthly income and budgets, split bills with Paid By / Paid For,
+            follow You Owe settlements, and export PDF summaries—while keeping every financial record
+            inside your own Google Drive spreadsheet.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-white" href="#features">Explore Features</a>
-            <a class="btn btn-outline-light" href="privacy.html">Privacy Policy</a>
+            <a
+              class="btn btn-white"
+              href="https://play.google.com/store/apps/details?id=com.app.tracker.expense_journal_budget"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3.61 1.814L13.793 12 3.61 22.186a1.75 1.75 0 0 1-.46-1.186V3c0-.46.173-.876.46-1.186zm11.244 11.247l2.507 2.507-9.71 5.552 7.203-8.059zm3.896-1.766l2.433 1.391c.823.471.823 1.657 0 2.128l-2.433 1.391-2.804-2.804 2.804-2.106zm-4.957-1.356L6.59 1.88l9.71 5.552-2.507 2.507z" />
+              </svg>
+              Download on Google Play
+            </a>
+            <a class="btn btn-outline-light" href="#how-it-works">See How It Works</a>
+            <a class="btn btn-outline-light" href="#screenshots">View Screenshots</a>
           </div>
+          <p class="hero-subnote">
+            Android Package: <code>com.app.tracker.expense_journal_budget</code> · Version 1.0.0 · No developer server
+          </p>
         </div>
 
-        <aside class="dashboard-preview" aria-label="Kanakupillai Expense Tracker interactive UI overview">
+        <aside class="dashboard-preview" aria-label="Kanakupillai app overview tabs">
           <div class="preview-header">
             <div class="preview-app">
-              <img src="assets/logo.png" alt="Kanakupillai Expense Tracker app icon" width="34" height="34" decoding="async" />
+              <picture>
+                <source srcset="assets/logo-96.webp" type="image/webp" />
+                <img src="assets/logo-96.png" alt="Kanakupillai app icon" width="34" height="34" decoding="async" />
+              </picture>
               <div>
                 <strong>Kanakupillai</strong>
-                <span>Google Sheets Ledger Preview</span>
+                <span>Personal Google Sheets Ledger</span>
               </div>
             </div>
             <span class="sync-pill">
@@ -167,7 +297,7 @@
             </span>
           </div>
 
-          <div class="preview-tabs" role="tablist" aria-label="App preview views">
+          <div class="preview-tabs" role="tablist" aria-label="Product capability highlights">
             <button
               type="button"
               class="preview-tab"
@@ -177,7 +307,7 @@
               aria-controls="panel-overview"
               data-tab-target="panel-overview"
             >
-              Summary
+              Ledger
             </button>
             <button
               type="button"
@@ -208,26 +338,26 @@
           <div id="panel-overview" class="preview-panel" role="tabpanel" aria-labelledby="tab-overview">
             <div class="preview-balance">
               <div class="preview-balance-label">Personal Ledger</div>
-              <div class="preview-balance-amount">Your Sheet</div>
-              <div class="preview-balance-note">Expenses, income &amp; monthly budgets backed by Google Drive</div>
+              <div class="preview-balance-amount">Your Own Sheet</div>
+              <div class="preview-balance-note">Expenses, income &amp; monthly budgets stored in Google Drive</div>
             </div>
 
             <div class="preview-kpis">
               <div class="preview-kpi">
-                <span>Expense &amp; Income</span>
-                <strong>Categorized</strong>
+                <span>Daily Entry</span>
+                <strong>Built-In Calc</strong>
               </div>
               <div class="preview-kpi">
                 <span>You Owe / Splits</span>
-                <strong class="kpi-expense">Settled</strong>
+                <strong class="kpi-expense">Tracked</strong>
               </div>
               <div class="preview-kpi">
-                <span>PDF &amp; CSV</span>
-                <strong class="kpi-income">Multi-Page</strong>
+                <span>Monthly PDFs</span>
+                <strong class="kpi-income">A4 Export</strong>
               </div>
               <div class="preview-kpi">
                 <span>Reminders</span>
-                <strong>5 Built-In Tones</strong>
+                <strong>5 Audio Tones</strong>
               </div>
             </div>
           </div>
@@ -263,7 +393,7 @@
             <div class="cat-progress-list">
               <div>
                 <div class="cat-progress-head">
-                  <span>Category Breakdown</span>
+                  <span>Category Spending Limits</span>
                   <span>Tracked</span>
                 </div>
                 <div class="cat-progress-track">
@@ -289,7 +419,7 @@
                   <span class="preview-avatar" aria-hidden="true">S</span>
                   <div>
                     <div class="preview-row-title">Paid By / Paid For Splits</div>
-                    <div class="preview-row-meta">Equal, custom, or percentage sharing</div>
+                    <div class="preview-row-meta">Exact minor-unit equal &amp; custom shares</div>
                   </div>
                 </div>
                 <span class="preview-row-amt">Balanced</span>
@@ -299,7 +429,7 @@
                   <span class="preview-avatar is-in" aria-hidden="true">R</span>
                   <div>
                     <div class="preview-row-title">Repayable Income</div>
-                    <div class="preview-row-meta">Tracked inside You Owe settlements</div>
+                    <div class="preview-row-meta">Linked directly inside You Owe settlements</div>
                   </div>
                 </div>
                 <span class="preview-row-amt amt-pos">Partial / Full</span>
@@ -308,8 +438,8 @@
                 <div class="preview-row-left">
                   <span class="preview-avatar" aria-hidden="true">P</span>
                   <div>
-                    <div class="preview-row-title">PDF Expense Reports</div>
-                    <div class="preview-row-meta">Daily, weekly, monthly, yearly &amp; custom</div>
+                    <div class="preview-row-title">Monthly PDF Reports</div>
+                    <div class="preview-row-meta">Category breakdown &amp; transaction table</div>
                   </div>
                 </div>
                 <span class="preview-row-amt">Local Folder</span>
@@ -320,30 +450,54 @@
       </div>
     </section>
 
-    <div class="trust-strip" aria-label="Application highlights">
+    <div class="trust-strip" aria-label="Core application highlights">
       <div class="container">
         <ul class="trust-items">
           <li><span class="trust-dot is-green"></span>Zero Developer Backend Server</li>
           <li><span class="trust-dot"></span>Google Drive <code>drive.file</code> Scope Only</li>
-          <li><span class="trust-dot is-green"></span>Offline Local Read Cache</li>
-          <li><span class="trust-dot"></span>Expense Sharing &amp; You Owe Tracking</li>
-          <li><span class="trust-dot is-green"></span>Public Privacy Policy</li>
+          <li><span class="trust-dot is-green"></span>Offline Local Read Cache &amp; Queue</li>
+          <li><span class="trust-dot"></span>Paid By / Paid For &amp; You Owe Tracking</li>
+          <li><span class="trust-dot is-green"></span>Monthly PDF &amp; CSV Exports</li>
         </ul>
       </div>
     </div>
 
-    <section id="features" class="section">
+    <section id="about" class="section">
+      <div class="container">
+        <div class="about-band" data-reveal>
+          <div>
+            <span class="section-eyebrow">About Kanakupillai</span>
+            <h2 style="margin: 0 0 10px;">A personal money management app built around your own spreadsheet</h2>
+            <p style="margin: 0; color: var(--text-secondary);">
+              <strong>Kanakupillai</strong> (<code>https://kanakupillai.online/</code>) is an Android personal
+              finance and daily expense tracker developed by Deepak. Unlike cloud apps that lock your records
+              inside proprietary company databases, Kanakupillai reads and writes straight to a structured
+              Google Sheets workbook inside your own Google Drive—giving you fast mobile tracking alongside
+              complete ownership of your data.
+            </p>
+          </div>
+          <ul class="about-facts" aria-label="Verified application facts">
+            <li><strong>App Category:</strong> Personal Finance / Expense Tracker</li>
+            <li><strong>Platform:</strong> Android (<code>com.app.tracker.expense_journal_budget</code>)</li>
+            <li><strong>Primary Storage:</strong> Your Google Drive &amp; Google Sheets</li>
+            <li><strong>Support Contact:</strong> <a data-config="support-email-link" href="mailto:dkcreativesupport@gmail.com">dkcreativesupport@gmail.com</a></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section section-muted">
       <div class="container">
         <div class="section-header" data-reveal>
           <span class="section-eyebrow">Features</span>
-          <h2>Complete income, expense, sharing &amp; budget management</h2>
+          <h2>Everything needed for daily expense and income management</h2>
           <p>
-            Built for daily personal financial tracking with responsive layouts, calculator-assisted
-            amount entry, and direct synchronization with your own Google Sheet.
+            Every screen in Kanakupillai works seamlessly with your Google Sheet while caching records locally
+            for instant startup and offline reliability.
           </p>
         </div>
 
-        <div class="features-grid">
+        <div class="features-grid is-four-col">
           <article class="card feature-card" data-reveal>
             <div class="icon-tile" aria-hidden="true">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -351,26 +505,40 @@
                 <line x1="2" y1="10" x2="22" y2="10" />
               </svg>
             </div>
-            <h3>Income &amp; expense management</h3>
+            <h3>Expense Tracking</h3>
             <p>
-              Log daily expenses and income with an optional built-in amount calculator, categories,
-              payment methods, notes, and paginated Journal filtering.
+              Record daily spending in seconds with a built-in amount calculator, payment methods, timestamps,
+              notes, and optional Paid By / Paid For bill splitting.
             </p>
           </article>
 
           <article class="card feature-card" data-reveal>
             <div class="icon-tile is-green" aria-hidden="true">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+                <polyline points="17 6 23 6 23 12" />
               </svg>
             </div>
-            <h3>Expense sharing &amp; You Owe settlements</h3>
+            <h3>Income Management</h3>
             <p>
-              Split expenses across Paid By and Paid For contacts, mark repayable income directly into
-              You Owe settlements, and record partial or full repayments cleanly.
+              Set your monthly salary baseline, log salary, freelance, or business income, and flag
+              repayable amounts received from others cleanly inside Settlements.
+            </p>
+          </article>
+
+          <article class="card feature-card" data-reveal>
+            <div class="icon-tile is-blue" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+            </div>
+            <h3>Transaction History</h3>
+            <p>
+              Browse entries chronologically inside the paginated Journal with keyword search, transaction type
+              chips, and custom start-to-end date range filters.
             </p>
           </article>
 
@@ -381,10 +549,10 @@
                 <line x1="7" y1="7" x2="7.01" y2="7" />
               </svg>
             </div>
-            <h3>Monthly expense tracking &amp; budgets</h3>
+            <h3>Expense Categories</h3>
             <p>
-              Set monthly salary baselines, overall monthly spending targets, and per-category budgets
-              with customizable palettes, dark mode, and category organization.
+              Keep everyday items like Food, Groceries, Transport, and Bills up front, organize extras neatly,
+              and add, rename, or archive custom categories anytime.
             </p>
           </article>
 
@@ -396,10 +564,24 @@
                 <line x1="6" y1="20" x2="6" y2="14" />
               </svg>
             </div>
-            <h3>Analytics &amp; multi-page PDF reports</h3>
+            <h3>Analytics &amp; Reports</h3>
             <p>
-              Explore interactive charts and generate multi-page A4 PDF expense reports and CSV exports
-              for today, this week, any month, year, or custom date range.
+              Review monthly spending trends, category totals, Paid By / Paid For summaries, and generate clean
+              A4 PDF financial reports and CSV exports locally.
+            </p>
+          </article>
+
+          <article class="card feature-card" data-reveal>
+            <div class="icon-tile" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 3" />
+              </svg>
+            </div>
+            <h3>Budget Management</h3>
+            <p>
+              Establish an overall monthly budget goal alongside individual category spending limits with clear
+              progress bars showing how much remains each month.
             </p>
           </article>
 
@@ -412,10 +594,10 @@
                 <line x1="8" y1="17" x2="16" y2="17" />
               </svg>
             </div>
-            <h3>Google Sheets Expense Tracker sync</h3>
+            <h3>Google Sheets Integration</h3>
             <p>
-              Records synchronize directly with your personal Google Drive and Google Sheets workbook
-              while an on-device read cache keeps screens responsive offline.
+              Synchronize transactions, budgets, people, and settlements straight to your personal yearly
+              Google Sheet with offline caching and conflict-safe updates.
             </p>
           </article>
 
@@ -426,51 +608,91 @@
                 <path d="M13.73 21a2 2 0 0 1-3.46 0" />
               </svg>
             </div>
-            <h3>Configurable reminders &amp; built-in tones</h3>
+            <h3>Reminders &amp; Settlements</h3>
             <p>
-              Manage morning, afternoon, and night reminders on the dedicated Notifications screen,
-              complete with five built-in notification sound previews and alert history.
+              Stay consistent with customizable morning, afternoon, and night reminders across five built-in
+              tones, and settle shared You Owe balances accurately.
             </p>
           </article>
         </div>
       </div>
     </section>
 
-    <section id="integration" class="section section-muted">
+    <section id="how-it-works" class="section">
       <div class="container">
-        <div class="split-grid">
-          <div class="card" data-reveal>
-            <span class="section-eyebrow">Google Account Integration</span>
-            <h2>Your ledger stays inside your own Google Drive</h2>
-            <p>
-              Kanakupillai uses Google Sign-In to authenticate and request minimal
-              <code>drive.file</code> access to create, connect, and synchronize your
-              personal expense workbook in Google Sheets.
-            </p>
-            <p>
-              <strong>Your financial records stay in your spreadsheet—never on a developer server.</strong>
-            </p>
+        <div class="section-header" data-reveal>
+          <span class="section-eyebrow">How It Works</span>
+          <h2>Start tracking in four straightforward steps</h2>
+          <p>
+            Connect your Google account once and organize every expense, income entry, and budget directly in
+            your own Drive workspace.
+          </p>
+        </div>
 
+        <div class="steps-grid">
+          <article class="step-card" data-reveal>
+            <span class="step-card-num">1</span>
+            <h3>Sign in using Google</h3>
+            <p>
+              Authenticate securely with Google Sign-In on Android and authorize only scoped
+              <code>drive.file</code> access.
+            </p>
+          </article>
+          <article class="step-card" data-reveal>
+            <span class="step-card-num">2</span>
+            <h3>Connect or select your Google Spreadsheet</h3>
+            <p>
+              Let Kanakupillai create a clean yearly ledger in <code>ExpenseTracker/&lt;Year&gt;</code> or
+              connect an existing app sheet.
+            </p>
+          </article>
+          <article class="step-card" data-reveal>
+            <span class="step-card-num">3</span>
+            <h3>Record income and expenses</h3>
+            <p>
+              Log transactions with categories, payment modes, calculator math, and optional Paid By / Paid
+              For splits.
+            </p>
+          </article>
+          <article class="step-card" data-reveal>
+            <span class="step-card-num">4</span>
+            <h3>View financial reports</h3>
+            <p>
+              Monitor monthly balances, category budget progress, You Owe settlements, analytics charts, and
+              A4 PDF summaries.
+            </p>
+          </article>
+        </div>
+
+        <div id="integration" class="split-grid">
+          <div class="card" data-reveal>
+            <span class="section-eyebrow">Google Sheets Architecture</span>
+            <h3 style="margin: 0 0 10px; font-size: 1.35rem;">Full spreadsheet ownership, zero lock-in</h3>
+            <p style="color: var(--text-secondary);">
+              Kanakupillai never copies your financial ledger into an external app database. Every record you
+              save in the Android app maps directly to a row inside your own Google Sheet, cached locally so
+              screens stay usable even offline.
+            </p>
             <ul class="integration-list">
               <li class="integration-item">
-                <span class="step-num">1</span>
+                <span class="step-num">A</span>
                 <div>
-                  <strong>Google Sign-In Authentication</strong>
-                  <span>Authenticate with Google and grant scoped <code>drive.file</code> permission only.</span>
+                  <strong>Automatic Yearly Organization</strong>
+                  <span>Workbooks are organized cleanly by calendar year without overwriting prior years.</span>
                 </div>
               </li>
               <li class="integration-item">
-                <span class="step-num">2</span>
+                <span class="step-num">B</span>
                 <div>
-                  <strong>Yearly Drive Folder &amp; Sheet Setup</strong>
-                  <span>Creates or connects structured yearly workbooks inside <code>ExpenseTracker/&lt;Year&gt;</code>.</span>
+                  <strong>Offline Cache + Sync Queue</strong>
+                  <span>Read your recent ledger offline and sync queued updates once connectivity returns.</span>
                 </div>
               </li>
               <li class="integration-item">
-                <span class="step-num">3</span>
+                <span class="step-num">C</span>
                 <div>
-                  <strong>Offline Cache + Automatic Sync</strong>
-                  <span>Reads quickly from local device cache and syncs cleanly with Google Sheets.</span>
+                  <strong>Direct Export &amp; Auditability</strong>
+                  <span>Open your spreadsheet anytime in Google Sheets, or export local PDFs and CSV files.</span>
                 </div>
               </li>
             </ul>
@@ -479,70 +701,153 @@
           <div class="drive-box" data-reveal>
             <div>
               <div class="sheet-badge-row">
-                <span class="pill-badge is-green">drive.file Scope</span>
-                <span class="pill-badge">No Central Database</span>
+                <span class="pill-badge is-green">drive.file Scope Only</span>
+                <span class="pill-badge">Structured Worksheets</span>
               </div>
-              <h3 style="margin: 0 0 8px;">Organized inside transparent Google Sheets tabs</h3>
+              <h3 style="margin: 0 0 8px;">Organized Google Sheets tabs inside your workbook</h3>
               <p style="margin: 0; color: var(--text-secondary);">
-                View, audit, or export your workbook anytime directly inside Google Drive.
+                Each feature writes to clean, human-readable worksheet columns in your Drive file:
               </p>
             </div>
 
-            <div class="sheet-tabs" aria-label="Workbook worksheet overview">
+            <div class="sheet-tabs" aria-label="Google Sheets worksheet structure">
               <div class="sheet-tab">
                 <code>Transactions</code>
                 <span>Expenses, income, dates, payment methods, Paid By/For &amp; notes</span>
               </div>
               <div class="sheet-tab">
                 <code>Categories &amp; Budgets</code>
-                <span>Custom categories, colors, icons, and monthly category limits</span>
+                <span>Custom category icons, types, and monthly spending limits</span>
               </div>
               <div class="sheet-tab">
                 <code>People &amp; Allocations</code>
-                <span>Contacts involved in expense splits and exact minor-unit shares</span>
+                <span>Contacts for group splits and exact paise-level participant shares</span>
               </div>
               <div class="sheet-tab">
                 <code>Settlements &amp; Repayments</code>
-                <span>Unified You Owe / Others Owe You balances and partial return payments</span>
+                <span>You Owe / Others Owe You balances and partial return payments</span>
               </div>
             </div>
 
             <div>
-              <a class="btn btn-brand" href="privacy.html">Read Privacy Policy &amp; Data Storage</a>
+              <a class="btn btn-brand" href="guides/organize-personal-finances-google-sheets.html">Read Google Sheets Guide</a>
             </div>
           </div>
         </div>
+      </div>
+    </section>
 
-        <div class="faq-list" aria-label="Common questions">
-          <details class="faq-item" data-reveal>
-            <summary>Can Kanakupillai read unrelated files in my Google Drive?</summary>
-            <p>
-              No. Kanakupillai requests only the <code>drive.file</code> scope, limiting access strictly
-              to workbooks created by or explicitly opened with the app.
-            </p>
-          </details>
-          <details class="faq-item" data-reveal>
-            <summary>Are financial records stored on developer servers?</summary>
-            <p>
-              No. Kanakupillai has no developer backend server or central cloud database. Your Google Sheet
-              and your device cache hold your financial records.
-            </p>
-          </details>
-          <details class="faq-item" data-reveal>
-            <summary>How does Repayable Income work with Settlements?</summary>
-            <p>
-              When you record income received from someone and mark it repayable, it is automatically added
-              to your You Owe balance in Settlements without changing your income totals. Partial or full
-              payments reduce the remaining You Owe balance down to zero.
-            </p>
-          </details>
-          <details class="faq-item" data-reveal>
-            <summary>How do I delete my workbook or revoke access?</summary>
-            <p>
-              You can delete an app-created spreadsheet inside Account Settings or Google Drive, sign out in
-              the app, or revoke permissions anytime at <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>.
-            </p>
-          </details>
+    <section id="screenshots" class="section section-muted">
+      <div class="container">
+        <div class="section-header" data-reveal>
+          <span class="section-eyebrow">App Screenshots</span>
+          <h2>Clean, readable Android screens for every workflow</h2>
+          <p>
+            Captured directly from Kanakupillai’s mobile UI—from the monthly dashboard and calculator-enabled
+            entry form to Journal history, category budgets, and settlements.
+          </p>
+        </div>
+
+        <div class="screens-grid">
+          <figure class="screen-card" data-reveal style="margin: 0;">
+            <div class="phone-frame">
+              <picture>
+                <source srcset="assets/screens/home.webp" type="image/webp" />
+                <img
+                  src="assets/screens/home.png"
+                  alt="Kanakupillai Home Dashboard showing monthly balance, salary, expenses, savings rate, monthly budget progress bar, and Splits and Settlements summary"
+                  width="390"
+                  height="800"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
+            </div>
+            <figcaption class="screen-caption">
+              <strong>Home Dashboard</strong>
+              <span>Monthly balance, budget goal &amp; quick actions</span>
+            </figcaption>
+          </figure>
+
+          <figure class="screen-card" data-reveal style="margin: 0;">
+            <div class="phone-frame">
+              <picture>
+                <source srcset="assets/screens/add.webp" type="image/webp" />
+                <img
+                  src="assets/screens/add.png"
+                  alt="Kanakupillai Add Expense screen with Expense and Income toggle, amount input with calculator icon, category selector, date picker, and Paid By / Paid For selectors"
+                  width="390"
+                  height="800"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
+            </div>
+            <figcaption class="screen-caption">
+              <strong>Add Expense &amp; Income</strong>
+              <span>Built-in calculator &amp; Paid By / Paid For</span>
+            </figcaption>
+          </figure>
+
+          <figure class="screen-card" data-reveal style="margin: 0;">
+            <div class="phone-frame">
+              <picture>
+                <source srcset="assets/screens/journal.webp" type="image/webp" />
+                <img
+                  src="assets/screens/journal.png"
+                  alt="Kanakupillai Expense Journal screen featuring search bar, month dropdown, date range filters, transaction cards, and date-range pagination controls"
+                  width="390"
+                  height="800"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
+            </div>
+            <figcaption class="screen-caption">
+              <strong>Expense Journal</strong>
+              <span>Search, date-range filters &amp; pagination</span>
+            </figcaption>
+          </figure>
+
+          <figure class="screen-card" data-reveal style="margin: 0;">
+            <div class="phone-frame">
+              <picture>
+                <source srcset="assets/screens/budgets.webp" type="image/webp" />
+                <img
+                  src="assets/screens/budgets.png"
+                  alt="Kanakupillai Budgets screen allowing users to set monthly category spending limits and view live budget progress bars"
+                  width="390"
+                  height="800"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
+            </div>
+            <figcaption class="screen-caption">
+              <strong>Category Budgets</strong>
+              <span>Monthly spending caps &amp; live progress bars</span>
+            </figcaption>
+          </figure>
+
+          <figure class="screen-card" data-reveal style="margin: 0;">
+            <div class="phone-frame">
+              <picture>
+                <source srcset="assets/screens/splits.webp" type="image/webp" />
+                <img
+                  src="assets/screens/splits.png"
+                  alt="Kanakupillai Splits and Settlements screen showing overall net balance, person-wise You Owe and Others Owe You cards, and Record payment action"
+                  width="390"
+                  height="800"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
+            </div>
+            <figcaption class="screen-caption">
+              <strong>Splits &amp; Settlements</strong>
+              <span>You Owe, Others Owe You &amp; partial payments</span>
+            </figcaption>
+          </figure>
         </div>
       </div>
     </section>
@@ -551,24 +856,198 @@
       <div class="container">
         <div class="privacy-banner" data-reveal>
           <div>
-            <span class="section-eyebrow">Privacy &amp; Data Storage</span>
-            <h2>Clear disclosure of Google Sheets, local storage, and AdMob consent</h2>
+            <span class="section-eyebrow">Privacy &amp; Data Control</span>
+            <h2>How Google integration and storage work</h2>
             <p>
-              Our public Privacy Policy explains exactly what information is stored in your Google Sheet,
-              cached in <code>SharedPreferences</code>, saved locally as PDFs, and handled by Google Mobile Ads SDK (UMP).
+              Kanakupillai uses official Google Sign-In and requests only Google Drive’s
+              <code>drive.file</code> scope, restricting access exclusively to spreadsheets created by or
+              explicitly selected in the app. All transactions and budgets remain in your own Google Sheet,
+              paired with an on-device read cache in <code>SharedPreferences</code> (with cloud auto-backup
+              disabled in the Android manifest and HTTPS enforced across network requests). AdMob banner
+              advertising uses Google’s User Messaging Platform (UMP) for consent, and your financial figures
+              are never sent to advertisers.
             </p>
           </div>
           <div class="privacy-actions">
             <a class="btn btn-brand" href="privacy.html">Read Privacy Policy</a>
+            <a class="btn btn-outline-brand" href="terms.html">Terms &amp; Conditions</a>
             <a class="btn btn-outline-brand" href="#support">Contact Support</a>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="guides" class="section section-muted">
+      <div class="container">
+        <div class="section-header" data-reveal>
+          <span class="section-eyebrow">Personal Finance Guides</span>
+          <h2>Practical guides on daily expense tracking &amp; Google Sheets budgeting</h2>
+          <p>
+            Helpful, straightforward guides written around real personal money management workflows.
+          </p>
+        </div>
+
+        <div class="guides-grid">
+          <article class="guide-card" data-reveal>
+            <div>
+              <span class="guide-meta">Daily Habits</span>
+              <h3>How to Track Daily Expenses Effectively</h3>
+              <p>
+                Simple capture routines, consistent categories, and weekly checks that keep small daily spends
+                from slipping through the cracks.
+              </p>
+            </div>
+            <a class="guide-read-link" href="guides/how-to-track-daily-expenses.html">Read guide &rarr;</a>
+          </article>
+
+          <article class="guide-card" data-reveal>
+            <div>
+              <span class="guide-meta">Cash Flow</span>
+              <h3>Why Tracking Income and Expenses Matters</h3>
+              <p>
+                Understand net cash flow, spot lifestyle creep early, and see how pairing income with spending
+                gives clarity every rupee needs.
+              </p>
+            </div>
+            <a class="guide-read-link" href="guides/why-tracking-income-and-expenses-matters.html">Read guide &rarr;</a>
+          </article>
+
+          <article class="guide-card" data-reveal>
+            <div>
+              <span class="guide-meta">Google Sheets</span>
+              <h3>How to Organize Personal Finances Using Google Sheets</h3>
+              <p>
+                Structure yearly tabs, clean category schemas, and readable transaction logs without losing
+                data ownership.
+              </p>
+            </div>
+            <a class="guide-read-link" href="guides/organize-personal-finances-google-sheets.html">Read guide &rarr;</a>
+          </article>
+
+          <article class="guide-card" data-reveal>
+            <div>
+              <span class="guide-meta">Monthly Review</span>
+              <h3>How to Maintain a Monthly Expense Journal</h3>
+              <p>
+                Use daily logs, date-range reviews, and end-of-month PDF summaries to close each month calmly.
+              </p>
+            </div>
+            <a class="guide-read-link" href="guides/how-to-maintain-monthly-expense-journal.html">Read guide &rarr;</a>
+          </article>
+
+          <article class="guide-card" data-reveal>
+            <div>
+              <span class="guide-meta">Planning</span>
+              <h3>Expense Tracking vs Budget Management</h3>
+              <p>
+                Learn how past-facing expense logging works alongside forward-looking category limits so both
+                reinforce each other.
+              </p>
+            </div>
+            <a class="guide-read-link" href="guides/expense-tracking-vs-budget-management.html">Read guide &rarr;</a>
+          </article>
+
+          <article class="guide-card" data-reveal>
+            <div>
+              <span class="guide-meta">All Resources</span>
+              <h3>Explore the Full Kanakupillai Resource Hub</h3>
+              <p>
+                Browse all five personal finance guides plus documentation on Google Sheets sync, settlements,
+                and privacy controls.
+              </p>
+            </div>
+            <a class="guide-read-link" href="guides/index.html">Browse all guides &rarr;</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="section-header" data-reveal>
+          <span class="section-eyebrow">FAQ</span>
+          <h2>Frequently asked questions about Kanakupillai</h2>
+          <p>
+            Direct answers about daily expense tracking, income management, Google Sheets sync, and support.
+          </p>
+        </div>
+
+        <div class="faq-list" aria-label="Frequently asked questions">
+          <details class="faq-item" data-reveal open>
+            <summary>What is Kanakupillai?</summary>
+            <p>
+              Kanakupillai is a personal expense and income tracking Android application that stores your
+              financial records directly inside your own Google Sheets workbook rather than on a developer server.
+            </p>
+          </details>
+
+          <details class="faq-item" data-reveal>
+            <summary>How can I track daily expenses?</summary>
+            <p>
+              Tap <strong>Expense</strong> on the home screen, enter a title and amount (using the built-in
+              calculator if needed), choose a category and payment method, and save. Entries appear in your
+              Journal immediately and sync to your Google Sheet.
+            </p>
+          </details>
+
+          <details class="faq-item" data-reveal>
+            <summary>Can I track income?</summary>
+            <p>
+              Yes. You can set a monthly salary baseline and add individual income transactions such as salary,
+              freelancing, business income, or repayable money received from another person.
+            </p>
+          </details>
+
+          <details class="faq-item" data-reveal>
+            <summary>Does Kanakupillai support Google Sheets?</summary>
+            <p>
+              Yes. Google Sheets inside your personal Google Drive is Kanakupillai’s primary ledger, storing
+              your <code>Transactions</code>, <code>Categories</code>, <code>Budgets</code>,
+              <code>People</code>, and <code>Settlements</code> in structured tabs.
+            </p>
+          </details>
+
+          <details class="faq-item" data-reveal>
+            <summary>How do I synchronize my financial records?</summary>
+            <p>
+              Sign in using Google and create or select your spreadsheet. New or edited entries cache locally
+              for offline speed and synchronize automatically with Google Sheets whenever your device is online.
+            </p>
+          </details>
+
+          <details class="faq-item" data-reveal>
+            <summary>Is Kanakupillai available on Android?</summary>
+            <p>
+              Yes. Kanakupillai is built specifically for Android under package ID
+              <code>com.app.tracker.expense_journal_budget</code>. You can open its
+              <a href="https://play.google.com/store/apps/details?id=com.app.tracker.expense_journal_budget" target="_blank" rel="noopener noreferrer">Google Play listing</a>
+              link to check release availability.
+            </p>
+          </details>
+
+          <details class="faq-item" data-reveal>
+            <summary>Can Kanakupillai read unrelated files in my Google Drive?</summary>
+            <p>
+              No. The app requests only the <code>drive.file</code> scope, which limits access solely to
+              workbooks created by or explicitly selected inside Kanakupillai.
+            </p>
+          </details>
+
+          <details class="faq-item" data-reveal>
+            <summary>How can I contact support?</summary>
+            <p>
+              Email developer support anytime at
+              <a data-config="support-email-link" href="mailto:dkcreativesupport@gmail.com">dkcreativesupport@gmail.com</a>
+              for help, feedback, or privacy inquiries.
+            </p>
+          </details>
         </div>
 
         <div id="support" class="support-card" data-reveal aria-label="Developer support contact">
           <div>
-            <h3 style="margin: 0 0 4px;">Support &amp; Developer Contact</h3>
+            <h3 style="margin: 0 0 4px;">Support &amp; Feedback</h3>
             <p style="margin: 0; color: var(--text-secondary);">
-              Need help with Kanakupillai Expense Tracker or have privacy/data questions? Email us:
+              Have questions about Kanakupillai, Google Sheets sync, or your data? Reach us directly:
             </p>
           </div>
           <div>
@@ -599,49 +1078,62 @@
       <div class="footer-grid">
         <div>
           <div class="footer-brand">
-            <img src="assets/logo.png" alt="Kanakupillai Expense Tracker logo" width="34" height="34" loading="lazy" decoding="async" />
-            <strong>Kanakupillai Expense Tracker</strong>
+            <picture>
+              <source srcset="assets/logo-96.webp" type="image/webp" />
+              <img src="assets/logo-96.png" alt="Kanakupillai logo" width="34" height="34" loading="lazy" decoding="async" />
+            </picture>
+            <strong>Kanakupillai</strong>
           </div>
           <p class="footer-muted">
-            Personal expense, income, sharing, and budget management backed directly by your
-            Google Drive and Google Sheets account.
+            A clearer view of every rupee. Smart Expense &amp; Income Tracker for Android backed directly by
+            your own Google Drive and Google Sheets.
           </p>
         </div>
 
         <div>
-          <h3 class="footer-heading">Navigation</h3>
+          <h3 class="footer-heading">Product</h3>
           <ul class="footer-list">
-            <li><a href="index.html">Home</a></li>
+            <li><a href="#about">About</a></li>
             <li><a href="#features">Features</a></li>
-            <li><a href="#integration">Google Sheets Sync</a></li>
-            <li><a href="privacy.html">Privacy Policy</a></li>
+            <li><a href="#how-it-works">How It Works</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="https://play.google.com/store/apps/details?id=com.app.tracker.expense_journal_budget" target="_blank" rel="noopener noreferrer">Download on Google Play</a></li>
           </ul>
         </div>
 
         <div>
-          <h3 class="footer-heading">Support &amp; Hosting</h3>
+          <h3 class="footer-heading">Guides</h3>
           <ul class="footer-list">
+            <li><a href="guides/index.html">All Finance Guides</a></li>
+            <li><a href="guides/how-to-track-daily-expenses.html">Track Daily Expenses</a></li>
+            <li><a href="guides/organize-personal-finances-google-sheets.html">Google Sheets Finance</a></li>
+            <li><a href="guides/expense-tracking-vs-budget-management.html">Tracking vs. Budgeting</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Legal &amp; Support</h3>
+          <ul class="footer-list">
+            <li><a href="privacy.html">Privacy Policy</a></li>
+            <li><a href="terms.html">Terms and Conditions</a></li>
             <li>
-              Support:
+              Contact:
               <a data-config="support-email-link" href="mailto:dkcreativesupport@gmail.com">dkcreativesupport@gmail.com</a>
             </li>
-            <li>
-              Domain: <span data-config="website-domain">kanakupillai.online</span>
-            </li>
-            <li>
-              Policy URL: <span data-config="privacy-policy-url">https://kanakupillai.online/privacy.html</span>
-            </li>
+            <li>Domain: <span data-config="website-domain">kanakupillai.online</span></li>
           </ul>
         </div>
       </div>
 
       <div class="footer-bottom">
-        <span>Kanakupillai v1.0.0 · Package: com.app.tracker.expense_journal_budget</span>
+        <span>&copy; 2027 Kanakupillai · Package: com.app.tracker.expense_journal_budget · v1.0.0</span>
         <span>
           Developed by
           <a href="https://deepakportfolioo.web.app/" target="_blank" rel="noopener noreferrer" style="color: #ffffff; text-decoration: underline;">Deepak</a>
           ·
           <a href="privacy.html" style="color: #ffffff; text-decoration: underline;">Privacy Policy</a>
+          ·
+          <a href="terms.html" style="color: #ffffff; text-decoration: underline;">Terms</a>
         </span>
       </div>
     </div>

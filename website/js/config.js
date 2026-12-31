@@ -1,6 +1,6 @@
 /**
  * Centralized public website configuration and lightweight progressive UX.
- * Update SUPPORT_EMAIL, WEBSITE_DOMAIN, and PRIVACY_POLICY_URL in one place.
+ * Preserves Google OAuth branding placeholders and interactive UI controls.
  */
 (function () {
   'use strict';
@@ -9,7 +9,11 @@
     SUPPORT_EMAIL: 'dkcreativesupport@gmail.com',
     WEBSITE_DOMAIN: 'kanakupillai.online',
     PRIVACY_POLICY_URL: 'https://kanakupillai.online/privacy.html',
-    EFFECTIVE_DATE: 'December 26, 2026',
+    TERMS_URL: 'https://kanakupillai.online/terms.html',
+    PLAY_STORE_URL:
+      'https://play.google.com/store/apps/details?id=com.app.tracker.expense_journal_budget',
+    APP_VERSION: '1.0.0',
+    EFFECTIVE_DATE: 'January 1, 2027',
     DEVELOPER_NAME: 'Deepak',
     DEVELOPER_URL: 'https://deepakportfolioo.web.app/'
   };
@@ -28,8 +32,6 @@
       link.textContent = supportEmail;
       if (supportEmail && supportEmail.indexOf('@') !== -1) {
         link.setAttribute('href', 'mailto:' + supportEmail);
-      } else {
-        link.setAttribute('href', 'mailto:SUPPORT_EMAIL');
       }
     }
 
@@ -85,7 +87,7 @@
     window.addEventListener(
       'resize',
       function () {
-        if (window.innerWidth > 820 && navMenu.classList.contains('is-open')) {
+        if (window.innerWidth > 900 && navMenu.classList.contains('is-open')) {
           setOpen(false);
         }
       },

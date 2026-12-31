@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How to Organize Personal Finances Using Google Sheets — Kanakupillai</title>
+  <meta
+    name="description"
+    content="Best practices for organizing personal income, expenses, budgets, yearly folders, and shared expense splits cleanly inside Google Sheets."
+  />
+  <meta name="keywords" content="Google Sheets expense tracker, organize personal finances Google Sheets, personal ledger spreadsheet" />
+  <meta name="author" content="Deepak" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <link rel="canonical" href="https://kanakupillai.online/guides/organize-personal-finances-google-sheets.html" />
+  <link rel="manifest" href="../site.webmanifest" />
+  <meta name="theme-color" content="#b3260f" />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Kanakupillai" />
+  <meta property="og:title" content="How to Organize Personal Finances Using Google Sheets — Kanakupillai" />
+  <meta property="og:description" content="How yearly Google Drive folders and dedicated tabs keep your personal ledger readable and portable." />
+  <meta property="og:url" content="https://kanakupillai.online/guides/organize-personal-finances-google-sheets.html" />
+  <meta property="og:image" content="https://kanakupillai.online/assets/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Kanakupillai – Organize Personal Finances Using Google Sheets" />
+  <meta property="og:locale" content="en_IN" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="How to Organize Personal Finances Using Google Sheets — Kanakupillai" />
+  <meta name="twitter:description" content="Structure yearly Google Sheets ledgers for expenses, income, budgets, and splits." />
+  <meta name="twitter:image" content="https://kanakupillai.online/assets/og-image.png" />
+  <meta name="twitter:image:alt" content="Kanakupillai Google Sheets Personal Finance Guide" />
+
+  <link rel="icon" type="image/png" href="../assets/logo.png" />
+  <link rel="apple-touch-icon" href="../assets/logo.png" />
+  <link rel="stylesheet" href="../css/style.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "headline": "How to Organize Personal Finances Using Google Sheets",
+        "description": "Learn how to structure personal financial records using yearly Google Sheets tabs with mobile app convenience.",
+        "datePublished": "2027-01-01",
+        "dateModified": "2027-01-01",
+        "mainEntityOfPage": "https://kanakupillai.online/guides/organize-personal-finances-google-sheets.html",
+        "image": "https://kanakupillai.online/assets/og-image.png",
+        "author": { "@type": "Person", "name": "Deepak", "url": "https://deepakportfolioo.web.app/" },
+        "publisher": { "@type": "Person", "name": "Deepak" }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://kanakupillai.online/" },
+          { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://kanakupillai.online/guides/" },
+          { "@type": "ListItem", "position": 3, "name": "How to Organize Personal Finances Using Google Sheets", "item": "https://kanakupillai.online/guides/organize-personal-finances-google-sheets.html" }
+        ]
+      }
+    ]
+  }
+  </script>
+  <script src="../js/config.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#article-content">Skip to guide content</a>
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a class="brand-link" href="../index.html" aria-label="Kanakupillai Home">
+        <picture>
+          <source srcset="../assets/logo-96.webp" type="image/webp" />
+          <img class="brand-logo" src="../assets/logo-96.png" alt="Kanakupillai app logo" width="40" height="40" />
+        </picture>
+        <span class="brand-text">Kanakupillai<span class="brand-sub">A clearer view of every rupee.</span></span>
+      </a>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation menu">
+        <svg class="icon-menu" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
+        <svg class="icon-close" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+      </button>
+      <nav aria-label="Primary navigation">
+        <ul id="primary-nav" class="nav-links">
+          <li><a href="../index.html">Home</a></li>
+          <li><a href="../index.html#features">Features</a></li>
+          <li><a href="index.html" aria-current="page">Guides</a></li>
+          <li><a href="../privacy.html">Privacy Policy</a></li>
+          <li><a href="../terms.html">Terms</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <div class="nav-backdrop" aria-hidden="true"></div>
+
+  <section class="policy-hero">
+    <div class="container">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../index.html">Home</a>
+        <span aria-hidden="true">/</span>
+        <a href="index.html">Guides</a>
+        <span aria-hidden="true">/</span>
+        <span>How to Organize Personal Finances Using Google Sheets</span>
+      </nav>
+      <h1>How to Organize Personal Finances Using Google Sheets</h1>
+      <p>Keep full ownership and spreadsheet portability while enjoying fast mobile entry.</p>
+    </div>
+  </section>
+
+  <main id="article-content" class="container policy-shell">
+    <aside class="policy-toc" aria-label="Guide sections">
+      <h2 class="policy-toc-title">In this guide</h2>
+      <ul>
+        <li><a href="#quick-answer">Quick Answer</a></li>
+        <li><a href="#why-sheets">1. Why Google Sheets Works Long-Term</a></li>
+        <li><a href="#yearly-structure">2. Yearly Folders Keep Sheets Fast</a></li>
+        <li><a href="#separate-tabs">3. Separate Transactions, Budgets &amp; Splits</a></li>
+        <li><a href="#mobile-entry">4. Solve Mobile Entry Friction</a></li>
+      </ul>
+    </aside>
+
+    <article class="policy-article">
+      <div class="aeo-box" id="quick-answer">
+        <strong>Quick Answer</strong>
+        <p>
+          Organize personal finances in Google Sheets by creating one workbook per calendar year inside a
+          dedicated Drive folder, separating tabs for Transactions, Categories, Budgets, and Settlements, and
+          using a mobile app like Kanakupillai so adding rows on a phone stays effortless.
+        </p>
+      </div>
+
+      <h2 id="why-sheets">1. Why Google Sheets Outlasts Proprietary App Formats</h2>
+      <p>
+        Many finance apps store transactions inside closed servers where switching tools or reviewing raw
+        rows means messy exports. Keeping your financial ledger in Google Sheets gives you transparent
+        tables, easy CSV/PDF archiving, and complete ownership inside your Google account.
+      </p>
+
+      <h2 id="yearly-structure">2. Use Yearly Workbooks to Keep Performance Fast</h2>
+      <p>
+        Putting five years of daily expenses into a single sheet eventually slows down loading and scrolling.
+        Organizing workbooks by calendar year (such as <code>ExpenseTracker/2026</code> and
+        <code>ExpenseTracker/2027</code>) keeps each file responsive while preserving older years safely in
+        Google Drive.
+      </p>
+
+      <h2 id="separate-tabs">3. Separate Raw Transactions From Settings and Splits</h2>
+      <ul>
+        <li><strong>Transactions:</strong> One chronological row per expense or income item with ID, date, category, amount, payment method, and notes.</li>
+        <li><strong>Categories &amp; Budgets:</strong> Normalized category IDs and monthly limits so renaming a label never breaks old records.</li>
+        <li><strong>People, Allocations &amp; Settlements:</strong> Dedicated tabs tracking shared bills and repayments cleanly without duplicating expenses.</li>
+      </ul>
+
+      <h2 id="mobile-entry">4. Pair Spreadsheet Ownership With Mobile Convenience</h2>
+      <p>
+        Typing into small spreadsheet cells on a phone keyboard is slow. <a href="../index.html">Kanakupillai</a>
+        bridges that gap: it connects using Google’s scoped <code>drive.file</code> access, presents a clean
+        Android form and calculator, caches reads locally for offline use, and writes straight to your sheet.
+      </p>
+
+      <div class="policy-footer-bar">
+        <a class="btn btn-brand" href="how-to-maintain-monthly-expense-journal.html">Next: Monthly Expense Journal &rarr;</a>
+        <a class="btn btn-outline-brand" href="index.html">All Guides</a>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="padding-top: 0;">
+        <span>&copy; 2027 Kanakupillai · <a href="../index.html" style="color: #ffffff; text-decoration: underline;">Home</a> · <a href="../privacy.html" style="color: #ffffff; text-decoration: underline;">Privacy</a> · <a href="../terms.html" style="color: #ffffff; text-decoration: underline;">Terms</a></span>
+        <span>Support: <a data-config="support-email-link" href="mailto:dkcreativesupport@gmail.com" style="color: #ffffff; text-decoration: underline;">dkcreativesupport@gmail.com</a></span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

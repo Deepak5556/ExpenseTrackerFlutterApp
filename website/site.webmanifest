@@ -1,0 +1,23 @@
+{
+  "name": "Kanakupillai – Smart Expense & Income Tracker",
+  "short_name": "Kanakupillai",
+  "description": "Track daily expenses, manage income, and organize personal financial records with Google Sheets integration.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "browser",
+  "background_color": "#f5f1ef",
+  "theme_color": "#b3260f",
+  "icons": [
+    {
+      "src": "assets/logo-96.png",
+      "sizes": "96x96",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
